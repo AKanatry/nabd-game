@@ -86,27 +86,29 @@ function renderPassShield(state) {
 function renderQuestionSection(state, store, q) {
   const isReveal = state.phase === 'reveal';
   const catInfo = q.cat === 'vip'
-    ? { title: 'غرفة VIP +18', icon: 'crown' }
+    ? { title: 'كبار الشخصيات', icon: 'crown' }
     : (CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' });
   const modeLabel = q.author
     ? `سؤال من ${q.author}`
     : (MODE_BADGES[q.type] || 'تحدي سريع');
   const activePlayer = state.players.find((p) => p.id === store.activePlayerId);
   const artInfo = q.art ? VIP_ART_MAP[q.art] : null;
+  const artCaption = q.artDesc || artInfo?.mood || '';
 
   return `
     <article class="question-card ${state.isVip ? 'is-vip' : ''}">
       ${artInfo ? `
         <div class="vip-art-wrap">
-          <img class="vip-art-img" src="${artInfo.src}" alt="${escapeHtml(artInfo.mood)}" loading="eager" />
+          <img class="vip-art-img" src="${artInfo.src}" alt="${escapeHtml(artCaption)}" loading="eager" />
           <div class="vip-art-scrim"></div>
           <div class="vip-art-overlay-top">
             <span class="pill is-gold" style="background:rgba(12,10,14,0.82)">
               ${icon('crown', 13)}
-              <span>VIP +18 • ${escapeHtml(artInfo.mood)}</span>
+              <span>كبار الشخصيات • ${escapeHtml(artInfo.mood)}</span>
             </span>
             <span class="pill is-crimson" style="background:rgba(12,10,14,0.82)">${escapeHtml(modeLabel)}</span>
           </div>
+          ${q.artDesc ? `<div class="vip-art-caption">${escapeHtml(q.artDesc)}</div>` : ''}
         </div>
         <div class="vip-question-body">
           ${state.playMode === 'local' && !isReveal && activePlayer ? `

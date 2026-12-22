@@ -57,15 +57,7 @@ export function renderHome(state, initialJoinCode = '') {
       <button type="button" class="vip-entry-card" data-action="open-vip-gate">
         <div style="display:flex;align-items:center;gap:12px">
           <span class="vip-crown-box">${icon('crown', 24, 2.2)}</span>
-          <div>
-            <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">
-              <strong style="font-family:var(--font-display);font-size:1.05rem;color:var(--accent-gold-bright)">غرفة VIP الخاصة</strong>
-              <span class="pill is-crimson" style="padding:2px 8px;font-size:0.7rem">+18</span>
-            </div>
-            <div style="font-size:0.82rem;color:var(--text-secondary)">
-              كل كلمة سر تفتح غرفتك الخاصة — وتقدر تدعو أي شخص حتى لو ما عنده VIP
-            </div>
-          </div>
+          <strong style="font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">غرفة كبار الشخصيات</strong>
         </div>
         <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('lock', 20)}</span>
       </button>
@@ -85,9 +77,9 @@ function renderVipGuestInviteModal(state) {
             <span class="vip-crown-box" style="width:38px;height:38px;border-radius:11px">${icon('crown', 19)}</span>
             <div>
               <h3 id="vip-invite-title" style="margin:0;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">
-                دعوة خاصة إلى غرفة VIP
+                دعوة خاصة إلى غرفة كبار الشخصيات
               </h3>
-              <span style="font-size:0.76rem;color:var(--status-success)">تمت دعوتك من عضو VIP — لا تحتاج كلمة مرور</span>
+              <span style="font-size:0.76rem;color:var(--status-success)">تمت دعوتك — لا تحتاج كلمة مرور</span>
             </div>
           </div>
           <button type="button" class="icon-btn" data-action="close-vip-invite" aria-label="إغلاق">
@@ -135,9 +127,9 @@ function renderVipGateModal(state) {
             <span class="vip-crown-box" style="width:38px;height:38px;border-radius:11px">${icon('crown', 19)}</span>
             <div>
               <h3 id="vip-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">
-                فتح غرفة VIP الخاصة بك
+                غرفة كبار الشخصيات
               </h3>
-              <span style="font-size:0.76rem;color:var(--text-muted)">كل كلمة مرور تفتح غرفة VIP مستقلة ويمكنك دعوة ضيوفك</span>
+              <span style="font-size:0.76rem;color:var(--text-muted)">أدخل كلمة المرور الخاصة بك لفتح غرفتك</span>
             </div>
           </div>
           <button type="button" class="icon-btn" data-action="close-vip-gate" aria-label="إغلاق">

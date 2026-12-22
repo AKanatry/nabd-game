@@ -152,7 +152,7 @@ function renderVipLobby(state) {
           <div style="display:flex;align-items:center;gap:7px">
             <span class="pill is-gold">
               ${icon('crown', 14)}
-              <span>${escapeHtml(state.vipSlot?.label ? `غرفة ${state.vipSlot.label}` : 'غرفة VIP الخاصة')}</span>
+              <span>غرفة كبار الشخصيات</span>
             </span>
             <span class="pill is-live tabular">
               <span class="live-dot"></span>
@@ -201,7 +201,7 @@ function renderVipLobby(state) {
         </div>
 
         <div class="field">
-          <span class="field-label">أقسام غرفة VIP (مع صور تعبيرية وبدون تكرار)</span>
+          <span class="field-label">أقسام غرفة كبار الشخصيات</span>
           <div class="grid-2">
             ${VIP_VIBES.map((v) => {
               const active = state.vipVibe === v.id;

@@ -18,7 +18,7 @@ export const BASE_TIMES = {
   trivia: 15,
   who: 14,
   poll: 15,
-  open: 30,
+  open: 35,
 };
 
 export function makePlayer(id, name, idx, isHost = false, vipSlot = null) {

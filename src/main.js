@@ -377,7 +377,7 @@ appEl.addEventListener('click', async (e) => {
     await copyText(getVipGuestInviteUrl(s.vipInviteKey), 'تم نسخ رابط دعوة الضيف — يدخل غرفتك مباشرة بدون كلمة سر!');
   } else if (action === 'share-vip-whatsapp') {
     soundFx.tap();
-    const msg = `دعوة خاصة لغرفتي في شلتنا VIP — اضغط الرابط وادخل معي مباشرة بدون كلمة سر:\n${getVipGuestInviteUrl(s.vipInviteKey)}`;
+    const msg = `دعوة خاصة لغرفة كبار الشخصيات في شلتنا — اضغط الرابط وادخل معي مباشرة بدون كلمة سر:\n${getVipGuestInviteUrl(s.vipInviteKey)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'back-lobby') {
     stopTimer();
