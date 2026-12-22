@@ -212,15 +212,8 @@ export default {
           { expirationTtl: INVITE_TTL_SECONDS }
         );
 
-        const parts = await Promise.all([
-          env.SHILLATNA_VIP_KV.get('vip:deck:part1'),
-          env.SHILLATNA_VIP_KV.get('vip:deck:part2'),
-          env.SHILLATNA_VIP_KV.get('vip:deck:part3'),
-          env.SHILLATNA_VIP_KV.get('vip:deck:part4'),
-          env.SHILLATNA_VIP_KV.get('vip:deck:part5'),
-          env.SHILLATNA_VIP_KV.get('vip:deck:part6'),
-          env.SHILLATNA_VIP_KV.get('vip:deck:part7'),
-        ]);
+        const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `vip:deck:part${n}`);
+        const parts = await Promise.all(keys.map((k) => env.SHILLATNA_VIP_KV.get(k)));
         const questions = parts.flatMap((p) => (p ? JSON.parse(p) : []));
 
         console.log(JSON.stringify({ event: 'vip_auth_success', slotId: slotPublic.id }));
