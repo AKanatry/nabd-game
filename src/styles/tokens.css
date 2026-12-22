@@ -1,0 +1,136 @@
+:root {
+  /* Palette: Warm Midnight Rose & Velvet Paper */
+  --bg-canvas: #140d12;
+  --bg-elevated: #1e131b;
+  --bg-surface: #271823;
+  --bg-surface-hover: #311f2c;
+  --bg-input: #190f16;
+
+  --text-primary: #faf3f0;
+  --text-secondary: #d4bec6;
+  --text-muted: #a38a94;
+
+  --accent-rose: #e85d75;
+  --accent-rose-hover: #f26d84;
+  --accent-rose-soft: rgba(232, 93, 117, 0.16);
+  --accent-rose-border: rgba(232, 93, 117, 0.42);
+
+  --accent-gold: #e6b87a;
+  --accent-gold-soft: rgba(230, 184, 122, 0.16);
+  --accent-gold-border: rgba(230, 184, 122, 0.44);
+
+  --accent-plum: #b582d6;
+  --accent-plum-soft: rgba(181, 130, 214, 0.15);
+
+  --status-success: #52c997;
+  --status-success-soft: rgba(82, 201, 151, 0.15);
+  --status-warning: #f0b055;
+  --status-error: #f06565;
+  --status-error-soft: rgba(240, 101, 101, 0.15);
+
+  --border-subtle: rgba(255, 224, 215, 0.11);
+  --border-strong: rgba(255, 224, 215, 0.22);
+
+  /* Typography */
+  --font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+
+  /* Spacing & Radii */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-card: 0 18px 44px rgba(8, 3, 6, 0.46), 0 1px 0 rgba(255, 232, 224, 0.06) inset;
+  --shadow-glow-rose: 0 10px 28px rgba(232, 93, 117, 0.34);
+  --shadow-glow-gold: 0 10px 28px rgba(230, 184, 122, 0.28);
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur-med: 240ms;
+  --dur-flip: 520ms;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(232, 93, 117, 0.17), transparent 44%),
+    radial-gradient(circle at 86% 18%, rgba(230, 184, 122, 0.11), transparent 40%),
+    radial-gradient(circle at 50% 96%, rgba(181, 130, 214, 0.12), transparent 50%);
+  background-attachment: fixed;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
