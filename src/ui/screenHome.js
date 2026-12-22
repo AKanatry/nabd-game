@@ -53,7 +53,109 @@ export function renderHome(state, initialJoinCode = '') {
 
         ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, stats, seenCount)}
       </div>
+
+      <button type="button" class="vip-entry-card" data-action="open-vip-gate">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="vip-crown-box">${icon('crown', 24, 2.2)}</span>
+          <div>
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">
+              <strong style="font-family:var(--font-display);font-size:1.05rem;color:var(--accent-gold-bright)">غرفة VIP الخاصة</strong>
+              <span class="pill is-crimson" style="padding:2px 8px;font-size:0.7rem">+18</span>
+            </div>
+            <div style="font-size:0.82rem;color:var(--text-secondary)">
+              غرفة واحدة مغلقة — جرأة وحب وصور تعبيرية (بكلمة مرور خاصة لكل عضو)
+            </div>
+          </div>
+        </div>
+        <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('lock', 20)}</span>
+      </button>
+
+      ${state.showVipGate ? renderVipGateModal(state) : ''}
     </section>
+  `;
+}
+
+function renderVipGateModal(state) {
+  const isOnline = state.vipGateMode === 'online';
+  return `
+    <div class="modal-backdrop" data-action="close-vip-gate-bg">
+      <div class="modal-card" style="border-color:var(--accent-gold-border)" role="dialog" aria-modal="true" aria-labelledby="vip-gate-title">
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span class="vip-crown-box" style="width:38px;height:38px;border-radius:11px">${icon('crown', 19)}</span>
+            <div>
+              <h3 id="vip-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">
+                بوابة غرفة VIP (+18)
+              </h3>
+              <span style="font-size:0.76rem;color:var(--text-muted)">كل كلمة مرور تابعة لشخص واحد فقط</span>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-vip-gate" aria-label="إغلاق">
+            ${icon('close', 18)}
+          </button>
+        </div>
+
+        <div class="segmented" role="tablist">
+          <button
+            type="button"
+            class="segmented-btn ${isOnline ? 'is-active' : ''}"
+            data-action="set-vip-gate-mode"
+            data-mode="online"
+          >
+            ${icon('wifi', 15)}
+            <span>الغرفة الواحدة أونلاين</span>
+          </button>
+          <button
+            type="button"
+            class="segmented-btn ${!isOnline ? 'is-active' : ''}"
+            data-action="set-vip-gate-mode"
+            data-mode="local"
+          >
+            ${icon('smartphone', 15)}
+            <span>VIP على نفس الجهاز</span>
+          </button>
+        </div>
+
+        ${state.vipGateError ? `
+          <div class="pill" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:#fca5a5;padding:10px 12px;border-radius:11px;justify-content:center;text-align:center">
+            <span>${escapeHtml(state.vipGateError)}</span>
+          </div>
+        ` : ''}
+
+        <form class="stack-sm" data-form="vip-enter">
+          <div class="field">
+            <label class="field-label" for="vip-name-input">اسمك داخل الغرفة</label>
+            <input
+              id="vip-name-input"
+              class="input"
+              type="text"
+              maxlength="18"
+              placeholder="اكتب اسمك أو لقبك"
+              value="${escapeHtml(state.myName)}"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="vip-pass-input">كلمة مرور VIP الخاصة بك</label>
+            <input
+              id="vip-pass-input"
+              class="input code-input"
+              style="letter-spacing:0.14em;font-size:1.05rem"
+              type="password"
+              autocomplete="off"
+              placeholder="SH-VIP-••••"
+              required
+            />
+          </div>
+
+          <button type="submit" class="btn btn-gold" ${state.connecting ? 'disabled' : ''}>
+            ${icon('lock', 17)}
+            <span>${state.connecting ? 'جاري التحقق وفتح البوابة...' : (isOnline ? 'دخول غرفة VIP الواحدة الآن' : 'فتح جلسة VIP على الجهاز')}</span>
+          </button>
+        </form>
+      </div>
+    </div>
   `;
 }
 

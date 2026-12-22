@@ -1,10 +1,12 @@
 import { getPoolStats } from '../data/categories.js';
+import { VIP_VIBES, getVipPoolStats } from '../data/qVip.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { renderCategoryPicker } from './screenHome.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
 export function renderLobby(state) {
+  if (state.isVip) return renderVipLobby(state);
   const isHost = state.role === 'host';
   const count = state.players.length;
   const stats = getPoolStats(state.selectedCats);
@@ -120,6 +122,142 @@ export function renderLobby(state) {
 
       ${count >= 2 ? `
         <div class="reaction-bar" aria-label="إرسال تفاعل للشلة">
+          ${REACTIONS.map((r) => `
+            <button
+              type="button"
+              class="reaction-btn"
+              data-action="send-reaction"
+              data-reaction="${r.id}"
+              aria-label="${r.label}"
+              title="${r.label}"
+              style="color:${r.color}"
+            >${icon(r.icon, 19, 2.2)}</button>
+          `).join('')}
+        </div>
+      ` : ''}
+    </section>
+  `;
+}
+
+function renderVipLobby(state) {
+  const isHost = state.role === 'host';
+  const count = state.players.length;
+  const stats = getVipPoolStats(state.vipVibe);
+  const seenCount = sessionMemory.getSeenCount();
+
+  return `
+    <section class="screen" aria-label="غرفة VIP الخاصة">
+      <div class="panel is-vip stack-md">
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:7px">
+            <span class="pill is-gold">
+              ${icon('crown', 14)}
+              <span>غرفة VIP الواحدة • +18</span>
+            </span>
+            <span class="pill is-live tabular">
+              <span class="live-dot"></span>
+              <span>${count} / 8 أعضاء</span>
+            </span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room">
+            ${icon('arrowLeft', 15)}
+            <span>مغادرة</span>
+          </button>
+        </div>
+
+        <div class="room-code-box" style="border-color:var(--accent-crimson-border)">
+          <span class="field-label">هذه الغرفة الخاصة الواحدة — يدخلها فقط من يملك كلمة مرور VIP</span>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%">
+            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-vip-link">
+              ${icon('copy', 15)}
+              <span>نسخ رابط بوابة VIP</span>
+            </button>
+            <button type="button" class="btn btn-gold btn-sm" data-action="share-vip-whatsapp">
+              ${icon('share', 15)}
+              <span>دعوة عضو VIP عبر واتساب</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">أعضاء VIP المتواجدون الآن (${count})</span>
+          <div class="roster-grid">
+            ${state.players.map((p, idx) => `
+              <div class="roster-card ${p.isHost ? 'is-host' : ''}">
+                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                    ${escapeHtml(p.name)}
+                  </div>
+                  <div style="font-size:0.72rem;color:var(--accent-gold-bright)">
+                    ${escapeHtml(p.vipLabel || 'عضو VIP')}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">نمط جلسة VIP (جرأة، حب، وأسرار +18 مع صور تعبيرية)</span>
+          <div class="grid-2">
+            ${VIP_VIBES.map((v) => {
+              const active = state.vipVibe === v.id;
+              return `
+                <button
+                  type="button"
+                  class="cat-chip ${active ? 'is-selected' : ''}"
+                  data-action="select-vip-vibe"
+                  data-vibe="${v.id}"
+                  ${!isHost ? 'disabled' : ''}
+                >
+                  <span style="color:${active ? 'var(--accent-gold-bright)' : 'var(--text-muted)'}">${icon(v.icon, 18)}</span>
+                  <span class="cat-title">${v.title}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="row-between">
+          <span class="field-label">عدد الأسئلة</span>
+          <div class="count-pills">
+            ${[8, 10, 15, 20].map((n) => `
+              <button
+                type="button"
+                class="btn btn-sm ${state.roundCount === n ? 'btn-gold' : 'btn-ghost'} tabular"
+                data-action="select-rounds"
+                data-rounds="${n}"
+                ${!isHost ? 'disabled' : ''}
+              >${n}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        ${isHost ? `
+          <div class="row-between" style="font-size:0.8rem;color:var(--text-muted)">
+            <span class="tabular">أسئلة VIP جديدة بدون تكرار: <strong style="color:var(--accent-gold-bright)">${stats.unseen}</strong> / ${stats.total}</span>
+            ${seenCount > 0 ? `
+              <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
+                ${icon('refresh', 13)}
+                <span>تصفير السجل</span>
+              </button>
+            ` : ''}
+          </div>
+          <button type="button" class="btn btn-gold" data-action="start-online">
+            ${icon('flame', 19)}
+            <span>${count >= 2 ? `ابدأ جلسة VIP الآن (${count} أعضاء)` : 'ابدأ وحدك للتجربة (أو انتظر دخول VIP آخر)'}</span>
+          </button>
+        ` : `
+          <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
+            ${icon('crown', 16)}
+            <span>أنت داخل غرفة VIP — بانتظار بدء الجلسة</span>
+          </div>
+        `}
+      </div>
+
+      ${count >= 2 ? `
+        <div class="reaction-bar" aria-label="تفاعلات غرفة VIP">
           ${REACTIONS.map((r) => `
             <button
               type="button"

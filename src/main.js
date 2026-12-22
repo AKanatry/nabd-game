@@ -5,6 +5,7 @@ import './styles/components.css';
 import { gameStore, makePlayer } from './engine/gameStore.js';
 import { peerRoom } from './engine/peerRoom.js';
 import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
+import { verifyVipPasscode } from './engine/vipAuth.js';
 import { sessionMemory } from './engine/sessionMemory.js';
 import { soundFx } from './engine/soundFx.js';
 import { icon } from './ui/icons.js';
@@ -107,7 +108,15 @@ function triggerHostReveal() {
 
 function getInviteUrl(code) {
   const url = new URL(window.location.href);
+  url.searchParams.delete('vip');
   url.searchParams.set('room', code);
+  return url.toString();
+}
+
+function getVipGateUrl() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('room');
+  url.searchParams.set('vip', '1');
   return url.toString();
 }
 
@@ -130,12 +139,17 @@ function render() {
         <span>شلتنا</span>
       </button>
       <div class="topbar-actions">
-        ${s.playMode === 'online' && s.roomCode && s.screen !== 'home' ? `
+        ${s.isVip && s.screen !== 'home' ? `
+          <span class="pill is-gold tabular">
+            ${icon('crown', 13)}
+            <span>VIP • ${s.players.length}/8</span>
+          </span>
+        ` : (s.playMode === 'online' && s.roomCode && s.screen !== 'home' ? `
           <span class="pill ${s.connected ? 'is-live' : ''} tabular">
             ${icon(s.connected ? 'wifi' : 'wifiOff', 13)}
             <span>#${s.roomCode} • ${s.players.length}/${s.maxPlayers}</span>
           </span>
-        ` : ''}
+        ` : '')}
         <button
           type="button"
           class="icon-btn"
@@ -184,6 +198,13 @@ appEl.addEventListener('submit', (e) => {
   if (form.dataset.form === 'open-answer') {
     const val = (form.querySelector('#open-answer-input')?.value || '').trim();
     if (val) handlePickAnswer(val);
+    return;
+  }
+
+  if (form.dataset.form === 'vip-enter') {
+    const nameVal = (form.querySelector('#vip-name-input')?.value || '').trim();
+    const passVal = (form.querySelector('#vip-pass-input')?.value || '').trim();
+    handleVipEnter(nameVal, passVal);
     return;
   }
 
@@ -329,6 +350,25 @@ appEl.addEventListener('click', async (e) => {
     gameStore.setState({ showCustomModal: true });
   } else if (action === 'close-custom-modal' || (action === 'close-custom-modal-bg' && e.target === btn)) {
     gameStore.setState({ showCustomModal: false });
+  } else if (action === 'open-vip-gate') {
+    soundFx.tap();
+    gameStore.setState({ showVipGate: true, vipGateError: '' });
+  } else if (action === 'close-vip-gate' || (action === 'close-vip-gate-bg' && e.target === btn)) {
+    gameStore.setState({ showVipGate: false, vipGateError: '' });
+  } else if (action === 'set-vip-gate-mode') {
+    soundFx.tap();
+    gameStore.setState({ vipGateMode: btn.dataset.mode, vipGateError: '' });
+  } else if (action === 'select-vip-vibe') {
+    soundFx.tap();
+    gameStore.setState({ vipVibe: btn.dataset.vibe });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'copy-vip-link') {
+    soundFx.tap();
+    await copyText(getVipGateUrl(), 'تم نسخ رابط بوابة VIP — كل شخص يدخل بكلمة مروره الخاصة!');
+  } else if (action === 'share-vip-whatsapp') {
+    soundFx.tap();
+    const msg = `دعوة خاصة لغرفة شلتنا VIP (+18) — ادخل بكلمة مرورك الخاصة من هنا:\n${getVipGateUrl()}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'back-lobby') {
     stopTimer();
     gameStore.setState({ screen: 'lobby' });
@@ -423,17 +463,108 @@ function advanceLocalTurnOrReveal() {
   }
 }
 
+async function handleVipEnter(rawName, rawPass) {
+  soundFx.tap();
+  if (rawName) {
+    gameStore.state.myName = rawName;
+    localStorage.setItem('shillatna_name', rawName);
+  }
+  const check = verifyVipPasscode(rawPass);
+  if (!check.ok) {
+    soundFx.mismatch();
+    gameStore.setState({ vipGateError: check.error });
+    return;
+  }
+
+  const displayName = rawName || check.slot.label;
+  localStorage.setItem('shillatna_name', displayName);
+
+  // Local Same-Device VIP session
+  if (gameStore.state.vipGateMode === 'local') {
+    soundFx.joined();
+    const p1 = makePlayer('local-0', displayName, 0, true, check.slot);
+    const p2 = makePlayer('local-1', gameStore.state.localNames[1] || 'الشريك', 1, false);
+    gameStore.setState({
+      isVip: true,
+      vipSlot: check.slot,
+      vipHash: check.hash,
+      myName: displayName,
+      playMode: 'local',
+      role: 'host',
+      myId: p1.id,
+      players: [p1, p2],
+      showVipGate: false,
+      vipGateError: '',
+    });
+    gameStore.startMatch();
+    startTimer();
+    return;
+  }
+
+  // Single Shared Online VIP Vault Room
+  gameStore.setState({
+    isVip: true,
+    vipSlot: check.slot,
+    vipHash: check.hash,
+    myName: displayName,
+    playMode: 'online',
+    role: 'guest',
+    maxPlayers: 8,
+    connecting: true,
+    vipGateError: '',
+  });
+
+  try {
+    const res = await peerRoom.enterSingleVipVault();
+    if (res.role === 'host') {
+      const hostPlayer = makePlayer('host', displayName, 0, true, check.slot);
+      gameStore.setState({
+        screen: 'lobby',
+        role: 'host',
+        myId: 'host',
+        roomCode: 'VIP',
+        players: [hostPlayer],
+        connected: true,
+        connecting: false,
+        showVipGate: false,
+      });
+      showToast(`أنت أول عضو دخل غرفة VIP (${check.slot.label}) — الغرفة جاهزة لباقي الأعضاء!`, 'gold');
+    } else {
+      gameStore.setState({
+        screen: 'lobby',
+        role: 'guest',
+        myId: res.peerId,
+        roomCode: 'VIP',
+        connected: true,
+        connecting: false,
+        showVipGate: false,
+      });
+    }
+  } catch (err) {
+    gameStore.setState({
+      isVip: false,
+      connecting: false,
+      vipGateError: err.message,
+    });
+  }
+}
+
 function leaveToHome() {
   stopTimer();
   peerRoom.destroy();
   gameStore.setState({
     screen: 'home',
     roomCode: '',
+    isVip: false,
+    vipSlot: null,
+    vipHash: '',
     players: [],
     connected: false,
     connecting: false,
     errorMsg: '',
     showCustomModal: false,
+    showVipGate: false,
+    vipGateError: '',
   });
 }
 
@@ -447,4 +578,5 @@ async function copyText(text, successMsg) {
 }
 
 if (joinCodeDraft) gameStore.state.roomCode = joinCodeDraft;
+if (urlParams.get('vip') === '1') gameStore.state.showVipGate = true;
 render();

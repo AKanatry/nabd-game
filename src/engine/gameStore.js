@@ -1,4 +1,5 @@
 import { buildFreshDeck, WILDCARDS } from '../data/categories.js';
+import { buildVipDeck } from '../data/qVip.js';
 
 export const PLAYER_COLORS = [
   '#F43F5E',
@@ -20,12 +21,14 @@ export const BASE_TIMES = {
   open: 30,
 };
 
-export function makePlayer(id, name, idx, isHost = false) {
+export function makePlayer(id, name, idx, isHost = false, vipSlot = null) {
   return {
     id,
-    name: (name || `لاعب ${idx + 1}`).trim().slice(0, 18),
-    color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+    name: (name || vipSlot?.label || `لاعب ${idx + 1}`).trim().slice(0, 18),
+    color: vipSlot?.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
     isHost,
+    vipSlotId: vipSlot?.id || null,
+    vipLabel: vipSlot?.label || null,
     score: 0,
     streak: 0,
     bestStreak: 0,
@@ -67,6 +70,15 @@ export function createInitialState() {
     // Categories & Match Settings
     selectedCats: ['all'],
     roundCount: 10,
+
+    // VIP Exclusive Single Vault State
+    isVip: false,
+    vipSlot: null,
+    vipHash: '',
+    vipVibe: 'vip_all',
+    showVipGate: false,
+    vipGateError: '',
+    vipGateMode: 'online', // 'online' | 'local'
 
     // Active Roster & Match State
     players: [],
@@ -142,7 +154,11 @@ export class GameStore {
   }
 
   startMatch(customDeck = null) {
-    const deck = customDeck || buildFreshDeck(this.state.selectedCats, this.state.roundCount);
+    const deck = customDeck || (
+      this.state.isVip
+        ? buildVipDeck(this.state.vipVibe, this.state.roundCount, this.state.players.length)
+        : buildFreshDeck(this.state.selectedCats, this.state.roundCount)
+    );
     const resetPlayers = this.state.players.map((p) => ({
       ...p,
       score: 0,

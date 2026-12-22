@@ -1,5 +1,6 @@
 import { gameStore, makePlayer } from './gameStore.js';
 import { peerRoom } from './peerRoom.js';
+import { verifyVipHash } from './vipAuth.js';
 import { soundFx } from './soundFx.js';
 import { burstCelebration, showToast, spawnReaction } from '../ui/effects.js';
 
@@ -8,6 +9,8 @@ export function syncLobbyToAllGuests() {
   peerRoom.broadcast('LOBBY_SYNC', {
     players: s.players,
     selectedCats: s.selectedCats,
+    vipVibe: s.vipVibe,
+    isVip: s.isVip,
     roundCount: s.roundCount,
     maxPlayers: s.maxPlayers,
   });
@@ -47,12 +50,13 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
     onGuestConnected(myPeerId) {
       soundFx.joined();
       const s = gameStore.state;
-      gameStore.setState({ myId: myPeerId, connected: true, connecting: false, errorMsg: '' });
+      gameStore.setState({ role: 'guest', myId: myPeerId, connected: true, connecting: false, errorMsg: '' });
       peerRoom.sendToHost('JOIN_HELLO', {
         id: myPeerId,
-        name: s.myName || 'صديق',
+        name: s.myName || s.vipSlot?.label || 'صديق',
+        vipHash: s.isVip ? s.vipHash : '',
       });
-      showToast('تم الاتصال بغرفة شلتنا!', 'gold');
+      showToast(s.isVip ? 'مرحباً بك في غرفة VIP الخاصة!' : 'تم الاتصال بغرفة شلتنا!', 'gold');
     },
 
     onGuestDisconnected() {
@@ -69,13 +73,26 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
       // --- HOST RECEIVES FROM GUEST ---
       if (s.role === 'host') {
         if (type === 'JOIN_HELLO') {
+          let vipSlot = null;
+          if (s.isVip) {
+            vipSlot = verifyVipHash(data.vipHash);
+            if (!vipSlot) {
+              peerRoom.kickGuest(fromPeerId, 'كلمة مرور VIP غير مصرح بها');
+              return;
+            }
+            const duplicate = s.players.some((p) => p.vipSlotId === vipSlot.id && p.id !== fromPeerId);
+            if (duplicate) {
+              peerRoom.kickGuest(fromPeerId, `كلمة المرور (${vipSlot.label}) مستخدمة حالياً على جهاز آخر — كل كلمة سر لشخص واحد فقط`);
+              return;
+            }
+          }
           const exists = s.players.some((p) => p.id === fromPeerId);
           const nextPlayers = exists
             ? s.players.map((p) => (p.id === fromPeerId ? { ...p, name: data.name || p.name } : p))
-            : [...s.players, makePlayer(fromPeerId, data.name, s.players.length, false)];
+            : [...s.players, makePlayer(fromPeerId, data.name, s.players.length, false, vipSlot)];
           gameStore.setState({ players: nextPlayers, connected: nextPlayers.length > 1 });
           syncLobbyToAllGuests();
-          showToast(`انضم ${data.name || 'لاعب جديد'} (${nextPlayers.length}/${s.maxPlayers})`, 'gold');
+          showToast(`انضم ${data.name || vipSlot?.label || 'لاعب جديد'} (${nextPlayers.length}/${s.maxPlayers})`, 'gold');
           return;
         }
 
@@ -134,6 +151,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
           screen: s.screen === 'summary' ? 'lobby' : s.screen,
           players: data.players || s.players,
           selectedCats: data.selectedCats || s.selectedCats,
+          vipVibe: data.vipVibe || s.vipVibe,
+          isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
           roundCount: data.roundCount || s.roundCount,
           maxPlayers: data.maxPlayers || s.maxPlayers,
           connected: true,

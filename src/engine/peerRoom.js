@@ -1,6 +1,7 @@
 import { Peer } from 'peerjs';
 
 const PEER_PREFIX = 'shillatna-v2-';
+const VIP_VAULT_PEER_ID = 'shillatna-vip-vault-room-v1';
 
 const ICE_CONFIG = {
   iceServers: [
@@ -178,6 +179,143 @@ export class PeerRoom {
           settled = true;
           clearTimeout(this._joinTimer);
           this.destroy();
+          reject(this._formatError(err));
+          return;
+        }
+        this.handlers.onError(this._formatError(err));
+      });
+    });
+  }
+
+  // Single Shared VIP Room: automatically joins the live VIP vault if active,
+  // or opens and hosts it if you are the first VIP member entering!
+  enterSingleVipVault() {
+    this.destroy();
+    return this._tryJoinFixedVip().catch((err) => {
+      if (err && err.isVipEmpty) {
+        return this._hostFixedVip();
+      }
+      throw err;
+    });
+  }
+
+  _tryJoinFixedVip() {
+    this.role = 'guest';
+    this.roomCode = 'VIP';
+    return new Promise((resolve, reject) => {
+      const peer = new Peer({ debug: 0, config: ICE_CONFIG });
+      this.peer = peer;
+      let settled = false;
+
+      this._joinTimer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          this.destroy();
+          const e = new Error('VIP_EMPTY');
+          e.isVipEmpty = true;
+          reject(e);
+        }
+      }, 4500);
+
+      peer.on('open', (id) => {
+        this.myPeerId = id;
+        const conn = peer.connect(VIP_VAULT_PEER_ID, { reliable: true });
+        this.hostConn = conn;
+
+        conn.on('open', () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(this._joinTimer);
+            resolve({ role: 'guest', peerId: id });
+          }
+          this.handlers.onGuestConnected(id);
+        });
+
+        conn.on('data', (payload) => {
+          if (payload && typeof payload === 'object') {
+            this.handlers.onMessage(payload, 'host');
+          }
+        });
+
+        conn.on('close', () => {
+          if (this.hostConn === conn) {
+            this.hostConn = null;
+            this.handlers.onGuestDisconnected();
+          }
+        });
+
+        conn.on('error', () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(this._joinTimer);
+            this.destroy();
+            const e = new Error('VIP_EMPTY');
+            e.isVipEmpty = true;
+            reject(e);
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(this._joinTimer);
+          this.destroy();
+          if (err?.type === 'peer-unavailable') {
+            const e = new Error('VIP_EMPTY');
+            e.isVipEmpty = true;
+            reject(e);
+            return;
+          }
+          reject(this._formatError(err));
+        }
+      });
+    });
+  }
+
+  _hostFixedVip() {
+    this.destroy();
+    this.role = 'host';
+    this.roomCode = 'VIP';
+    return new Promise((resolve, reject) => {
+      const peer = new Peer(VIP_VAULT_PEER_ID, { debug: 0, config: ICE_CONFIG });
+      this.peer = peer;
+      let settled = false;
+
+      peer.on('open', (id) => {
+        settled = true;
+        this.myPeerId = id;
+        resolve({ role: 'host', peerId: id });
+      });
+
+      peer.on('connection', (conn) => {
+        conn.on('open', () => {
+          this.guests.set(conn.peer, conn);
+          this.handlers.onHostGuestJoin(conn.peer);
+        });
+        conn.on('data', (payload) => {
+          if (payload && typeof payload === 'object') {
+            this.handlers.onMessage(payload, conn.peer);
+          }
+        });
+        conn.on('close', () => {
+          if (this.guests.has(conn.peer)) {
+            this.guests.delete(conn.peer);
+            this.handlers.onHostGuestLeave(conn.peer);
+          }
+        });
+        conn.on('error', () => {
+          if (this.guests.has(conn.peer)) {
+            this.guests.delete(conn.peer);
+            this.handlers.onHostGuestLeave(conn.peer);
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          peer.destroy();
           reject(this._formatError(err));
           return;
         }

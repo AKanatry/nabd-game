@@ -1,4 +1,5 @@
 import { CAT_MAP, MODE_BADGES, WILDCARDS } from '../data/categories.js';
+import { VIP_ART_MAP } from '../data/qVip.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
@@ -84,28 +85,50 @@ function renderPassShield(state) {
 
 function renderQuestionSection(state, store, q) {
   const isReveal = state.phase === 'reveal';
-  const catInfo = CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' };
+  const catInfo = q.cat === 'vip'
+    ? { title: 'غرفة VIP +18', icon: 'crown' }
+    : (CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' });
   const modeLabel = q.author
     ? `سؤال من ${q.author}`
     : (MODE_BADGES[q.type] || 'تحدي سريع');
   const activePlayer = state.players.find((p) => p.id === store.activePlayerId);
+  const artInfo = q.art ? VIP_ART_MAP[q.art] : null;
 
   return `
-    <article class="question-card">
-      <div class="row-between">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span class="pill is-crimson">
-            ${icon(catInfo.icon, 13)}
-            <span>${catInfo.title}</span>
-          </span>
-          <span class="pill is-violet">${escapeHtml(modeLabel)}</span>
+    <article class="question-card ${state.isVip ? 'is-vip' : ''}">
+      ${artInfo ? `
+        <div class="vip-art-wrap">
+          <img class="vip-art-img" src="${artInfo.src}" alt="${escapeHtml(artInfo.mood)}" loading="eager" />
+          <div class="vip-art-scrim"></div>
+          <div class="vip-art-overlay-top">
+            <span class="pill is-gold" style="background:rgba(12,10,14,0.82)">
+              ${icon('crown', 13)}
+              <span>VIP +18 • ${escapeHtml(artInfo.mood)}</span>
+            </span>
+            <span class="pill is-crimson" style="background:rgba(12,10,14,0.82)">${escapeHtml(modeLabel)}</span>
+          </div>
         </div>
-        ${state.playMode === 'local' && !isReveal && activePlayer ? `
-          <span class="pill is-gold">دور: ${escapeHtml(activePlayer.name)}</span>
-        ` : ''}
-      </div>
-
-      <h2 class="question-text">${escapeHtml(q.text)}</h2>
+        <div class="vip-question-body">
+          ${state.playMode === 'local' && !isReveal && activePlayer ? `
+            <div style="display:flex"><span class="pill is-gold">دور: ${escapeHtml(activePlayer.name)}</span></div>
+          ` : ''}
+          <h2 class="question-text">${escapeHtml(q.text)}</h2>
+        </div>
+      ` : `
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span class="pill is-crimson">
+              ${icon(catInfo.icon, 13)}
+              <span>${catInfo.title}</span>
+            </span>
+            <span class="pill is-violet">${escapeHtml(modeLabel)}</span>
+          </div>
+          ${state.playMode === 'local' && !isReveal && activePlayer ? `
+            <span class="pill is-gold">دور: ${escapeHtml(activePlayer.name)}</span>
+          ` : ''}
+        </div>
+        <h2 class="question-text">${escapeHtml(q.text)}</h2>
+      `}
     </article>
 
     ${isReveal

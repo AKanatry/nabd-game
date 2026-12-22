@@ -574,11 +574,102 @@
   100% { opacity: 0; transform: translateY(-260px) scale(0.94); }
 }
 
+/* VIP Exclusive Vault Styling */
+.vip-entry-card {
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: var(--radius-xl);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(159, 18, 57, 0.18) 52%, rgba(12, 12, 16, 0.96) 100%);
+  border: 1px solid var(--accent-gold-border);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(251, 191, 36, 0.08) inset;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: right;
+  transition: transform var(--dur-fast) var(--ease-snappy), border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+
+.vip-entry-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-gold-bright);
+  box-shadow: 0 20px 44px rgba(225, 29, 72, 0.22);
+}
+
+.vip-crown-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f59e0b, #b91c1c);
+  color: #09090d;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-glow-gold);
+}
+
+.panel.is-vip {
+  border-color: var(--accent-gold-border);
+  background: linear-gradient(180deg, rgba(28, 17, 24, 0.96), rgba(11, 10, 14, 0.99));
+}
+
+.question-card.is-vip {
+  border-color: var(--accent-gold-border);
+  background: linear-gradient(165deg, #1b1118 0%, #0b0a0f 100%);
+  padding: 0;
+  overflow: hidden;
+}
+
+.vip-art-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 230px;
+  overflow: hidden;
+  background: #09090d;
+}
+
+.vip-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.02);
+  transition: transform 8s ease-out;
+}
+
+.vip-art-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 8, 11, 0.25) 0%, rgba(11, 10, 15, 0.1) 45%, rgba(15, 11, 16, 0.96) 100%);
+}
+
+.vip-art-overlay-top {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vip-question-body {
+  padding: 16px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 @media (max-width: 460px) {
   .cat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .options-grid {
     grid-template-columns: 1fr;
+  }
+  .vip-art-wrap {
+    max-height: 195px;
   }
 }
