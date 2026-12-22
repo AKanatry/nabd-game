@@ -63,15 +63,65 @@ export function renderHome(state, initialJoinCode = '') {
               <span class="pill is-crimson" style="padding:2px 8px;font-size:0.7rem">+18</span>
             </div>
             <div style="font-size:0.82rem;color:var(--text-secondary)">
-              غرفة واحدة مغلقة — جرأة وحب وصور تعبيرية (بكلمة مرور خاصة لكل عضو)
+              كل كلمة سر تفتح غرفتك الخاصة — وتقدر تدعو أي شخص حتى لو ما عنده VIP
             </div>
           </div>
         </div>
         <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('lock', 20)}</span>
       </button>
 
+      ${state.pendingVipInvite ? renderVipGuestInviteModal(state) : ''}
       ${state.showVipGate ? renderVipGateModal(state) : ''}
     </section>
+  `;
+}
+
+function renderVipGuestInviteModal(state) {
+  return `
+    <div class="modal-backdrop" data-action="close-vip-invite-bg">
+      <div class="modal-card" style="border-color:var(--accent-gold-border)" role="dialog" aria-modal="true" aria-labelledby="vip-invite-title">
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span class="vip-crown-box" style="width:38px;height:38px;border-radius:11px">${icon('crown', 19)}</span>
+            <div>
+              <h3 id="vip-invite-title" style="margin:0;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">
+                دعوة خاصة إلى غرفة VIP
+              </h3>
+              <span style="font-size:0.76rem;color:var(--status-success)">تمت دعوتك من عضو VIP — لا تحتاج كلمة مرور</span>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-vip-invite" aria-label="إغلاق">
+            ${icon('close', 18)}
+          </button>
+        </div>
+
+        ${state.vipGateError ? `
+          <div class="pill" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:#fca5a5;padding:10px 12px;border-radius:11px;justify-content:center;text-align:center">
+            <span>${escapeHtml(state.vipGateError)}</span>
+          </div>
+        ` : ''}
+
+        <form class="stack-sm" data-form="vip-guest-join">
+          <div class="field">
+            <label class="field-label" for="vip-guest-name-input">اكتب اسمك للانضمام فوراً</label>
+            <input
+              id="vip-guest-name-input"
+              class="input"
+              type="text"
+              maxlength="18"
+              placeholder="اسمك باللعبة"
+              value="${escapeHtml(state.myName)}"
+              required
+            />
+          </div>
+
+          <button type="submit" class="btn btn-gold" ${state.connecting ? 'disabled' : ''}>
+            ${icon('wifi', 18)}
+            <span>${state.connecting ? 'جاري الدخول لغرفة VIP...' : 'دخول غرفة VIP بالدعوة الآن'}</span>
+          </button>
+        </form>
+      </div>
+    </div>
   `;
 }
 
@@ -85,9 +135,9 @@ function renderVipGateModal(state) {
             <span class="vip-crown-box" style="width:38px;height:38px;border-radius:11px">${icon('crown', 19)}</span>
             <div>
               <h3 id="vip-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">
-                بوابة غرفة VIP (+18)
+                فتح غرفة VIP الخاصة بك
               </h3>
-              <span style="font-size:0.76rem;color:var(--text-muted)">كل كلمة مرور تابعة لشخص واحد فقط</span>
+              <span style="font-size:0.76rem;color:var(--text-muted)">كل كلمة مرور تفتح غرفة VIP مستقلة ويمكنك دعوة ضيوفك</span>
             </div>
           </div>
           <button type="button" class="icon-btn" data-action="close-vip-gate" aria-label="إغلاق">
@@ -103,7 +153,7 @@ function renderVipGateModal(state) {
             data-mode="online"
           >
             ${icon('wifi', 15)}
-            <span>الغرفة الواحدة أونلاين</span>
+            <span>افتح غرفتك أونلاين</span>
           </button>
           <button
             type="button"
@@ -151,7 +201,7 @@ function renderVipGateModal(state) {
 
           <button type="submit" class="btn btn-gold" ${state.connecting ? 'disabled' : ''}>
             ${icon('lock', 17)}
-            <span>${state.connecting ? 'جاري التحقق وفتح البوابة...' : (isOnline ? 'دخول غرفة VIP الواحدة الآن' : 'فتح جلسة VIP على الجهاز')}</span>
+            <span>${state.connecting ? 'جاري التحقق وفتح غرفتك...' : (isOnline ? 'افتح غرفة VIP الخاصة بك' : 'فتح جلسة VIP على الجهاز')}</span>
           </button>
         </form>
       </div>

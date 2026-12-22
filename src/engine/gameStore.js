@@ -71,10 +71,12 @@ export function createInitialState() {
     selectedCats: ['all'],
     roundCount: 10,
 
-    // VIP Exclusive Single Vault State
+    // VIP Exclusive Private Room State (each passcode opens its own VIP room + guest invites)
     isVip: false,
     vipSlot: null,
     vipHash: '',
+    vipInviteKey: '', // e.g. 'vip-1-4829'
+    pendingVipInvite: '', // from ?vipRoom= URL for non-VIP invited guests
     vipVibe: 'vip_all',
     showVipGate: false,
     vipGateError: '',

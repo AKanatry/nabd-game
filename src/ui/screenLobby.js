@@ -152,11 +152,11 @@ function renderVipLobby(state) {
           <div style="display:flex;align-items:center;gap:7px">
             <span class="pill is-gold">
               ${icon('crown', 14)}
-              <span>غرفة VIP الواحدة • +18</span>
+              <span>${escapeHtml(state.vipSlot?.label ? `غرفة ${state.vipSlot.label}` : 'غرفة VIP الخاصة')}</span>
             </span>
             <span class="pill is-live tabular">
               <span class="live-dot"></span>
-              <span>${count} / 8 أعضاء</span>
+              <span>${count} / 8 داخل الغرفة</span>
             </span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room">
@@ -165,19 +165,21 @@ function renderVipLobby(state) {
           </button>
         </div>
 
-        <div class="room-code-box" style="border-color:var(--accent-crimson-border)">
-          <span class="field-label">هذه الغرفة الخاصة الواحدة — يدخلها فقط من يملك كلمة مرور VIP</span>
-          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%">
-            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-vip-link">
-              ${icon('copy', 15)}
-              <span>نسخ رابط بوابة VIP</span>
-            </button>
-            <button type="button" class="btn btn-gold btn-sm" data-action="share-vip-whatsapp">
-              ${icon('share', 15)}
-              <span>دعوة عضو VIP عبر واتساب</span>
-            </button>
+        ${isHost ? `
+          <div class="room-code-box" style="border-color:var(--accent-crimson-border)">
+            <span class="field-label">ادعُ أي شخص لغرفتك (يدخل مباشرة بدون الحاجة لكلمة مرور VIP)</span>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%">
+              <button type="button" class="btn btn-secondary btn-sm" data-action="copy-vip-link">
+                ${icon('copy', 15)}
+                <span>نسخ رابط دعوة الضيف</span>
+              </button>
+              <button type="button" class="btn btn-gold btn-sm" data-action="share-vip-whatsapp">
+                ${icon('share', 15)}
+                <span>إرسال الدعوة واتساب</span>
+              </button>
+            </div>
           </div>
-        </div>
+        ` : ''}
 
         <div class="field">
           <span class="field-label">أعضاء VIP المتواجدون الآن (${count})</span>
