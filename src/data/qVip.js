@@ -1,5 +1,6 @@
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { shuffle } from './categories.js';
+import { VIP_EXTRA_QUESTIONS } from './qVipExtra.js';
 
 // VIP Expressive Art Themes (mapped to generated noir illustrations in public/vip-art/)
 export const VIP_ART_MAP = {
@@ -7,15 +8,17 @@ export const VIP_ART_MAP = {
   key: { src: './vip-art/key.jpg', mood: 'سرّ مغلق' },
   rain: { src: './vip-art/rain.jpg', mood: 'سهرة منتصف الليل' },
   silhouettes: { src: './vip-art/silhouettes.jpg', mood: 'كيمياء وقرب' },
-  flame: { src: './vip-art/flame.jpg', mood: 'جرأة +18' },
-  mask: { src: './vip-art/mask.jpg', mood: 'وجه خفي' },
+  flame: { src: './vip-art/flame.jpg', mood: 'جرأة للكبار' },
+  mask: { src: './vip-art/mask.jpg', mood: 'حميمية وصراحة' },
 };
 
 export const VIP_VIBES = [
   { id: 'vip_all', title: 'كوكتيل VIP شامل', icon: 'crown' },
-  { id: 'vip_love', title: 'حب وكيمياء', icon: 'flame' },
-  { id: 'vip_dare', title: 'جرأة وتحدي +18', icon: 'zap' },
-  { id: 'vip_secrets', title: 'أسرار منتصف الليل', icon: 'moon' },
+  { id: 'vip_dare', title: 'أسئلة جريئة للكبار', icon: 'flame' },
+  { id: 'vip_attraction', title: 'العلاقات والانجذاب والرغبات', icon: 'sparkles' },
+  { id: 'vip_intimate', title: 'أسئلة محرجة وحميمية', icon: 'moon' },
+  { id: 'vip_edu', title: 'ثقافة زوجية وعلمية', icon: 'brain' },
+  { id: 'vip_couples', title: 'للمتزوجين والشريكين', icon: 'award' },
 ];
 
 // Types: 'poll' (choices), 'who' (vote on VIP members), 'open' (bold written confession + vote)
@@ -68,16 +71,23 @@ const VIP_OPEN = [
   ['vo12', 'vip_love', 'silhouettes', 'لو خيروك بين «حب مجنون مليان شغف» أو «حب هادي مليان أمان» — ليش؟', 'اكتب اختيارك والسبب...'],
 ];
 
+function mapLegacyVibe(vibe) {
+  if (vibe === 'vip_love') return 'vip_attraction';
+  if (vibe === 'vip_secrets') return 'vip_intimate';
+  return vibe;
+}
+
 export const VIP_QUESTIONS = [
   ...VIP_POLLS.map(([id, vibe, art, text, options]) => ({
-    id, cat: 'vip', vibe, art, type: 'poll', text, options,
+    id, cat: 'vip', vibe: mapLegacyVibe(vibe), art, type: 'poll', text, options,
   })),
   ...VIP_WHO.map(([id, vibe, art, text]) => ({
-    id, cat: 'vip', vibe, art, type: 'who', text,
+    id, cat: 'vip', vibe: mapLegacyVibe(vibe), art, type: 'who', text,
   })),
   ...VIP_OPEN.map(([id, vibe, art, text, placeholder]) => ({
-    id, cat: 'vip', vibe, art, type: 'open', text, placeholder,
+    id, cat: 'vip', vibe: mapLegacyVibe(vibe), art, type: 'open', text, placeholder,
   })),
+  ...VIP_EXTRA_QUESTIONS,
 ];
 
 export function getVipPoolStats(vibeId = 'vip_all') {

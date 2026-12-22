@@ -201,7 +201,7 @@ function renderVipLobby(state) {
         </div>
 
         <div class="field">
-          <span class="field-label">نمط جلسة VIP (جرأة، حب، وأسرار +18 مع صور تعبيرية)</span>
+          <span class="field-label">أقسام غرفة VIP (مع صور تعبيرية وبدون تكرار)</span>
           <div class="grid-2">
             ${VIP_VIBES.map((v) => {
               const active = state.vipVibe === v.id;
