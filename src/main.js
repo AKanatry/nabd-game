@@ -7,6 +7,7 @@ import { peerRoom } from './engine/peerRoom.js';
 import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
 import { verifyVipPasscode } from './engine/vipAuth.js';
 import { sessionMemory } from './engine/sessionMemory.js';
+import { loadMegaBank } from './data/categories.js';
 import { soundFx } from './engine/soundFx.js';
 import { icon } from './ui/icons.js';
 import { burstCelebration, showToast, spawnReaction } from './ui/effects.js';
@@ -621,3 +622,14 @@ if (pendingVipRoomParam) {
   gameStore.state.showVipGate = true;
 }
 render();
+
+// Load 7,900+ extended Arabic trivia mega-bank asynchronously in background
+loadMegaBank(() => {
+  if (gameStore.state.screen === 'home' || gameStore.state.screen === 'lobby') {
+    // Only re-render if user is not currently typing in an input
+    const tag = document.activeElement?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      render();
+    }
+  }
+});

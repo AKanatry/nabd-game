@@ -36,6 +36,20 @@ export const WILDCARDS = {
   lightning: { id: 'lightning', label: 'جولة البرق السريع (9ث!)', multiplier: 1.5, timeOverride: 9 },
 };
 
+let megaBankQuestions = [];
+let megaBankPromise = null;
+let cachedPool = null;
+
+function normalizeArabicKey(str) {
+  return String(str || '')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[؟?!.,\s]+/g, '')
+    .trim();
+}
+
 export function shuffle(arr) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -45,7 +59,33 @@ export function shuffle(arr) {
   return copy;
 }
 
+// Lazy-load 7,900+ verified Arabic questions asynchronously without slowing first paint
+export function loadMegaBank(onLoaded) {
+  if (megaBankPromise) return megaBankPromise;
+  megaBankPromise = fetch('./data/mega-bank.json')
+    .then((r) => (r.ok ? r.json() : []))
+    .then((tuples) => {
+      if (Array.isArray(tuples) && tuples.length > 0) {
+        megaBankQuestions = tuples.map(([id, cat, text, answer, distractors]) => ({
+          id,
+          cat,
+          type: 'trivia',
+          text,
+          answer,
+          options: [answer, ...distractors],
+        }));
+        cachedPool = null; // Rebuild cache once with mega bank included
+        if (typeof onLoaded === 'function') onLoaded(megaBankQuestions.length);
+      }
+      return megaBankQuestions.length;
+    })
+    .catch(() => 0);
+  return megaBankPromise;
+}
+
 export function getFullQuestionPool() {
+  if (cachedPool) return cachedPool;
+
   const combined = [
     ...SPORTS_HISTORY_QUESTIONS,
     ...RELIGION_FIGURES_QUESTIONS,
@@ -54,22 +94,17 @@ export function getFullQuestionPool() {
     ...COMPETITIVE_QUESTIONS,
     ...OPEN_DATASET_QUESTIONS,
     ...generateProceduralPool(),
+    ...megaBankQuestions,
   ];
 
-  // Deduplicate by normalized question text so no duplicate ever leaks across datasets
   const seenText = new Set();
-  return combined.filter((q) => {
-    const key = String(q.text || '').replace(/[؟?!.,\s]+/g, '').trim();
+  cachedPool = combined.filter((q) => {
+    const key = normalizeArabicKey(q.text);
     if (!key || seenText.has(key)) return false;
     seenText.add(key);
     return true;
   });
-}
-
-export function getPoolStats(selectedCats = ['all']) {
-  const pool = filterByCategories(getFullQuestionPool(), selectedCats);
-  const { unseen } = sessionMemory.getUnseenFirst(pool);
-  return { total: pool.length, unseen: unseen.length };
+  return cachedPool;
 }
 
 function filterByCategories(pool, selectedCats) {
@@ -80,48 +115,80 @@ function filterByCategories(pool, selectedCats) {
   return pool.filter((q) => set.has(q.cat));
 }
 
+export function getPoolStats(selectedCats = ['all']) {
+  const pool = filterByCategories(getFullQuestionPool(), selectedCats);
+  let unseen = 0;
+  for (let i = 0; i < pool.length; i++) {
+    if (!sessionMemory.hasSeen(pool[i].id)) unseen++;
+  }
+  return { total: pool.length, unseen };
+}
+
+// Stratified random sampling so "كوكتيل شامل" stays super fun and varied across all 11 categories!
+function buildBalancedCandidates(unseen, previouslySeen, selectedCats) {
+  const isAll = !selectedCats || !selectedCats.length || selectedCats.includes('all');
+  const activeCats = isAll
+    ? CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id)
+    : selectedCats;
+
+  if (activeCats.length <= 1) {
+    return [...shuffle(unseen), ...previouslySeen];
+  }
+
+  const buckets = new Map();
+  for (const cat of activeCats) buckets.set(cat, []);
+  for (const q of shuffle(unseen)) {
+    if (buckets.has(q.cat)) buckets.get(q.cat).push(q);
+  }
+  for (const q of previouslySeen) {
+    if (buckets.has(q.cat)) buckets.get(q.cat).push(q);
+  }
+
+  // Round-robin pick from randomized category order for rich variety every single session
+  const interleaved = [];
+  const catOrder = shuffle(activeCats);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const cat of catOrder) {
+      const list = buckets.get(cat);
+      if (list && list.length > 0) {
+        interleaved.push(list.shift());
+        added = true;
+      }
+    }
+  }
+  return interleaved;
+}
+
 export function buildFreshDeck(selectedCats = ['all'], count = 10) {
   const pool = filterByCategories(getFullQuestionPool(), selectedCats);
   const { unseen, previouslySeen } = sessionMemory.getUnseenFirst(pool);
+  const candidates = buildBalancedCandidates(unseen, previouslySeen, selectedCats);
 
-  // Always prioritize unseen questions first; shuffle unseen randomly
-  const ordered = [...shuffle(unseen), ...previouslySeen];
-
-  // Ensure diverse categories and limit open-text prompts to max 2 per session
   const picked = [];
   const usedIds = new Set();
+  const usedNorm = new Set();
   let openCount = 0;
-  let lastCat = '';
 
-  const candidates = [...ordered];
-  while (picked.length < count && candidates.length > 0) {
-    // Prefer a question from a different category than the previous one when available
-    let idx = candidates.findIndex(
-      (q) => !usedIds.has(q.id) && q.cat !== lastCat && (q.type !== 'open' || openCount < 2)
-    );
-    if (idx === -1) {
-      idx = candidates.findIndex(
-        (q) => !usedIds.has(q.id) && (q.type !== 'open' || openCount < 2)
-      );
-    }
-    if (idx === -1) break;
+  for (let i = 0; i < candidates.length && picked.length < count; i++) {
+    const raw = candidates[i];
+    if (usedIds.has(raw.id)) continue;
+    const norm = normalizeArabicKey(raw.text);
+    if (usedNorm.has(norm)) continue;
+    if (raw.type === 'open' && openCount >= 2) continue;
 
-    const [raw] = candidates.splice(idx, 1);
     usedIds.add(raw.id);
+    usedNorm.add(norm);
     if (raw.type === 'open') openCount++;
-    lastCat = raw.cat;
 
-    // Shuffle option order EVERY session so answers can never be memorized by position!
-    const prepared = {
+    picked.push({
       ...raw,
       options: raw.options ? shuffle(raw.options) : undefined,
       wildcard: null,
-    };
-
-    picked.push(prepared);
+    });
   }
 
-  // Sprinkle exciting Wildcard Modifiers on ~25% of non-open rounds (never round 1)
   for (let i = 1; i < picked.length; i++) {
     const q = picked[i];
     if (q.type === 'open') continue;
@@ -133,8 +200,6 @@ export function buildFreshDeck(selectedCats = ['all'], count = 10) {
     }
   }
 
-  // Record these IDs immediately in persistent session memory so next session is 100% fresh!
   sessionMemory.markSeen(picked.map((q) => q.id));
-
   return picked;
 }
