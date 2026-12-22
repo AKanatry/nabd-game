@@ -1,6 +1,6 @@
 import { Peer } from 'peerjs';
 
-const PEER_PREFIX = 'nabd-couple-v1-';
+const PEER_PREFIX = 'shillatna-v2-';
 
 const ICE_CONFIG = {
   iceServers: [
@@ -14,16 +14,20 @@ function randomCode() {
   return String(Math.floor(1000 + Math.random() * 9000));
 }
 
-export class PeerSync {
+export class PeerRoom {
   constructor() {
     this.peer = null;
-    this.conn = null;
     this.role = null; // 'host' | 'guest'
     this.roomCode = '';
+    this.myPeerId = '';
+    this.guests = new Map(); // host only: peerId -> DataConnection
+    this.hostConn = null; // guest only: DataConnection
     this.handlers = {
-      onConnected: () => {},
+      onHostGuestJoin: () => {},
+      onHostGuestLeave: () => {},
+      onGuestConnected: () => {},
+      onGuestDisconnected: () => {},
       onMessage: () => {},
-      onDisconnected: () => {},
       onError: () => {},
     };
     this._joinTimer = null;
@@ -35,9 +39,13 @@ export class PeerSync {
 
   destroy() {
     clearTimeout(this._joinTimer);
-    if (this.conn) {
-      try { this.conn.close(); } catch {}
-      this.conn = null;
+    for (const conn of this.guests.values()) {
+      try { conn.close(); } catch {}
+    }
+    this.guests.clear();
+    if (this.hostConn) {
+      try { this.hostConn.close(); } catch {}
+      this.hostConn = null;
     }
     if (this.peer) {
       try { this.peer.destroy(); } catch {}
@@ -45,6 +53,7 @@ export class PeerSync {
     }
     this.role = null;
     this.roomCode = '';
+    this.myPeerId = '';
   }
 
   createRoom(retries = 4) {
@@ -57,21 +66,37 @@ export class PeerSync {
         const peerId = `${PEER_PREFIX}${code}`;
         const peer = new Peer(peerId, { debug: 0, config: ICE_CONFIG });
         this.peer = peer;
-
         let settled = false;
 
-        peer.on('open', () => {
+        peer.on('open', (id) => {
           settled = true;
           this.roomCode = code;
-          resolve(code);
+          this.myPeerId = id;
+          resolve({ code, peerId: id });
         });
 
         peer.on('connection', (conn) => {
-          if (this.conn && this.conn.open) {
-            conn.close();
-            return;
-          }
-          this._wireConnection(conn);
+          conn.on('open', () => {
+            this.guests.set(conn.peer, conn);
+            this.handlers.onHostGuestJoin(conn.peer);
+          });
+          conn.on('data', (payload) => {
+            if (payload && typeof payload === 'object') {
+              this.handlers.onMessage(payload, conn.peer);
+            }
+          });
+          conn.on('close', () => {
+            if (this.guests.has(conn.peer)) {
+              this.guests.delete(conn.peer);
+              this.handlers.onHostGuestLeave(conn.peer);
+            }
+          });
+          conn.on('error', () => {
+            if (this.guests.has(conn.peer)) {
+              this.guests.delete(conn.peer);
+              this.handlers.onHostGuestLeave(conn.peer);
+            }
+          });
         });
 
         peer.on('error', (err) => {
@@ -116,14 +141,35 @@ export class PeerSync {
         }
       }, 12000);
 
-      peer.on('open', () => {
+      peer.on('open', (id) => {
+        this.myPeerId = id;
         const conn = peer.connect(`${PEER_PREFIX}${code}`, { reliable: true });
-        this._wireConnection(conn, () => {
+        this.hostConn = conn;
+
+        conn.on('open', () => {
           if (!settled) {
             settled = true;
             clearTimeout(this._joinTimer);
-            resolve(code);
+            resolve({ code, peerId: id });
           }
+          this.handlers.onGuestConnected(id);
+        });
+
+        conn.on('data', (payload) => {
+          if (payload && typeof payload === 'object') {
+            this.handlers.onMessage(payload, 'host');
+          }
+        });
+
+        conn.on('close', () => {
+          if (this.hostConn === conn) {
+            this.hostConn = null;
+            this.handlers.onGuestDisconnected();
+          }
+        });
+
+        conn.on('error', (err) => {
+          this.handlers.onError(this._formatError(err));
         });
       });
 
@@ -140,54 +186,51 @@ export class PeerSync {
     });
   }
 
-  _wireConnection(conn, onOpenCb) {
-    this.conn = conn;
-
-    conn.on('open', () => {
-      if (onOpenCb) onOpenCb();
-      this.handlers.onConnected();
-    });
-
-    conn.on('data', (payload) => {
-      if (payload && typeof payload === 'object') {
-        this.handlers.onMessage(payload);
-      }
-    });
-
-    conn.on('close', () => {
-      if (this.conn === conn) {
-        this.conn = null;
-        this.handlers.onDisconnected();
-      }
-    });
-
-    conn.on('error', (err) => {
-      this.handlers.onError(this._formatError(err));
-    });
-  }
-
-  send(type, data = {}) {
-    if (this.conn && this.conn.open) {
-      this.conn.send({ type, data });
+  sendToHost(type, data = {}) {
+    if (this.hostConn && this.hostConn.open) {
+      this.hostConn.send({ type, data });
       return true;
     }
     return false;
   }
 
-  isConnected() {
-    return Boolean(this.conn && this.conn.open);
+  sendToGuest(peerId, type, data = {}) {
+    const conn = this.guests.get(peerId);
+    if (conn && conn.open) {
+      conn.send({ type, data });
+      return true;
+    }
+    return false;
+  }
+
+  broadcast(type, data = {}, excludePeerId = null) {
+    for (const [peerId, conn] of this.guests.entries()) {
+      if (peerId === excludePeerId) continue;
+      if (conn && conn.open) {
+        conn.send({ type, data });
+      }
+    }
+  }
+
+  kickGuest(peerId, reason = 'الغرفة ممتلئة حالياً') {
+    const conn = this.guests.get(peerId);
+    if (conn) {
+      try {
+        conn.send({ type: 'KICKED', data: { reason } });
+        setTimeout(() => conn.close(), 150);
+      } catch {}
+      this.guests.delete(peerId);
+    }
   }
 
   _formatError(err) {
     const t = err?.type || '';
-    if (t === 'peer-unavailable') {
-      return new Error('الغرفة غير موجودة أو أُغلقت — تأكد من الكود');
-    }
+    if (t === 'peer-unavailable') return new Error('الغرفة غير موجودة أو أُغلقت — تأكد من الكود');
     if (t === 'network' || t === 'server-error' || t === 'socket-error') {
-      return new Error('تعذر الاتصال بخادم الغرف — تحقق من الإنترنت وحاول مجدداً');
+      return new Error('تعذر الاتصال بخادم الغرف — تحقق من الإنترنت');
     }
     return new Error(err?.message || 'حصل خطأ بالاتصال');
   }
 }
 
-export const peerSync = new PeerSync();
+export const peerRoom = new PeerRoom();

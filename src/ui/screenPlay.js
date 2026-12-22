@@ -1,5 +1,5 @@
-import { MODE_LABELS } from '../data/questions.js';
-import { REACTIONS, icon, pulseWaveSvg } from './icons.js';
+import { CAT_MAP, MODE_BADGES, WILDCARDS } from '../data/categories.js';
+import { REACTIONS, icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
 export function renderPlay(state, store) {
@@ -9,31 +9,31 @@ export function renderPlay(state, store) {
   const total = state.deck.length;
   const num = state.currentIndex + 1;
   const pct = Math.round((num / Math.max(1, total)) * 100);
-  const myKey = store.myKey;
-  const partnerKey = store.partnerKey;
-  const myAnswer = state.answers[myKey];
-  const partnerAnswered = state.answers[partnerKey] !== null;
-  const lastEntry = state.history[state.history.length - 1];
+  const answeredCount = Object.keys(state.answers).length;
+  const totalPlayers = state.players.length;
+  const myPlayer = state.playMode === 'local' && state.phase === 'reveal'
+    ? store.getRankedPlayers()[0]
+    : state.players.find((p) => p.id === store.activePlayerId);
+  const wc = q.wildcard ? WILDCARDS[q.wildcard] : null;
 
   return `
-    <section class="screen" aria-label="ساحة اللعب">
+    <section class="screen" aria-label="ساحة التحدي">
       <div class="hud-bar">
-        <div class="hud-metric tabular">
-          <span style="color:var(--accent-rose)">${icon('heart', 17)}</span>
-          <span>${num} / ${total}</span>
+        <div style="display:flex;align-items:center;gap:7px">
+          <span class="pill is-crimson tabular">${num} / ${total}</span>
+          <span class="pill tabular">
+            ${icon('users', 13)}
+            <span>${answeredCount}/${totalPlayers}</span>
+          </span>
         </div>
 
-        <div class="hud-metric tabular">
-          ${state.streak >= 2 ? `
-            <span class="pill is-gold" style="padding:4px 9px">
-              ${icon('flame', 14)}
-              <span>${state.streak}×</span>
-            </span>
+        <div style="display:flex;align-items:center;gap:6px">
+          ${myPlayer && myPlayer.streak >= 2 ? `
+            <span class="pill is-gold tabular">${icon('flame', 13)} ${myPlayer.streak}×</span>
           ` : ''}
-          <span class="pill is-rose" style="padding:4px 10px">
-            ${icon('trophy', 14)}
-            <span>${state.score}</span>
-          </span>
+          ${myPlayer ? `
+            <span class="pill tabular">${icon('trophy', 13)} ${myPlayer.score}</span>
+          ` : ''}
         </div>
 
         <div
@@ -49,9 +49,16 @@ export function renderPlay(state, store) {
         <div class="progress-fill" style="width:${pct}%"></div>
       </div>
 
+      ${wc ? `
+        <div class="wildcard-strip">
+          ${icon(wc.id === 'double' ? 'crown' : 'zap', 17)}
+          <span>${wc.label}</span>
+        </div>
+      ` : ''}
+
       ${state.phase === 'pass'
         ? renderPassShield(state)
-        : renderQuestionArea(state, store, q, myAnswer, partnerAnswered, lastEntry)}
+        : renderQuestionSection(state, store, q)}
 
       ${state.showCustomModal ? renderCustomModal() : ''}
     </section>
@@ -59,13 +66,14 @@ export function renderPlay(state, store) {
 }
 
 function renderPassShield(state) {
+  const nextPlayer = state.players[state.localTurnIndex];
   return `
     <div class="privacy-shield">
-      <div class="avatar-badge is-partner" style="width:60px;height:60px;border-radius:20px">
-        ${icon('lock', 26)}
-      </div>
-      <h2 class="hero-title" style="font-size:1.5rem">دور <span>${escapeHtml(state.p2Name)}</span></h2>
-      <p class="hero-sub">إجابة ${escapeHtml(state.p1Name)} مخفية بأمان. سلم الجهاز واضغط لتجاوب.</p>
+      <span class="player-dot" style="width:52px;height:52px;border-radius:16px;font-size:1.3rem;background:${nextPlayer?.color || '#F43F5E'}">
+        ${state.localTurnIndex + 1}
+      </span>
+      <h2 class="hero-title" style="font-size:1.5rem">دور <span>${escapeHtml(nextPlayer?.name || '')}</span></h2>
+      <p class="hero-sub">إجابات الباقين مخفية بأمان (${state.localTurnIndex + 1} من ${state.players.length}). سلم الجهاز واضغط لتكمل.</p>
       <button type="button" class="btn btn-gold" data-action="unlock-pass">
         ${icon('eye', 19)}
         <span>جاهز — أظهر السؤال</span>
@@ -74,53 +82,63 @@ function renderPassShield(state) {
   `;
 }
 
-function renderQuestionArea(state, store, q, myAnswer, partnerAnswered, lastEntry) {
+function renderQuestionSection(state, store, q) {
   const isReveal = state.phase === 'reveal';
-  const modeLabel = q.pack === 'custom'
-    ? (q.author ? `سؤال من ${q.author}` : 'سؤال خاص')
-    : (MODE_LABELS[q.type] || 'سؤال سريع');
-  const activeTurnName = state.playMode === 'local'
-    ? (state.localTurn === 'p1' ? state.p1Name : state.p2Name)
-    : null;
+  const catInfo = CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' };
+  const modeLabel = q.author
+    ? `سؤال من ${q.author}`
+    : (MODE_BADGES[q.type] || 'تحدي سريع');
+  const activePlayer = state.players.find((p) => p.id === store.activePlayerId);
 
   return `
     <article class="question-card">
       <div class="row-between">
-        <span class="pill ${q.author ? 'is-gold' : 'is-rose'}">
-          ${icon(q.author ? 'chatHeart' : 'sparkles', 14)}
-          <span>${escapeHtml(modeLabel)}</span>
-        </span>
-        ${activeTurnName && !isReveal ? `
-          <span class="pill is-gold">دور: ${escapeHtml(activeTurnName)}</span>
-        ` : ''}
-        ${state.playMode === 'online' && !isReveal ? `
-          <span class="pill ${partnerAnswered ? 'is-live' : ''}">
-            <span class="live-dot"></span>
-            <span>${partnerAnswered ? 'الشريك جاوب!' : 'الشريك يفكر...'}</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="pill is-crimson">
+            ${icon(catInfo.icon, 13)}
+            <span>${catInfo.title}</span>
           </span>
+          <span class="pill is-violet">${escapeHtml(modeLabel)}</span>
+        </div>
+        ${state.playMode === 'local' && !isReveal && activePlayer ? `
+          <span class="pill is-gold">دور: ${escapeHtml(activePlayer.name)}</span>
         ` : ''}
       </div>
 
       <h2 class="question-text">${escapeHtml(q.text)}</h2>
-      ${pulseWaveSvg(isReveal && lastEntry?.matched)}
     </article>
 
     ${isReveal
-      ? renderRevealBlock(state, store, q, lastEntry)
-      : renderAnswerControls(state, store, q, myAnswer)}
+      ? renderRevealArea(state, store, q)
+      : renderAnswerArea(state, store, q)}
   `;
 }
 
-function renderAnswerControls(state, store, q, myAnswer) {
-  if (state.playMode === 'online' && myAnswer !== null) {
-    const partnerName = state.role === 'host' ? state.p2Name : state.p1Name;
+function renderAnswerArea(state, store, q) {
+  const myId = store.activePlayerId;
+  const alreadyLocked = state.playMode === 'online' && state.answers[myId] !== undefined;
+
+  if (alreadyLocked) {
     return `
-      <div class="panel stack-sm" style="text-align:center;align-items:center">
-        <div class="pill is-live">
-          ${icon('check', 15)}
-          <span>تم تثبيت إجابتك</span>
+      <div class="panel stack-md">
+        <div class="row-between">
+          <span class="pill is-live">${icon('check', 14)} تم تثبيت إجابتك</span>
+          <span class="field-label">بانتظار باقي الشلة...</span>
         </div>
-        <p class="hero-sub">بانتظار ${escapeHtml(partnerName)} يثبت إجابته لكشف النتيجة سوا...</p>
+        <div class="roster-grid">
+          ${state.players.map((p, idx) => {
+            const done = state.answers[p.id] !== undefined;
+            return `
+              <div class="roster-card ${done ? 'is-answered' : ''}">
+                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</div>
+                  <div style="font-size:0.72rem;color:${done ? 'var(--status-success)' : 'var(--text-muted)'}">${done ? 'جاوب!' : 'يفكر...'}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
       </div>
     `;
   }
@@ -128,14 +146,14 @@ function renderAnswerControls(state, store, q, myAnswer) {
   if (q.type === 'open') {
     return `
       <form class="panel stack-sm" data-form="open-answer">
-        <label class="field-label" for="open-answer-input">اكتب إجابتك السريعة (حد أقصى 80 حرف)</label>
+        <label class="field-label" for="open-answer-input">اكتب ردك السريع (حتى 90 حرف)</label>
         <input
           id="open-answer-input"
           class="input"
           type="text"
-          maxlength="80"
+          maxlength="90"
           autocomplete="off"
-          placeholder="${escapeHtml(q.placeholder || 'اكتب ردك هنا...')}"
+          placeholder="${escapeHtml(q.placeholder || 'اكتب إجابتك هنا...')}"
           required
         />
         <button type="submit" class="btn btn-primary">
@@ -146,15 +164,15 @@ function renderAnswerControls(state, store, q, myAnswer) {
     `;
   }
 
-  const options = store.getQuestionOptions(q);
-  const isDuo = q.type === 'who' || q.type === 'duo';
+  const options = store.getOptionsForQuestion(q);
+  const singleCol = options.length > 4;
 
   return `
-    <div class="options-list ${isDuo ? 'is-duo' : ''}">
+    <div class="options-grid ${singleCol ? 'is-single-col' : ''}">
       ${options.map((opt) => `
         <button
           type="button"
-          class="option-btn ${myAnswer === opt.id ? 'is-picked' : ''}"
+          class="option-btn"
           data-action="pick-answer"
           data-value="${escapeHtml(opt.id)}"
         >
@@ -165,41 +183,60 @@ function renderAnswerControls(state, store, q, myAnswer) {
   `;
 }
 
-function renderRevealBlock(state, store, q, entry) {
-  const isMatched = Boolean(entry?.matched);
+function renderRevealArea(state, store, q) {
+  const res = state.lastRoundResult;
+  if (!res) return '';
   const canAdvance = state.playMode === 'local' || state.role === 'host';
   const isLast = state.currentIndex >= state.deck.length - 1;
-  const myKey = state.playMode === 'local' ? 'p1' : store.myKey;
-  const alreadyVoted = state.openVotes[myKey];
-
-  const verdictText = q.type === 'open'
-    ? (isMatched ? 'صراحة من القلب! +80 نقطة' : 'انتهى الوقت قبل الإجابة')
-    : (isMatched ? `تطابق القلوب! +${entry.points} نقطة` : 'اختلاف لطيف — جربوا تفهموا بعض!');
+  const myId = state.playMode === 'local' ? state.players[0]?.id : state.myId;
+  const myOpenVote = state.openVotes[myId];
+  const ranked = store.getRankedPlayers().slice(0, 5);
 
   return `
     <div class="stack-md">
-      <div class="verdict-banner ${isMatched ? 'is-match' : 'is-diff'}">
-        ${icon(isMatched ? 'sparkles' : 'heart', 20)}
-        <span>${verdictText}</span>
+      <div class="wildcard-strip" style="background:var(--status-success-soft);border-color:var(--status-success-border);color:#6ee7b7">
+        ${icon(q.type === 'trivia' ? 'target' : 'sparkles', 18)}
+        <span>${escapeHtml(res.headline)}</span>
       </div>
 
-      <div class="reveal-grid">
-        <div class="reveal-card ${isMatched ? 'is-match' : ''}">
-          <span class="reveal-name">${escapeHtml(state.p1Name)}</span>
-          <span class="reveal-answer">${escapeHtml(entry?.p1Label || '')}</span>
-        </div>
-        <div class="reveal-card ${isMatched ? 'is-match' : ''}" style="animation-delay:80ms">
-          <span class="reveal-name">${escapeHtml(state.p2Name)}</span>
-          <span class="reveal-answer">${escapeHtml(entry?.p2Label || '')}</span>
-        </div>
+      <div class="answer-pill-grid">
+        ${state.players.map((p) => {
+          const info = res.perPlayer?.[p.id] || { label: 'لم يجب', won: false, earned: 0 };
+          const canVoteOpen = q.type === 'open' && !myOpenVote && p.id !== myId && info.label !== 'لم يجب';
+          return `
+            <div class="reveal-player-card ${info.won ? 'is-win' : ''}">
+              <div class="row-between">
+                <strong style="font-size:0.84rem;color:${p.color}">${escapeHtml(p.name)}</strong>
+                ${info.earned > 0 ? `<span class="pill is-gold tabular" style="padding:2px 7px;font-size:0.72rem">+${info.earned}</span>` : ''}
+              </div>
+              <div style="font-weight:700;font-size:0.94rem;word-break:break-word">${escapeHtml(info.label)}</div>
+              ${canVoteOpen ? `
+                <button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;width:100%" data-action="vote-open" data-target="${escapeHtml(p.id)}">
+                  ${icon('crown', 14)}
+                  <span>أقوى إجابة (+60)</span>
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
       </div>
 
-      ${q.type === 'open' && !alreadyVoted ? `
-        <button type="button" class="btn btn-gold" data-action="award-heart">
-          ${icon('heart', 18)}
-          <span>عجبتني إجابته! (+40 نقطة)</span>
-        </button>
-      ` : ''}
+      <div class="panel stack-xs" style="padding:14px">
+        <div class="row-between" style="margin-bottom:4px">
+          <span class="field-label">الترتيب المباشر</span>
+          <span class="pill tabular" style="font-size:0.72rem">أفضل ${ranked.length}</span>
+        </div>
+        ${ranked.map((p, idx) => `
+          <div class="leaderboard-row ${idx === 0 ? 'is-first' : ''}">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="player-dot" style="width:24px;height:24px;font-size:0.76rem;background:${p.color}">${idx + 1}</span>
+              <strong style="font-size:0.9rem">${escapeHtml(p.name)}</strong>
+              ${p.streak >= 2 ? `<span class="pill is-crimson tabular" style="padding:1px 6px;font-size:0.7rem">${p.streak}×</span>` : ''}
+            </div>
+            <strong class="tabular" style="color:var(--accent-gold-bright)">${p.score}</strong>
+          </div>
+        `).join('')}
+      </div>
 
       <div class="reaction-bar" aria-label="تفاعلات مباشرة">
         ${REACTIONS.map((r) => `
@@ -211,24 +248,24 @@ function renderRevealBlock(state, store, q, entry) {
             aria-label="${r.label}"
             title="${r.label}"
             style="color:${r.color}"
-          >${icon(r.icon, 20, 2.2)}</button>
+          >${icon(r.icon, 19, 2.2)}</button>
         `).join('')}
       </div>
 
       <div class="row-between" style="gap:10px">
         <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal">
-          ${icon('plus', 16)}
+          ${icon('plus', 15)}
           <span>سؤال من عندي</span>
         </button>
 
         ${canAdvance ? `
           <button type="button" class="btn btn-primary" style="flex:1" data-action="next-round">
-            <span>${isLast ? 'عرض نتيجة التوافق' : 'السؤال التالي'}</span>
+            <span>${isLast ? 'إعلان زعيم الشلة والنتائج' : 'السؤال التالي'}</span>
             ${icon('arrowLeft', 18)}
           </button>
         ` : `
-          <div class="pill is-gold" style="flex:1;justify-content:center;min-height:50px;border-radius:16px">
-            <span>بانتظار ${escapeHtml(state.p1Name)} ينتقل للتالي...</span>
+          <div class="pill is-gold" style="flex:1;justify-content:center;min-height:48px;border-radius:14px">
+            <span>بانتظار قائد الغرفة ينتقل للتالي...</span>
           </div>
         `}
       </div>
@@ -241,21 +278,21 @@ function renderCustomModal() {
     <div class="modal-backdrop" data-action="close-custom-modal-bg">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="custom-q-title">
         <div class="row-between">
-          <h3 id="custom-q-title" style="margin:0;font-family:var(--font-display);font-size:1.15rem">
-            أضف سؤالاً خاصاً للجولة القادمة
+          <h3 id="custom-q-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem">
+            أضف سؤالاً من عندك للجولة القادمة
           </h3>
           <button type="button" class="icon-btn" data-action="close-custom-modal" aria-label="إغلاق">
             ${icon('close', 18)}
           </button>
         </div>
         <form class="stack-sm" data-form="custom-question">
-          <label class="field-label" for="custom-q-input">اكتب سؤالك اللي ببالك الحين</label>
+          <label class="field-label" for="custom-q-input">اكتب سؤالاً للشلة</label>
           <textarea
             id="custom-q-input"
             class="textarea"
             rows="3"
             maxlength="140"
-            placeholder="مثلاً: شو أول شي لفت انتباهك فيني؟"
+            placeholder="مثلاً: شو أكبر فضيحة صارت لأحد فينا بالسفر؟"
             required
           ></textarea>
           <button type="submit" class="btn btn-primary">

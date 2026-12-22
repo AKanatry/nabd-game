@@ -1,18 +1,22 @@
-import { PACKS } from '../data/questions.js';
+import { getPoolStats } from '../data/categories.js';
+import { sessionMemory } from '../engine/sessionMemory.js';
+import { renderCategoryPicker } from './screenHome.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
 export function renderLobby(state) {
   const isHost = state.role === 'host';
-  const partnerConnected = state.connected;
+  const count = state.players.length;
+  const stats = getPoolStats(state.selectedCats);
+  const seenCount = sessionMemory.getSeenCount();
 
   return `
-    <section class="screen" aria-label="غرفة الانتظار">
+    <section class="screen" aria-label="غرفة شلتنا">
       <div class="panel stack-md">
         <div class="row-between">
-          <span class="pill ${partnerConnected ? 'is-live' : 'is-gold'}">
+          <span class="pill ${count >= 2 ? 'is-live' : 'is-gold'} tabular">
             <span class="live-dot"></span>
-            <span>${partnerConnected ? 'متصلان الآن' : 'بانتظار دخول الشريك'}</span>
+            <span>الأجهزة المتصلة: ${count} / ${state.maxPlayers}</span>
           </span>
           <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room">
             ${icon('arrowLeft', 15)}
@@ -21,7 +25,7 @@ export function renderLobby(state) {
         </div>
 
         <div class="room-code-box">
-          <span class="field-label">كود الغرفة الخاص بكم</span>
+          <span class="field-label">كود غرفة شلتنا — أرسله لكل أصحابك</span>
           <div class="room-code-digits tabular" aria-label="كود الغرفة ${state.roomCode}">${escapeHtml(state.roomCode)}</div>
           <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%">
             <button type="button" class="btn btn-secondary btn-sm" data-action="copy-link">
@@ -39,46 +43,48 @@ export function renderLobby(state) {
           </div>
         </div>
 
-        <div class="grid-2">
-          <div class="player-slot is-connected">
-            <div class="avatar-badge">${icon('heart', 22)}</div>
-            <strong>${escapeHtml(state.p1Name)}</strong>
-            <span class="pill is-rose" style="font-size:0.74rem">المضيف</span>
-          </div>
-          <div class="player-slot ${partnerConnected ? 'is-connected' : ''}">
-            <div class="avatar-badge is-partner">${icon(partnerConnected ? 'sparkles' : 'clock', 22)}</div>
-            <strong>${partnerConnected ? escapeHtml(state.p2Name) : 'بانتظار الشريك...'}</strong>
-            <span class="pill ${partnerConnected ? 'is-live' : ''}" style="font-size:0.74rem">
-              ${partnerConnected ? 'جاهز للعب' : 'أرسل الرابط'}
-            </span>
-          </div>
-        </div>
-
         <div class="field">
-          <span class="field-label">جو الأسئلة ${!isHost ? '(يختاره المضيف)' : ''}</span>
-          <div class="pack-grid">
-            ${PACKS.map((p) => `
-              <button
-                type="button"
-                class="pack-chip ${state.packId === p.id ? 'is-selected' : ''}"
-                data-action="select-pack"
-                data-pack="${p.id}"
-                ${!isHost ? 'disabled' : ''}
-              >
-                <span style="color:var(--accent-rose);flex-shrink:0">${icon(p.icon, 18)}</span>
-                <span>
-                  <span class="pack-chip-title">${p.title}</span>
-                  <span class="pack-chip-meta">${p.desc}</span>
-                </span>
-              </button>
+          <div class="row-between">
+            <span class="field-label">الشلة الموجودة الآن (${count})</span>
+            ${isHost ? `
+              <div class="count-pills">
+                ${[2, 4, 6, 8, 10].map((n) => `
+                  <button
+                    type="button"
+                    class="btn btn-sm ${state.maxPlayers === n ? 'btn-secondary' : 'btn-ghost'} tabular"
+                    style="min-height:32px;padding:4px 9px;font-size:0.76rem"
+                    data-action="select-max-players"
+                    data-count="${n}"
+                    title="الحد الأقصى للأجهزة"
+                  >${n}</button>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="roster-grid">
+            ${state.players.map((p, idx) => `
+              <div class="roster-card ${p.isHost ? 'is-host' : ''}">
+                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                    ${escapeHtml(p.name)}
+                  </div>
+                  <div style="font-size:0.72rem;color:${p.isHost ? 'var(--accent-gold-bright)' : 'var(--status-success)'}">
+                    ${p.isHost ? 'قائد الغرفة' : (p.id === state.myId ? 'أنت — متصل' : 'متصل')}
+                  </div>
+                </div>
+              </div>
             `).join('')}
           </div>
         </div>
 
+        ${renderCategoryPicker(state.selectedCats, isHost)}
+
         <div class="row-between">
           <span class="field-label">عدد الأسئلة</span>
-          <div style="display:flex;gap:6px">
-            ${[6, 10, 14].map((n) => `
+          <div class="count-pills">
+            ${[8, 10, 15, 20].map((n) => `
               <button
                 type="button"
                 class="btn btn-sm ${state.roundCount === n ? 'btn-primary' : 'btn-ghost'} tabular"
@@ -91,25 +97,29 @@ export function renderLobby(state) {
         </div>
 
         ${isHost ? `
-          <button
-            type="button"
-            class="btn btn-primary"
-            data-action="start-online"
-            ${!partnerConnected ? 'disabled' : ''}
-          >
+          <div class="row-between" style="font-size:0.8rem;color:var(--text-muted)">
+            <span class="tabular">أسئلة جديدة بدون تكرار: <strong style="color:var(--accent-gold-bright)">${stats.unseen}</strong> / ${stats.total}</span>
+            ${seenCount > 0 ? `
+              <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
+                ${icon('refresh', 13)}
+                <span>تصفير السجل</span>
+              </button>
+            ` : ''}
+          </div>
+          <button type="button" class="btn btn-primary" data-action="start-online">
             ${icon('flame', 19)}
-            <span>${partnerConnected ? 'ابدأ التحدي الآن' : 'بانتظار دخول شريكك...'}</span>
+            <span>${count >= 2 ? `ابدأ التحدي الآن (${count} أجهزة)` : 'ابدأ وحدك للتجربة (أو انتظر الشلة)'}</span>
           </button>
         ` : `
           <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
             ${icon('sparkles', 16)}
-            <span>أنت جاهز! بانتظار ${escapeHtml(state.p1Name)} يضغط ابدأ</span>
+            <span>أنت جاهز! بانتظار قائد الغرفة يضغط ابدأ</span>
           </div>
         `}
       </div>
 
-      ${partnerConnected ? `
-        <div class="reaction-bar" aria-label="إرسال تفاعل سريع">
+      ${count >= 2 ? `
+        <div class="reaction-bar" aria-label="إرسال تفاعل للشلة">
           ${REACTIONS.map((r) => `
             <button
               type="button"
@@ -119,7 +129,7 @@ export function renderLobby(state) {
               aria-label="${r.label}"
               title="${r.label}"
               style="color:${r.color}"
-            >${icon(r.icon, 20, 2.2)}</button>
+            >${icon(r.icon, 19, 2.2)}</button>
           `).join('')}
         </div>
       ` : ''}

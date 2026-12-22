@@ -1,23 +1,26 @@
-import { PACKS } from '../data/questions.js';
+import { CATEGORIES, getPoolStats } from '../data/categories.js';
+import { sessionMemory } from '../engine/sessionMemory.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
 export function renderHome(state, initialJoinCode = '') {
   const isOnline = state.playMode === 'online';
+  const stats = getPoolStats(state.selectedCats);
+  const seenCount = sessionMemory.getSeenCount();
 
   return `
     <section class="screen" aria-label="الصفحة الرئيسية">
       <div class="hero-header">
-        <span class="pill is-rose">
+        <span class="pill is-crimson tabular">
           ${icon('sparkles', 14)}
-          <span>لعبة ثنائية سريعة</span>
+          <span>${stats.unseen} سؤال جديد جاهز — بدون تكرار</span>
         </span>
-        <h1 class="hero-title">تحدي <span>نبض</span> بينكم</h1>
-        <p class="hero-sub">أسئلة سريعة، كشف فوري، واكتشفوا قد إيش قلوبكم على نفس الخط.</p>
+        <h1 class="hero-title">تحدي <span>شلتنا</span></h1>
+        <p class="hero-sub">أسئلة رياضية، تاريخية، دينية، سياسية، مسلسلات، ومواقف الشلة — كل جلسة بأسئلة جديدة كلياً.</p>
       </div>
 
       <div class="panel stack-md">
-        <div class="segmented" role="tablist" aria-label="طريقة اللعب">
+        <div class="segmented" role="tablist" aria-label="وضع اللعب">
           <button
             type="button"
             role="tab"
@@ -27,7 +30,7 @@ export function renderHome(state, initialJoinCode = '') {
             data-mode="online"
           >
             ${icon('users', 17)}
-            <span>أونلاين (جهازين)</span>
+            <span>أونلاين (عدة أجهزة)</span>
           </button>
           <button
             type="button"
@@ -43,32 +46,46 @@ export function renderHome(state, initialJoinCode = '') {
         </div>
 
         ${state.errorMsg ? `
-          <div class="pill" style="background:var(--status-error-soft);border-color:rgba(240,101,101,0.45);color:#ff9e9e;padding:10px 14px;border-radius:14px;justify-content:center;">
+          <div class="pill" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.45);color:#fca5a5;padding:10px 14px;border-radius:12px;justify-content:center;">
             <span>${escapeHtml(state.errorMsg)}</span>
           </div>
         ` : ''}
 
-        ${isOnline ? renderOnlineForm(state, initialJoinCode) : renderLocalForm(state)}
+        ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, stats, seenCount)}
       </div>
     </section>
   `;
 }
 
-function renderOnlineForm(state, initialJoinCode) {
+function renderOnlineHome(state, initialJoinCode) {
   const codeVal = state.roomCode || initialJoinCode || '';
   return `
     <div class="stack-md">
       <div class="field">
-        <label class="field-label" for="p1-name-input">اسمك باللعبة</label>
+        <label class="field-label" for="my-name-input">اسمك في الشلة</label>
         <input
-          id="p1-name-input"
+          id="my-name-input"
           class="input"
           type="text"
           maxlength="18"
-          placeholder="مثلاً: أحمد أو سارة"
-          value="${escapeHtml(state.p1Name)}"
-          data-input="p1Name"
+          placeholder="مثلاً: أبو فهد أو سارة"
+          value="${escapeHtml(state.myName)}"
+          data-input="myName"
         />
+      </div>
+
+      <div class="row-between">
+        <span class="field-label">عدد الأجهزة الأقصى بالغرفة</span>
+        <div class="count-pills">
+          ${[2, 4, 6, 8, 10].map((n) => `
+            <button
+              type="button"
+              class="btn btn-sm ${state.maxPlayers === n ? 'btn-primary' : 'btn-ghost'} tabular"
+              data-action="select-max-players"
+              data-count="${n}"
+            >${n}</button>
+          `).join('')}
+        </div>
       </div>
 
       <button
@@ -77,13 +94,13 @@ function renderOnlineForm(state, initialJoinCode) {
         data-action="create-room"
         ${state.connecting ? 'disabled' : ''}
       >
-        ${icon('heart', 19)}
-        <span>${state.connecting ? 'جاري تجهيز الغرفة...' : 'أنشئ غرفة أونلاين الآن'}</span>
+        ${icon('flame', 19)}
+        <span>${state.connecting ? 'جاري فتح الغرفة...' : 'أنشئ غرفة شلتنا أونلاين'}</span>
       </button>
 
       <div style="display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:0.84rem;">
         <span style="flex:1;height:1px;background:var(--border-subtle)"></span>
-        <span>أو انضم بكود الشريك</span>
+        <span>أو انضم لغرفة الشلة بالكود</span>
         <span style="flex:1;height:1px;background:var(--border-subtle)"></span>
       </div>
 
@@ -108,65 +125,54 @@ function renderOnlineForm(state, initialJoinCode) {
           ${state.connecting ? 'disabled' : ''}
         >
           ${icon('wifi', 18)}
-          <span>${state.connecting ? 'جاري الاتصال...' : 'انضم للغرفة'}</span>
+          <span>${state.connecting ? 'جاري الاتصال...' : 'انضم للغرفة الآن'}</span>
         </button>
       </div>
     </div>
   `;
 }
 
-function renderLocalForm(state) {
+function renderLocalHome(state, stats, seenCount) {
+  const count = state.localPlayerCount;
   return `
     <div class="stack-md">
-      <div class="grid-2">
-        <div class="field">
-          <label class="field-label" for="local-p1">اللاعب الأول</label>
-          <input
-            id="local-p1"
-            class="input"
-            type="text"
-            maxlength="16"
-            value="${escapeHtml(state.p1Name)}"
-            data-input="p1Name"
-          />
-        </div>
-        <div class="field">
-          <label class="field-label" for="local-p2">اللاعب الثاني</label>
-          <input
-            id="local-p2"
-            class="input"
-            type="text"
-            maxlength="16"
-            value="${escapeHtml(state.p2Name)}"
-            data-input="p2Name"
-          />
-        </div>
-      </div>
-
-      <div class="field">
-        <span class="field-label">جو الأسئلة</span>
-        <div class="pack-grid">
-          ${PACKS.map((p) => `
+      <div class="row-between">
+        <span class="field-label">عدد الأشخاص على الجهاز</span>
+        <div class="count-pills">
+          ${[2, 3, 4, 5, 6, 8].map((n) => `
             <button
               type="button"
-              class="pack-chip ${state.packId === p.id ? 'is-selected' : ''}"
-              data-action="select-pack"
-              data-pack="${p.id}"
-            >
-              <span style="color:var(--accent-rose);flex-shrink:0">${icon(p.icon, 19)}</span>
-              <span>
-                <span class="pack-chip-title">${p.title}</span>
-                <span class="pack-chip-meta">${p.desc}</span>
-              </span>
-            </button>
+              class="btn btn-sm ${count === n ? 'btn-primary' : 'btn-ghost'} tabular"
+              data-action="select-local-count"
+              data-count="${n}"
+            >${n}</button>
           `).join('')}
         </div>
       </div>
 
+      <div class="grid-2">
+        ${Array.from({ length: count }, (_, idx) => `
+          <div class="field">
+            <label class="field-label" for="local-p-${idx}">لاعب ${idx + 1}</label>
+            <input
+              id="local-p-${idx}"
+              class="input"
+              type="text"
+              maxlength="16"
+              value="${escapeHtml(state.localNames[idx] || `لاعب ${idx + 1}`)}"
+              data-input="localName"
+              data-index="${idx}"
+            />
+          </div>
+        `).join('')}
+      </div>
+
+      ${renderCategoryPicker(state.selectedCats, true)}
+
       <div class="row-between">
-        <span class="field-label">عدد الأسئلة</span>
-        <div style="display:flex;gap:6px">
-          ${[6, 10, 14].map((n) => `
+        <span class="field-label">عدد الأسئلة بالجلسة</span>
+        <div class="count-pills">
+          ${[8, 10, 15, 20].map((n) => `
             <button
               type="button"
               class="btn btn-sm ${state.roundCount === n ? 'btn-primary' : 'btn-ghost'} tabular"
@@ -177,10 +183,51 @@ function renderLocalForm(state) {
         </div>
       </div>
 
+      <div class="row-between" style="font-size:0.8rem;color:var(--text-muted)">
+        <span class="tabular">المتاح بدون تكرار: <strong style="color:var(--accent-gold-bright)">${stats.unseen}</strong> من ${stats.total}</span>
+        ${seenCount > 0 ? `
+          <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
+            ${icon('refresh', 13)}
+            <span>تصفير سجل الأسئلة (${seenCount})</span>
+          </button>
+        ` : ''}
+      </div>
+
       <button type="button" class="btn btn-primary" data-action="start-local">
-        ${icon('sparkles', 19)}
-        <span>ابدأ الجولة فوراً</span>
+        ${icon('zap', 19)}
+        <span>ابدأ التحدي الآن (${count} لاعبين)</span>
       </button>
+    </div>
+  `;
+}
+
+export function renderCategoryPicker(selectedCats, editable = true) {
+  const isAll = selectedCats.includes('all');
+  return `
+    <div class="field">
+      <div class="row-between">
+        <span class="field-label">التصنيفات (اختر قائمة أو أكثر) ${!editable ? '— يتحكم بها المضيف' : ''}</span>
+        <span class="pill tabular" style="font-size:0.72rem">${isAll ? 'كل المجالات' : `${selectedCats.length} مختارة`}</span>
+      </div>
+      <div class="cat-grid">
+        ${CATEGORIES.map((c) => {
+          const active = selectedCats.includes(c.id);
+          return `
+            <button
+              type="button"
+              class="cat-chip ${active ? 'is-selected' : ''}"
+              data-action="toggle-cat"
+              data-cat="${c.id}"
+              ${!editable ? 'disabled' : ''}
+            >
+              <span style="color:${active ? 'var(--accent-crimson-hover)' : 'var(--text-muted)'};flex-shrink:0">
+                ${icon(c.icon, 17)}
+              </span>
+              <span class="cat-title">${c.title}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
     </div>
   `;
 }

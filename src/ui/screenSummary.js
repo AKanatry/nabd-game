@@ -1,37 +1,87 @@
-import { getCoupleTitle } from '../data/questions.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
 export function renderSummary(state, store) {
-  const percent = store.getCompatibilityPercent();
-  const verdict = getCoupleTitle(percent);
+  const ranked = store.getRankedPlayers();
+  const winner = ranked[0];
   const canRestart = state.playMode === 'local' || state.role === 'host';
 
+  // Compute fun group awards
+  const fastest = [...ranked]
+    .filter((p) => p.speedSamples > 0)
+    .sort((a, b) => a.totalSpeedMs / a.speedSamples - b.totalSpeedMs / b.speedSamples)[0];
+  const streakKing = [...ranked].sort((a, b) => b.bestStreak - a.bestStreak)[0];
+  const spotlightStar = [...ranked].sort((a, b) => b.spotlightCount - a.spotlightCount)[0];
+
+  const top3 = [ranked[1] || null, ranked[0] || null, ranked[2] || null];
+
   return `
-    <section class="screen" aria-label="نتيجة التوافق">
+    <section class="screen" aria-label="نتائج شلتنا">
       <div class="panel stack-md">
-        <div class="score-ring-wrap">
+        <div class="hero-header">
           <span class="pill is-gold">
-            ${icon('trophy', 15)}
-            <span>${verdict.badge}</span>
+            ${icon('crown', 15)}
+            <span>زعيم الشلة لهذه الجلسة</span>
           </span>
-          <div class="score-percent tabular">${percent}%</div>
-          <h1 class="hero-title" style="font-size:1.8rem"><span>${verdict.title}</span></h1>
-          <p class="hero-sub">${escapeHtml(state.p1Name)} و ${escapeHtml(state.p2Name)}</p>
+          <h1 class="hero-title"><span>${escapeHtml(winner?.name || 'بطل الشلة')}</span></h1>
+          <p class="hero-sub tabular">جمع ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!</p>
         </div>
 
-        <div class="grid-2">
-          <div class="player-slot">
-            <span class="field-label">مجموع النقاط</span>
-            <strong class="tabular" style="font-size:1.45rem;color:var(--accent-gold)">${state.score}</strong>
+        ${ranked.length >= 2 ? `
+          <div class="podium-grid">
+            ${top3.map((p, slot) => {
+              const rank = slot === 1 ? 1 : (slot === 0 ? 2 : 3);
+              if (!p) return `<div></div>`;
+              return `
+                <div class="podium-col rank-${rank}">
+                  <span style="color:${rank === 1 ? 'var(--accent-gold-bright)' : 'var(--text-muted)'}">
+                    ${icon(rank === 1 ? 'crown' : 'award', rank === 1 ? 26 : 20)}
+                  </span>
+                  <strong style="font-size:0.95rem;word-break:break-word">${escapeHtml(p.name)}</strong>
+                  <span class="pill ${rank === 1 ? 'is-gold' : ''} tabular">${p.score} نقطة</span>
+                </div>
+              `;
+            }).join('')}
           </div>
-          <div class="player-slot">
-            <span class="field-label">أطول سلسلة تطابق</span>
-            <strong class="tabular" style="font-size:1.45rem;color:var(--accent-rose)">${state.bestStreak}</strong>
+        ` : ''}
+
+        <div class="grid-3">
+          <div class="reveal-player-card" style="text-align:center;align-items:center">
+            <span style="color:var(--accent-gold-bright)">${icon('zap', 18)}</span>
+            <span class="field-label" style="font-size:0.74rem">أسرع أصبع</span>
+            <strong style="font-size:0.86rem">${escapeHtml(fastest?.name || '—')}</strong>
+            ${fastest ? `<span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${(fastest.totalSpeedMs / fastest.speedSamples / 1000).toFixed(1)}ث</span>` : ''}
+          </div>
+          <div class="reveal-player-card" style="text-align:center;align-items:center">
+            <span style="color:var(--accent-crimson-hover)">${icon('flame', 18)}</span>
+            <span class="field-label" style="font-size:0.74rem">ملك السلسلة</span>
+            <strong style="font-size:0.86rem">${escapeHtml(streakKing?.name || '—')}</strong>
+            <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${streakKing?.bestStreak || 0} متتالية</span>
+          </div>
+          <div class="reveal-player-card" style="text-align:center;align-items:center">
+            <span style="color:var(--status-success)">${icon('sparkles', 18)}</span>
+            <span class="field-label" style="font-size:0.74rem">نجم الشلة</span>
+            <strong style="font-size:0.86rem">${escapeHtml((spotlightStar?.spotlightCount ? spotlightStar.name : winner?.name) || '—')}</strong>
+            <span style="font-size:0.72rem;color:var(--text-muted)">الأكثر حضوراً</span>
           </div>
         </div>
 
-        <div class="reaction-bar" aria-label="احتفال بالتفاعلات">
+        <div class="stack-xs">
+          ${ranked.map((p, idx) => `
+            <div class="leaderboard-row ${idx === 0 ? 'is-first' : ''}">
+              <div style="display:flex;align-items:center;gap:9px">
+                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <strong>${escapeHtml(p.name)}</strong>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="pill tabular" style="font-size:0.74rem">صح: ${p.correctCount}</span>
+                <strong class="tabular" style="color:var(--accent-gold-bright)">${p.score}</strong>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="reaction-bar" aria-label="احتفال الشلة">
           ${REACTIONS.map((r) => `
             <button
               type="button"
@@ -41,7 +91,7 @@ export function renderSummary(state, store) {
               aria-label="${r.label}"
               title="${r.label}"
               style="color:${r.color}"
-            >${icon(r.icon, 20, 2.2)}</button>
+            >${icon(r.icon, 19, 2.2)}</button>
           `).join('')}
         </div>
 
@@ -49,44 +99,23 @@ export function renderSummary(state, store) {
           ${canRestart ? `
             <button type="button" class="btn btn-primary" data-action="rematch">
               ${icon('replay', 18)}
-              <span>جولة جديدة فوراً</span>
+              <span>جلسة جديدة بأسئلة جديدة كلياً</span>
             </button>
           ` : `
             <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
-              <span>بانتظار ${escapeHtml(state.p1Name)} يبدأ جولة جديدة...</span>
+              <span>بانتظار قائد الغرفة يبدأ جلسة جديدة...</span>
             </div>
           `}
+          ${state.playMode === 'online' && state.role === 'host' ? `
+            <button type="button" class="btn btn-secondary" data-action="back-lobby">
+              <span>تغيير التصنيفات بالغرفة</span>
+            </button>
+          ` : ''}
           <button type="button" class="btn btn-ghost" data-action="back-home">
             <span>العودة للرئيسية</span>
           </button>
         </div>
       </div>
-
-      ${state.history.length ? `
-        <div class="panel stack-sm">
-          <div class="row-between">
-            <strong style="font-family:var(--font-display)">ملخص إجاباتكم</strong>
-            <span class="pill tabular">${state.matches} / ${state.history.length} تطابق</span>
-          </div>
-          <div class="stack-sm">
-            ${state.history.map((item) => `
-              <div class="recap-item">
-                <div class="row-between">
-                  <span class="recap-q">${escapeHtml(item.question)}</span>
-                  <span class="pill ${item.matched ? 'is-gold' : ''}" style="flex-shrink:0;font-size:0.72rem">
-                    ${item.matched ? 'تطابق' : 'مختلف'}
-                  </span>
-                </div>
-                <div class="recap-answers">
-                  <span><strong>${escapeHtml(state.p1Name)}:</strong> ${escapeHtml(item.p1Label)}</span>
-                  <span>•</span>
-                  <span><strong>${escapeHtml(state.p2Name)}:</strong> ${escapeHtml(item.p2Label)}</span>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      ` : ''}
     </section>
   `;
 }

@@ -1,10 +1,19 @@
 import {
-  Heart,
-  Sparkles,
   Flame,
-  Zap,
+  Sparkles,
+  Trophy,
   Users,
   Smartphone,
+  Landmark,
+  Moon,
+  Globe,
+  Award,
+  Film,
+  Cpu,
+  Compass,
+  Brain,
+  Zap,
+  Crown,
   Copy,
   Check,
   Share2,
@@ -12,7 +21,6 @@ import {
   VolumeX,
   ArrowLeft,
   Clock,
-  Trophy,
   RotateCcw,
   Plus,
   Send,
@@ -20,19 +28,29 @@ import {
   WifiOff,
   Lock,
   Eye,
-  MessageCircleHeart,
+  Skull,
+  Target,
   Smile,
-  Star,
   X,
+  RefreshCw,
 } from 'lucide';
 
 const ICON_MAP = {
-  heart: Heart,
-  sparkles: Sparkles,
   flame: Flame,
-  zap: Zap,
+  sparkles: Sparkles,
+  trophy: Trophy,
   users: Users,
   smartphone: Smartphone,
+  landmark: Landmark,
+  moon: Moon,
+  globe: Globe,
+  award: Award,
+  film: Film,
+  cpu: Cpu,
+  compass: Compass,
+  brain: Brain,
+  zap: Zap,
+  crown: Crown,
   copy: Copy,
   check: Check,
   share: Share2,
@@ -40,7 +58,6 @@ const ICON_MAP = {
   volumeOff: VolumeX,
   arrowLeft: ArrowLeft,
   clock: Clock,
-  trophy: Trophy,
   replay: RotateCcw,
   plus: Plus,
   send: Send,
@@ -48,10 +65,11 @@ const ICON_MAP = {
   wifiOff: WifiOff,
   lock: Lock,
   eye: Eye,
-  chatHeart: MessageCircleHeart,
+  skull: Skull,
+  target: Target,
   smile: Smile,
-  star: Star,
   close: X,
+  refresh: RefreshCw,
 };
 
 export function icon(name, size = 18, strokeWidth = 2.1, cls = '') {
@@ -70,20 +88,9 @@ export function icon(name, size = 18, strokeWidth = 2.1, cls = '') {
 }
 
 export const REACTIONS = [
-  { id: 'heart', label: 'حب', icon: 'heart', color: '#E85D75' },
-  { id: 'fire', label: 'نار', icon: 'flame', color: '#F0B055' },
-  { id: 'laugh', label: 'ضحك', icon: 'smile', color: '#52C997' },
-  { id: 'star', label: 'واو', icon: 'star', color: '#E6B87A' },
-  { id: 'spark', label: 'توافق', icon: 'sparkles', color: '#C693E8' },
+  { id: 'fire', label: 'نار', icon: 'flame', color: '#F43F5E' },
+  { id: 'crown', label: 'أسطورة', icon: 'crown', color: '#FBBF24' },
+  { id: 'target', label: 'بالصميم', icon: 'target', color: '#10B981' },
+  { id: 'laugh', label: 'هههه', icon: 'smile', color: '#38BDF8' },
+  { id: 'skull', label: 'قوية', icon: 'skull', color: '#A855F7' },
 ];
-
-export function pulseWaveSvg(isGold = false) {
-  return `
-    <svg class="pulse-svg" viewBox="0 0 280 28" preserveAspectRatio="none" aria-hidden="true">
-      <path
-        class="pulse-line ${isGold ? 'is-gold' : ''}"
-        d="M0 14 L92 14 L104 14 L112 4 L122 24 L134 2 L146 25 L156 10 L164 14 L280 14"
-      />
-    </svg>
-  `;
-}
