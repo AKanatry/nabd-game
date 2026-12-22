@@ -188,67 +188,58 @@ export class PeerRoom {
   }
 
   // Each VIP passcode holder opens their own dedicated private VIP room
-  // with a fresh 4-digit invite token so they can invite non-VIP guests directly.
-  createVipRoom(slotId, retries = 4) {
+  // using a 64-bit cryptographically random invite key issued by Cloudflare Worker.
+  createVipRoomWithKey(inviteKey) {
     this.destroy();
     this.role = 'host';
+    const cleanKey = String(inviteKey || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
 
     return new Promise((resolve, reject) => {
-      const attempt = (left) => {
-        const pin = randomCode();
-        const inviteKey = `${slotId}-${pin}`;
-        const peerId = `${VIP_HOST_PREFIX}${inviteKey}`;
-        const peer = new Peer(peerId, { debug: 0, config: ICE_CONFIG });
-        this.peer = peer;
-        let settled = false;
+      const peerId = `${VIP_HOST_PREFIX}${cleanKey}`;
+      const peer = new Peer(peerId, { debug: 0, config: ICE_CONFIG });
+      this.peer = peer;
+      let settled = false;
 
-        peer.on('open', (id) => {
-          settled = true;
-          this.roomCode = pin;
-          this.myPeerId = id;
-          resolve({ inviteKey, pin, peerId: id });
+      peer.on('open', (id) => {
+        settled = true;
+        this.roomCode = 'VIP';
+        this.myPeerId = id;
+        resolve({ inviteKey: cleanKey, peerId: id });
+      });
+
+      peer.on('connection', (conn) => {
+        conn.on('open', () => {
+          this.guests.set(conn.peer, conn);
+          this.handlers.onHostGuestJoin(conn.peer);
         });
-
-        peer.on('connection', (conn) => {
-          conn.on('open', () => {
-            this.guests.set(conn.peer, conn);
-            this.handlers.onHostGuestJoin(conn.peer);
-          });
-          conn.on('data', (payload) => {
-            if (payload && typeof payload === 'object') {
-              this.handlers.onMessage(payload, conn.peer);
-            }
-          });
-          conn.on('close', () => {
-            if (this.guests.has(conn.peer)) {
-              this.guests.delete(conn.peer);
-              this.handlers.onHostGuestLeave(conn.peer);
-            }
-          });
-          conn.on('error', () => {
-            if (this.guests.has(conn.peer)) {
-              this.guests.delete(conn.peer);
-              this.handlers.onHostGuestLeave(conn.peer);
-            }
-          });
-        });
-
-        peer.on('error', (err) => {
-          if (!settled) {
-            peer.destroy();
-            if (err.type === 'unavailable-id' && left > 0) {
-              attempt(left - 1);
-              return;
-            }
-            settled = true;
-            reject(this._formatError(err));
-            return;
+        conn.on('data', (payload) => {
+          if (payload && typeof payload === 'object') {
+            this.handlers.onMessage(payload, conn.peer);
           }
-          this.handlers.onError(this._formatError(err));
         });
-      };
+        conn.on('close', () => {
+          if (this.guests.has(conn.peer)) {
+            this.guests.delete(conn.peer);
+            this.handlers.onHostGuestLeave(conn.peer);
+          }
+        });
+        conn.on('error', () => {
+          if (this.guests.has(conn.peer)) {
+            this.guests.delete(conn.peer);
+            this.handlers.onHostGuestLeave(conn.peer);
+          }
+        });
+      });
 
-      attempt(retries);
+      peer.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          peer.destroy();
+          reject(this._formatError(err));
+          return;
+        }
+        this.handlers.onError(this._formatError(err));
+      });
     });
   }
 

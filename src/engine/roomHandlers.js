@@ -1,8 +1,16 @@
 import { gameStore, makePlayer } from './gameStore.js';
 import { peerRoom } from './peerRoom.js';
-import { verifyVipHash } from './vipAuth.js';
 import { soundFx } from './soundFx.js';
 import { burstCelebration, showToast, spawnReaction } from '../ui/effects.js';
+
+const lastReactionAt = new Map(); // per-peer anti-spam throttle
+
+function sanitizeText(str, maxLen) {
+  return String(str ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
 
 export function syncLobbyToAllGuests() {
   const s = gameStore.state;
@@ -16,7 +24,7 @@ export function syncLobbyToAllGuests() {
   });
 }
 
-export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, triggerHostReveal }) {
+export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal }) {
   peerRoom.setHandlers({
     onHostGuestJoin(peerId) {
       const s = gameStore.state;
@@ -32,6 +40,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
     },
 
     onHostGuestLeave(peerId) {
+      lastReactionAt.delete(peerId);
       const s = gameStore.state;
       const leftPlayer = s.players.find((p) => p.id === peerId);
       const remaining = s.players.filter((p) => p.id !== peerId);
@@ -41,7 +50,6 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
       if (leftPlayer) {
         showToast(`خرج ${leftPlayer.name} من الغرفة`, 'error');
       }
-      // If we were waiting for this player's answer, check if remaining all answered
       if (s.screen === 'play' && s.phase === 'question' && remaining.length > 0 && gameStore.allPlayersAnswered()) {
         triggerHostReveal();
       }
@@ -53,11 +61,10 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
       gameStore.setState({ role: 'guest', myId: myPeerId, connected: true, connecting: false, errorMsg: '' });
       peerRoom.sendToHost('JOIN_HELLO', {
         id: myPeerId,
-        name: s.myName || s.vipSlot?.label || 'ضيف',
-        vipHash: s.isVip ? s.vipHash : '',
+        name: sanitizeText(s.myName || 'ضيف', 18),
         inviteKey: s.isVip ? s.vipInviteKey : '',
       });
-      showToast(s.isVip ? 'تم دخولك لغرفة VIP بالدعوة الخاصة!' : 'تم الاتصال بغرفة شلتنا!', 'gold');
+      showToast(s.isVip ? 'تم دخولك لغرفة كبار الشخصيات بالدعوة الخاصة!' : 'تم الاتصال بغرفة شلتنا!', 'gold');
     },
 
     onGuestDisconnected() {
@@ -69,44 +76,74 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
     },
 
     onMessage({ type, data }, fromPeerId) {
+      if (!data || typeof data !== 'object') return;
       const s = gameStore.state;
 
-      // --- HOST RECEIVES FROM GUEST ---
+      // --- HOST RECEIVES FROM GUEST (Authoritative Anti-Cheat Validation) ---
       if (s.role === 'host') {
         if (type === 'JOIN_HELLO') {
-          let vipSlot = null;
+          if (s.screen !== 'lobby') {
+            peerRoom.kickGuest(fromPeerId, 'الجولة بدأت بالفعل');
+            return;
+          }
           if (s.isVip) {
-            // Allow guests invited via the host's private VIP invite key (even without a VIP passcode!)
             const validInvite = Boolean(s.vipInviteKey && data.inviteKey === s.vipInviteKey);
-            vipSlot = data.vipHash ? verifyVipHash(data.vipHash) : null;
-            if (!validInvite && !vipSlot) {
-              peerRoom.kickGuest(fromPeerId, 'دعوة غرفة VIP غير صالحة أو منتهية');
+            if (!validInvite) {
+              peerRoom.kickGuest(fromPeerId, 'دعوة غرفة كبار الشخصيات غير صالحة أو منتهية');
               return;
             }
           }
+          const cleanName = sanitizeText(data.name || 'ضيف', 18) || 'ضيف';
           const exists = s.players.some((p) => p.id === fromPeerId);
-          const guestBadge = vipSlot || (s.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null);
+          const guestBadge = s.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null;
           const nextPlayers = exists
-            ? s.players.map((p) => (p.id === fromPeerId ? { ...p, name: data.name || p.name } : p))
-            : [...s.players, makePlayer(fromPeerId, data.name, s.players.length, false, guestBadge)];
+            ? s.players.map((p) => (p.id === fromPeerId ? { ...p, name: cleanName } : p))
+            : [...s.players, makePlayer(fromPeerId, cleanName, s.players.length, false, guestBadge)];
           gameStore.setState({ players: nextPlayers, connected: nextPlayers.length > 1 });
           syncLobbyToAllGuests();
-          showToast(`انضم ${data.name || 'ضيف جديد'} (${nextPlayers.length}/${s.maxPlayers})`, 'gold');
+          showToast(`انضم ${cleanName} (${nextPlayers.length}/${s.maxPlayers})`, 'gold');
           return;
         }
 
-        if (type === 'SUBMIT_ANSWER' && s.phase === 'question') {
-          const nextAnswers = gameStore.recordAnswer(fromPeerId, data.value);
+        // Ignore packets from players not in the active roster
+        const sender = s.players.find((p) => p.id === fromPeerId);
+        if (!sender) return;
+
+        if (type === 'SUBMIT_ANSWER' && s.screen === 'play' && s.phase === 'question') {
+          // Anti-glitch: reject stale answers from a previous round!
+          if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
+          // Anti-cheat: immutable once answered
+          if (s.answers[fromPeerId] !== undefined) return;
+
+          const q = gameStore.currentQuestion;
+          if (!q) return;
+
+          let cleanVal = '';
+          if (q.type === 'open') {
+            cleanVal = sanitizeText(data.value, 90);
+          } else {
+            const rawVal = String(data.value ?? '');
+            const validIds = new Set(gameStore.getOptionsForQuestion(q).map((o) => o.id));
+            cleanVal = rawVal === '' ? '' : (validIds.has(rawVal) ? rawVal : '');
+          }
+
+          const nextAnswers = gameStore.recordAnswer(fromPeerId, cleanVal);
           soundFx.tap();
-          peerRoom.broadcast('ANSWER_COUNT', { answeredIds: Object.keys(nextAnswers) });
+          peerRoom.broadcast('ANSWER_COUNT', {
+            roundIndex: s.currentIndex,
+            answeredIds: Object.keys(nextAnswers),
+          });
           if (gameStore.allPlayersAnswered(nextAnswers)) {
             triggerHostReveal();
           }
           return;
         }
 
-        if (type === 'OPEN_VOTE' && s.phase === 'reveal') {
-          if (gameStore.voteBestOpenAnswer(fromPeerId, data.targetId)) {
+        if (type === 'OPEN_VOTE' && s.screen === 'play' && s.phase === 'reveal') {
+          const targetId = String(data.targetId || '');
+          const validTarget = s.players.some((p) => p.id === targetId && p.id !== fromPeerId);
+          if (!validTarget) return;
+          if (gameStore.voteBestOpenAnswer(fromPeerId, targetId)) {
             soundFx.match();
             peerRoom.broadcast('OPEN_VOTE_SYNC', {
               openVotes: gameStore.state.openVotes,
@@ -116,18 +153,29 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
           return;
         }
 
-        if (type === 'CUSTOM_Q') {
-          gameStore.injectCustomQuestion(data.text, data.author);
-          peerRoom.broadcast('CUSTOM_Q', data, fromPeerId);
+        if (type === 'CUSTOM_Q' && s.screen === 'play') {
+          const used = s.customCountByPlayer[fromPeerId] || 0;
+          if (used >= 3) return; // Anti-spam: max 3 custom questions per player per match
+          const text = sanitizeText(data.text, 140);
+          if (!text) return;
+          gameStore.setState({
+            customCountByPlayer: { ...s.customCountByPlayer, [fromPeerId]: used + 1 },
+          });
+          gameStore.injectCustomQuestion(text, sender.name);
+          peerRoom.broadcast('CUSTOM_Q', { text, author: sender.name }, fromPeerId);
           soundFx.pop();
-          showToast(`${data.author} أضاف سؤالاً خاصاً للجولة الجاية!`, 'gold');
+          showToast(`${sender.name} أضاف سؤالاً خاصاً للجولة الجاية!`, 'gold');
           return;
         }
 
         if (type === 'REACTION') {
+          const now = Date.now();
+          if (now - (lastReactionAt.get(fromPeerId) || 0) < 700) return; // Anti-flood throttle
+          lastReactionAt.set(fromPeerId, now);
+          const reactionId = String(data.reactionId || '');
           soundFx.pop();
-          spawnReaction(data.reactionId, data.senderName);
-          peerRoom.broadcast('REACTION', data, fromPeerId);
+          spawnReaction(reactionId, sender.name);
+          peerRoom.broadcast('REACTION', { reactionId, senderName: sender.name }, fromPeerId);
           return;
         }
         return;
@@ -138,9 +186,11 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
         peerRoom.destroy();
         gameStore.setState({
           screen: 'home',
+          isVip: false,
+          vipInviteKey: '',
           connected: false,
           connecting: false,
-          errorMsg: data.reason || 'تعذر الدخول للغرفة',
+          errorMsg: sanitizeText(data.reason, 120) || 'تعذر الدخول للغرفة',
         });
         return;
       }
@@ -148,12 +198,12 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
       if (type === 'LOBBY_SYNC') {
         gameStore.setState({
           screen: s.screen === 'summary' ? 'lobby' : s.screen,
-          players: data.players || s.players,
-          selectedCats: data.selectedCats || s.selectedCats,
+          players: Array.isArray(data.players) ? data.players : s.players,
+          selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats : s.selectedCats,
           vipVibe: data.vipVibe || s.vipVibe,
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
-          roundCount: data.roundCount || s.roundCount,
-          maxPlayers: data.maxPlayers || s.maxPlayers,
+          roundCount: Number(data.roundCount) || s.roundCount,
+          maxPlayers: Number(data.maxPlayers) || s.maxPlayers,
           connected: true,
         });
         return;
@@ -168,6 +218,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
       }
 
       if (type === 'ANSWER_COUNT') {
+        if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
         const stub = { ...s.answers };
         for (const id of data.answeredIds || []) {
           if (!stub[id]) stub[id] = { value: '__locked__', timeMs: 0 };
@@ -177,6 +228,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
       }
 
       if (type === 'REVEAL_SYNC') {
+        if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
         stopTimer();
         gameStore.setState({
           phase: 'reveal',
@@ -197,10 +249,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, trigge
 
       if (type === 'OPEN_VOTE_SYNC') {
         soundFx.pop();
-        gameStore.setState({
-          openVotes: data.openVotes,
-          players: data.players,
-        });
+        gameStore.setState({ openVotes: data.openVotes, players: data.players });
         return;
       }
 

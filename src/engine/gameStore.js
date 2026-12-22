@@ -71,12 +71,12 @@ export function createInitialState() {
     selectedCats: ['all'],
     roundCount: 10,
 
-    // VIP Exclusive Private Room State (each passcode opens its own VIP room + guest invites)
+    // VIP Exclusive Private Room State (authenticated via Cloudflare Worker API)
     isVip: false,
     vipSlot: null,
-    vipHash: '',
-    vipInviteKey: '', // e.g. 'vip-1-4829'
-    pendingVipInvite: '', // from ?vipRoom= URL for non-VIP invited guests
+    vipHostToken: '',
+    vipInviteKey: '',
+    pendingVipInvite: '',
     vipVibe: 'vip_all',
     showVipGate: false,
     vipGateError: '',
@@ -89,9 +89,11 @@ export function createInitialState() {
     phase: 'question', // 'question' | 'pass' | 'reveal'
     localTurnIndex: 0,
     roundStartedAt: 0,
+    roundDurationSec: 15,
     timeLeft: 15,
     answers: {}, // { [playerId]: { value, timeMs } }
     openVotes: {}, // { [voterId]: targetPlayerId }
+    customCountByPlayer: {}, // anti-spam cap: max 3 custom Qs per player per match
     lastRoundResult: null,
     history: [],
 
@@ -172,6 +174,7 @@ export class GameStore {
       spotlightCount: 0,
     }));
     const firstQ = deck[0];
+    const dur = this.getQuestionTime(firstQ);
 
     this.setState({
       screen: 'play',
@@ -181,9 +184,11 @@ export class GameStore {
       phase: 'question',
       localTurnIndex: 0,
       roundStartedAt: Date.now(),
-      timeLeft: this.getQuestionTime(firstQ),
+      roundDurationSec: dur,
+      timeLeft: dur,
       answers: {},
       openVotes: {},
+      customCountByPlayer: {},
       lastRoundResult: null,
       history: [],
       errorMsg: '',
@@ -192,6 +197,10 @@ export class GameStore {
   }
 
   recordAnswer(playerId, value) {
+    // Anti-cheat & anti-double-submit: once a player locks an answer for this round, it is immutable!
+    if (this.state.answers[playerId] !== undefined) {
+      return this.state.answers;
+    }
     const elapsed = Math.max(250, Date.now() - (this.state.roundStartedAt || Date.now()));
     const nextAnswers = {
       ...this.state.answers,
@@ -348,12 +357,14 @@ export class GameStore {
       return false;
     }
     const q = this.state.deck[nextIdx];
+    const dur = this.getQuestionTime(q);
     this.setState({
       currentIndex: nextIdx,
       phase: 'question',
       localTurnIndex: 0,
       roundStartedAt: Date.now(),
-      timeLeft: this.getQuestionTime(q),
+      roundDurationSec: dur,
+      timeLeft: dur,
       answers: {},
       openVotes: {},
       lastRoundResult: null,

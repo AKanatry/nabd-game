@@ -5,7 +5,8 @@ import './styles/components.css';
 import { gameStore, makePlayer } from './engine/gameStore.js';
 import { peerRoom } from './engine/peerRoom.js';
 import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
-import { verifyVipPasscode } from './engine/vipAuth.js';
+import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer } from './engine/vipClient.js';
+import { setServerVipDeck, clearServerVipDeck } from './data/qVip.js';
 import { sessionMemory } from './engine/sessionMemory.js';
 import { loadMegaBank } from './data/categories.js';
 import { soundFx } from './engine/soundFx.js';
@@ -20,6 +21,8 @@ const appEl = document.getElementById('app');
 const urlParams = new URLSearchParams(window.location.search);
 let joinCodeDraft = (urlParams.get('room') || '').replace(/\D/g, '').slice(0, 4);
 let countdownId = null;
+let lastLocalReactionAt = 0;
+let actionLock = false;
 
 function stopTimer() {
   if (countdownId) {
@@ -37,7 +40,10 @@ function startTimer() {
       return;
     }
 
-    const nextTime = Math.max(0, s.timeLeft - 1);
+    // Drift-free wall-clock countdown (prevents timer desync on mobile backgrounding)
+    const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
+    const nextTime = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
+    if (nextTime === s.timeLeft && nextTime > 0) return;
     gameStore.state.timeLeft = nextTime;
 
     const valEl = document.getElementById('hud-timer-value');
@@ -50,7 +56,7 @@ function startTimer() {
       stopTimer();
       handleTimeExpired();
     }
-  }, 1000);
+  }, 250);
 }
 
 function handleTimeExpired() {
@@ -67,7 +73,7 @@ function handleTimeExpired() {
   if (s.answers[s.myId] === undefined) {
     gameStore.recordAnswer(s.myId, '');
     if (s.role === 'guest') {
-      peerRoom.sendToHost('SUBMIT_ANSWER', { value: '' });
+      peerRoom.sendToHost('SUBMIT_ANSWER', { value: '', roundIndex: s.currentIndex });
     }
   }
   if (s.role === 'host') {
@@ -91,10 +97,13 @@ function finalizeReveal() {
 }
 
 function triggerHostReveal() {
+  if (gameStore.state.phase !== 'question') return;
   stopTimer();
+  const roundIdx = gameStore.state.currentIndex;
   const res = gameStore.evaluateRound();
   if (!res) return;
   peerRoom.broadcast('REVEAL_SYNC', {
+    roundIndex: roundIdx,
     players: gameStore.state.players,
     answers: gameStore.state.answers,
     result: res,
@@ -313,10 +322,12 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'unlock-pass') {
     soundFx.tap();
     const q = gameStore.currentQuestion;
+    const dur = gameStore.getQuestionTime(q);
     gameStore.setState({
       phase: 'question',
       roundStartedAt: Date.now(),
-      timeLeft: gameStore.getQuestionTime(q),
+      roundDurationSec: dur,
+      timeLeft: dur,
     });
     startTimer();
   } else if (action === 'vote-open') {
@@ -335,6 +346,9 @@ appEl.addEventListener('click', async (e) => {
       }
     }
   } else if (action === 'next-round') {
+    if (s.phase !== 'reveal' || actionLock) return;
+    actionLock = true;
+    setTimeout(() => { actionLock = false; }, 350);
     soundFx.tap();
     if (s.playMode === 'online') peerRoom.broadcast('NEXT_ROUND', {});
     const continued = gameStore.nextRound();
@@ -345,6 +359,9 @@ appEl.addEventListener('click', async (e) => {
       burstCelebration(60);
     }
   } else if (action === 'send-reaction') {
+    const now = Date.now();
+    if (now - lastLocalReactionAt < 650) return;
+    lastLocalReactionAt = now;
     const reactionId = btn.dataset.reaction;
     const me = s.players.find((p) => p.id === s.myId);
     const senderName = s.playMode === 'online' ? (me?.name || '') : '';
@@ -454,9 +471,9 @@ function handlePickAnswer(value) {
 
   const nextAnswers = gameStore.recordAnswer(s.myId, value);
   if (s.role === 'guest') {
-    peerRoom.sendToHost('SUBMIT_ANSWER', { value });
+    peerRoom.sendToHost('SUBMIT_ANSWER', { value, roundIndex: s.currentIndex });
   } else {
-    peerRoom.broadcast('ANSWER_COUNT', { answeredIds: Object.keys(nextAnswers) });
+    peerRoom.broadcast('ANSWER_COUNT', { roundIndex: s.currentIndex, answeredIds: Object.keys(nextAnswers) });
     if (gameStore.allPlayersAnswered(nextAnswers)) {
       triggerHostReveal();
     }
@@ -475,35 +492,44 @@ function advanceLocalTurnOrReveal() {
 }
 
 async function handleVipEnter(rawName, rawPass) {
+  if (gameStore.state.connecting) return;
   soundFx.tap();
   if (rawName) {
     gameStore.state.myName = rawName;
     localStorage.setItem('shillatna_name', rawName);
   }
-  const check = verifyVipPasscode(rawPass);
-  if (!check.ok) {
+  gameStore.setState({ connecting: true, vipGateError: '' });
+
+  let auth;
+  try {
+    auth = await authenticateVipServer(rawPass);
+  } catch (err) {
     soundFx.mismatch();
-    gameStore.setState({ vipGateError: check.error });
+    gameStore.setState({ connecting: false, vipGateError: err.message });
     return;
   }
 
-  const displayName = rawName || check.slot.label;
+  setServerVipDeck(auth.questions);
+  const displayName = rawName || auth.slot.label;
   localStorage.setItem('shillatna_name', displayName);
 
-  // Local Same-Device VIP session
+  // Local Same-Device VIP session (still authenticated via Cloudflare Worker!)
   if (gameStore.state.vipGateMode === 'local') {
+    revokeVipInviteServer(auth.hostToken);
     soundFx.joined();
-    const p1 = makePlayer('local-0', displayName, 0, true, check.slot);
+    const p1 = makePlayer('local-0', displayName, 0, true, auth.slot);
     const p2 = makePlayer('local-1', gameStore.state.localNames[1] || 'الشريك', 1, false);
     gameStore.setState({
       isVip: true,
-      vipSlot: check.slot,
-      vipHash: check.hash,
+      vipSlot: auth.slot,
+      vipHostToken: '',
+      vipInviteKey: '',
       myName: displayName,
       playMode: 'local',
       role: 'host',
       myId: p1.id,
       players: [p1, p2],
+      connecting: false,
       showVipGate: false,
       vipGateError: '',
     });
@@ -512,12 +538,13 @@ async function handleVipEnter(rawName, rawPass) {
     return;
   }
 
-  // Dedicated Private VIP Room for this VIP passcode holder (can invite non-VIP guests!)
-  const hostPlayer = makePlayer('host', displayName, 0, true, check.slot);
+  // Dedicated Private VIP Room using server-issued 64-bit random invite key
+  const hostPlayer = makePlayer('host', displayName, 0, true, auth.slot);
   gameStore.setState({
     isVip: true,
-    vipSlot: check.slot,
-    vipHash: check.hash,
+    vipSlot: auth.slot,
+    vipHostToken: auth.hostToken,
+    vipInviteKey: auth.inviteKey,
     myName: displayName,
     playMode: 'online',
     role: 'host',
@@ -529,19 +556,22 @@ async function handleVipEnter(rawName, rawPass) {
   });
 
   try {
-    const res = await peerRoom.createVipRoom(check.slot.id);
+    await peerRoom.createVipRoomWithKey(auth.inviteKey);
     gameStore.setState({
       screen: 'lobby',
-      roomCode: res.pin,
-      vipInviteKey: res.inviteKey,
+      roomCode: 'VIP',
       connected: true,
       connecting: false,
       showVipGate: false,
     });
-    showToast(`غرفة ${check.slot.label} مفتوحة الآن — أرسل رابط الدعوة لأي شخص تريد!`, 'gold');
+    showToast(`غرفة كبار الشخصيات مفتوحة الآن — أرسل رابط الدعوة لأي ضيف تريد!`, 'gold');
   } catch (err) {
+    revokeVipInviteServer(auth.hostToken);
+    clearServerVipDeck();
     gameStore.setState({
       isVip: false,
+      vipHostToken: '',
+      vipInviteKey: '',
       connecting: false,
       vipGateError: err.message,
     });
@@ -549,8 +579,9 @@ async function handleVipEnter(rawName, rawPass) {
 }
 
 async function handleVipGuestJoin(rawName) {
+  if (gameStore.state.connecting) return;
   soundFx.tap();
-  const displayName = rawName || 'ضيف VIP';
+  const displayName = rawName || 'ضيف';
   const inviteKey = gameStore.state.pendingVipInvite;
   localStorage.setItem('shillatna_name', displayName);
 
@@ -565,6 +596,8 @@ async function handleVipGuestJoin(rawName) {
   });
 
   try {
+    // Verify invite link with Cloudflare Worker before opening WebRTC connection
+    await verifyVipGuestInviteServer(inviteKey);
     const res = await peerRoom.joinVipRoomByInvite(inviteKey);
     gameStore.setState({
       screen: 'lobby',
@@ -586,13 +619,18 @@ async function handleVipGuestJoin(rawName) {
 
 function leaveToHome() {
   stopTimer();
+  const s = gameStore.state;
+  if (s.isVip && s.role === 'host' && s.vipHostToken) {
+    revokeVipInviteServer(s.vipHostToken);
+  }
+  clearServerVipDeck();
   peerRoom.destroy();
   gameStore.setState({
     screen: 'home',
     roomCode: '',
     isVip: false,
     vipSlot: null,
-    vipHash: '',
+    vipHostToken: '',
     vipInviteKey: '',
     pendingVipInvite: '',
     players: [],
@@ -604,6 +642,14 @@ function leaveToHome() {
     vipGateError: '',
   });
 }
+
+window.addEventListener('beforeunload', () => {
+  const s = gameStore.state;
+  if (s.isVip && s.role === 'host' && s.vipHostToken) {
+    revokeVipInviteServer(s.vipHostToken);
+  }
+  peerRoom.destroy();
+});
 
 async function copyText(text, successMsg) {
   try {

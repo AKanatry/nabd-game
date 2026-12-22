@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shillatna-api",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-22",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "SHILLATNA_VIP_KV",
+      "id": "a63a07015bb643e2bd0a9bc5d48606da"
+    }
+  ]
+}
