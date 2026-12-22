@@ -14,12 +14,12 @@ export const VIP_ART_MAP = {
 };
 
 export const VIP_VIBES = [
-  { id: 'vip_all', title: 'كوكتيل كبار الشخصيات', icon: 'crown' },
-  { id: 'vip_dare', title: 'الجرأة والتحدي', icon: 'flame' },
-  { id: 'vip_attraction', title: 'العلاقات والانجذاب والرغبات', icon: 'sparkles' },
-  { id: 'vip_intimate', title: 'أسئلة محرجة وحميمية', icon: 'moon' },
-  { id: 'vip_edu', title: 'ثقافة زوجية وعلمية', icon: 'brain' },
-  { id: 'vip_couples', title: 'للمتزوجين والشريكين', icon: 'award' },
+  { id: 'vip_all', title: 'شامل', icon: 'crown' },
+  { id: 'vip_dare', title: 'جرأة وتحدي', icon: 'flame' },
+  { id: 'vip_attraction', title: 'رومانسية', icon: 'sparkles' },
+  { id: 'vip_intimate', title: 'صراحة', icon: 'moon' },
+  { id: 'vip_edu', title: 'ثقافة', icon: 'brain' },
+  { id: 'vip_couples', title: 'للشريكين', icon: 'award' },
 ];
 
 // Types: 'poll' (choices), 'who' (vote on VIP members), 'open' (bold written confession + vote)

@@ -2,6 +2,8 @@ import { SPORTS_HISTORY_QUESTIONS } from './qSportsHistory.js';
 import { RELIGION_FIGURES_QUESTIONS } from './qReligionFigures.js';
 import { SERIES_SCIENCE_QUESTIONS } from './qSeriesScience.js';
 import { SOCIAL_PARTY_QUESTIONS } from './qSocialParty.js';
+import { OPEN_DATASET_QUESTIONS } from './qOpenDataset.js';
+import { COMPETITIVE_QUESTIONS } from './qCompetitive.js';
 import { generateProceduralPool } from './qProcedural.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 
@@ -44,13 +46,24 @@ export function shuffle(arr) {
 }
 
 export function getFullQuestionPool() {
-  return [
+  const combined = [
     ...SPORTS_HISTORY_QUESTIONS,
     ...RELIGION_FIGURES_QUESTIONS,
     ...SERIES_SCIENCE_QUESTIONS,
     ...SOCIAL_PARTY_QUESTIONS,
+    ...COMPETITIVE_QUESTIONS,
+    ...OPEN_DATASET_QUESTIONS,
     ...generateProceduralPool(),
   ];
+
+  // Deduplicate by normalized question text so no duplicate ever leaks across datasets
+  const seenText = new Set();
+  return combined.filter((q) => {
+    const key = String(q.text || '').replace(/[؟?!.,\s]+/g, '').trim();
+    if (!key || seenText.has(key)) return false;
+    seenText.add(key);
+    return true;
+  });
 }
 
 export function getPoolStats(selectedCats = ['all']) {
