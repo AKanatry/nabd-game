@@ -327,15 +327,14 @@ function renderLocalHome(state, stats, seenCount) {
         </div>
       </div>
 
-      <div class="row-between" style="font-size:0.8rem;color:var(--text-muted)">
-        <span class="tabular">المتاح بدون تكرار: <strong style="color:var(--accent-gold-bright)">${stats.unseen}</strong> من ${stats.total}</span>
-        ${seenCount > 0 ? `
+      ${seenCount > 0 ? `
+        <div style="display:flex;justify-content:flex-end">
           <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
             ${icon('refresh', 13)}
-            <span>تصفير سجل الأسئلة (${seenCount})</span>
+            <span>تصفير سجل الأسئلة</span>
           </button>
-        ` : ''}
-      </div>
+        </div>
+      ` : ''}
 
       <button type="button" class="btn btn-primary" data-action="start-local">
         ${icon('zap', 19)}

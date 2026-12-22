@@ -212,8 +212,16 @@ export default {
           { expirationTtl: INVITE_TTL_SECONDS }
         );
 
-        const rawDeck = await env.SHILLATNA_VIP_KV.get('vip:questions_v1');
-        const questions = rawDeck ? JSON.parse(rawDeck) : [];
+        const [p1, p2, p3] = await Promise.all([
+          env.SHILLATNA_VIP_KV.get('vip:deck:part1'),
+          env.SHILLATNA_VIP_KV.get('vip:deck:part2'),
+          env.SHILLATNA_VIP_KV.get('vip:deck:part3'),
+        ]);
+        const questions = [
+          ...(p1 ? JSON.parse(p1) : []),
+          ...(p2 ? JSON.parse(p2) : []),
+          ...(p3 ? JSON.parse(p3) : []),
+        ];
 
         console.log(JSON.stringify({ event: 'vip_auth_success', slotId: slotPublic.id }));
         return jsonResp({ ok: true, slot: slotPublic, inviteKey, hostToken, questions }, 200, origin);

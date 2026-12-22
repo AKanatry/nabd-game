@@ -99,15 +99,14 @@ export function renderLobby(state) {
         </div>
 
         ${isHost ? `
-          <div class="row-between" style="font-size:0.8rem;color:var(--text-muted)">
-            <span class="tabular">أسئلة جديدة بدون تكرار: <strong style="color:var(--accent-gold-bright)">${stats.unseen}</strong> / ${stats.total}</span>
-            ${seenCount > 0 ? `
+          ${seenCount > 0 ? `
+            <div style="display:flex;justify-content:flex-end">
               <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
                 ${icon('refresh', 13)}
                 <span>تصفير السجل</span>
               </button>
-            ` : ''}
-          </div>
+            </div>
+          ` : ''}
           <button type="button" class="btn btn-primary" data-action="start-online">
             ${icon('flame', 19)}
             <span>${count >= 2 ? `ابدأ التحدي الآن (${count} أجهزة)` : 'ابدأ وحدك للتجربة (أو انتظر الشلة)'}</span>
@@ -237,15 +236,14 @@ function renderVipLobby(state) {
         </div>
 
         ${isHost ? `
-          <div class="row-between" style="font-size:0.8rem;color:var(--text-muted)">
-            <span class="tabular">أسئلة VIP جديدة بدون تكرار: <strong style="color:var(--accent-gold-bright)">${stats.unseen}</strong> / ${stats.total}</span>
-            ${seenCount > 0 ? `
+          ${seenCount > 0 ? `
+            <div style="display:flex;justify-content:flex-end">
               <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
                 ${icon('refresh', 13)}
                 <span>تصفير السجل</span>
               </button>
-            ` : ''}
-          </div>
+            </div>
+          ` : ''}
           <button type="button" class="btn btn-gold" data-action="start-online">
             ${icon('flame', 19)}
             <span>${count >= 2 ? `ابدأ جلسة VIP الآن (${count} أعضاء)` : 'ابدأ وحدك للتجربة (أو انتظر دخول VIP آخر)'}</span>

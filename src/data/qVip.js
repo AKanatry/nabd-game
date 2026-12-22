@@ -15,6 +15,7 @@ export const VIP_ART_MAP = {
 
 export const VIP_VIBES = [
   { id: 'vip_all', title: 'شامل', icon: 'crown' },
+  { id: 'vip_secret', title: 'سرك ب بير', icon: 'lock' },
   { id: 'vip_dare', title: 'جرأة وتحدي', icon: 'flame' },
   { id: 'vip_attraction', title: 'رومانسية', icon: 'sparkles' },
   { id: 'vip_intimate', title: 'صراحة', icon: 'moon' },
