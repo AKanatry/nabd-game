@@ -42,8 +42,9 @@ export function clearServerVipDeck() {
 }
 
 export function getVipPoolStats(vibeId = 'vip_all') {
+  // Keep سرك ب بير (vip_secret) strictly standalone inside its own section!
   const pool = vibeId === 'vip_all'
-    ? serverVipDeck
+    ? serverVipDeck.filter((q) => q.vibe !== 'vip_secret')
     : serverVipDeck.filter((q) => q.vibe === vibeId);
   const { unseen } = sessionMemory.getUnseenFirst(pool);
   return { total: pool.length, unseen: unseen.length };
@@ -51,7 +52,7 @@ export function getVipPoolStats(vibeId = 'vip_all') {
 
 export function buildVipDeck(vibeId = 'vip_all', count = 10, playerCount = 2) {
   let pool = vibeId === 'vip_all'
-    ? serverVipDeck
+    ? serverVipDeck.filter((q) => q.vibe !== 'vip_secret')
     : serverVipDeck.filter((q) => q.vibe === vibeId);
 
   if (playerCount < 2) {
