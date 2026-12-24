@@ -2,6 +2,7 @@
 // Lazy-loaded on demand from ./data/english-bank.json so Arabic mode stays zero-overhead!
 
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { DATA_VERSION } from '../config/env.js';
 
 export const ENG_CATEGORIES = [
   { id: 'en_all', title: 'All Mix (شامل)', icon: 'sparkles' },
@@ -59,7 +60,7 @@ export function isEnglishBankLoaded() {
 export function loadEnglishBank() {
   if (englishBank.length > 0) return Promise.resolve(englishBank.length);
   if (englishPromise) return englishPromise;
-  englishPromise = fetch('./data/english-bank.json')
+  englishPromise = fetch(`./data/english-bank.json?v=${encodeURIComponent(DATA_VERSION)}`)
     .then((r) => (r.ok ? r.json() : []))
     .then((tuples) => {
       if (Array.isArray(tuples) && tuples.length > 0) {

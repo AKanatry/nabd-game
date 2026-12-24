@@ -6,6 +6,7 @@ import { OPEN_DATASET_QUESTIONS } from './qOpenDataset.js';
 import { COMPETITIVE_QUESTIONS } from './qCompetitive.js';
 import { generateProceduralPool } from './qProcedural.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { DATA_VERSION } from '../config/env.js';
 
 export const CATEGORIES = [
   { id: 'all', title: 'كوكتيل شامل', icon: 'sparkles' },
@@ -77,7 +78,7 @@ export function shuffle(arr) {
 // Lazy-load 7,900+ verified Arabic questions asynchronously without slowing first paint
 export function loadMegaBank(onLoaded) {
   if (megaBankPromise) return megaBankPromise;
-  megaBankPromise = fetch('./data/mega-bank.json')
+  megaBankPromise = fetch(`./data/mega-bank.json?v=${encodeURIComponent(DATA_VERSION)}`)
     .then((r) => (r.ok ? r.json() : []))
     .then((tuples) => {
       if (Array.isArray(tuples) && tuples.length > 0) {

@@ -47,7 +47,9 @@ function verifyZeroVipLeaks(buildDir) {
 console.log(`\n==> Building [${target.toUpperCase()}] (mode=${viteMode}, outDir=${outDirName})...`);
 run('npx', ['vite', 'build', '--mode', viteMode, '--outDir', outDirName]);
 verifyZeroVipLeaks(outDir);
-console.log('==> Security check passed: 0 VIP leaks.');
+console.log('==> Running Automated Security Test Gate...');
+run('node', ['scripts/security-test.mjs', `--dir=${outDirName}`]);
+console.log('==> Security gate passed: 0 leaks & all checks green.');
 
 // Use an isolated temporary git worktree on gh-pages so:
 // - deploy:staging ONLY writes inside gh-pages/staging/ (ZERO bytes touched in live production root!)

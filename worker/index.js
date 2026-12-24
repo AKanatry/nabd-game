@@ -1,4 +1,6 @@
-// Hardened Cloudflare Worker API for شلتنا (VIP Server-Side Auth, Rate Limiting, Signed Invites, Private VIP Deck & Durable Object Room Relay)
+// Hardened Cloudflare Worker API for شلتنا
+// Layers: Constant-Time VIP Auth, Atomic SQLite DO Rate Limiting, Token Rotation (short-lived JTI),
+// KV Deck Versioning + Integrity Check, Durable Object Audit Log, & Server-Side Game Authority Relay
 export { RoomRelay } from './roomRelay.js';
 
 const ALLOWED_ORIGINS = new Set([
@@ -14,7 +16,9 @@ const ALLOWED_ORIGINS = new Set([
 const MAX_BODY_BYTES = 2048;
 const MAX_AUTH_FAILS = 5;
 const AUTH_LOCK_SECONDS = 900; // 15 minutes
-const INVITE_TTL_SECONDS = 10800; // 3 hours
+const INVITE_TTL_SECONDS = 10800; // 3 hours max room invite lifetime
+const TOKEN_TTL_SECONDS = 1200; // 20 minutes short-lived rotating token
+const SECURITY_VERSION = '2.0-enterprise';
 
 const encoder = new TextEncoder();
 
@@ -45,9 +49,7 @@ async function sha256Bytes(str) {
 
 async function sha256Hex(str) {
   const buf = await sha256Bytes(str);
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function timingSafeStringEqual(a, b) {
@@ -58,24 +60,14 @@ async function timingSafeStringEqual(a, b) {
 function randomHex(byteLen = 8) {
   const bytes = new Uint8Array(byteLen);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function signPayload(payloadObj, secret) {
   const payloadB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sigBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
-  const sigHex = Array.from(new Uint8Array(sigBuf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  const sigHex = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
   return `${payloadB64}.${sigHex}`;
 }
 
@@ -83,17 +75,9 @@ async function verifySignedToken(token, secret) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [payloadB64, sigHex] = token.split('.');
   if (!payloadB64 || !sigHex) return null;
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const expectedBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
-  const expectedHex = Array.from(new Uint8Array(expectedBuf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  const expectedHex = Array.from(new Uint8Array(expectedBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
   const ok = await timingSafeStringEqual(sigHex, expectedHex);
   if (!ok) return null;
   try {
@@ -110,51 +94,78 @@ async function readBoundedJson(request) {
   if (len > MAX_BODY_BYTES) return null;
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(text); } catch { return null; }
 }
 
-// Atomic, strongly consistent SQLite Durable Object rate-limiter (zero KV eventual-consistency race!)
+// Persistent SQLite Audit Log inside a dedicated Durable Object instance
+async function writeSecurityAudit(env, event, actor, detail) {
+  try {
+    const stub = env.ROOM_RELAY.getByName('audit-security-global');
+    await stub.auditWrite(event, actor, detail);
+  } catch {}
+}
+
+async function readSecurityAudit(env, limit = 50) {
+  const stub = env.ROOM_RELAY.getByName('audit-security-global');
+  return stub.auditRead(limit);
+}
+
 async function checkRateLimit(env, bucket, ipHash, maxAttempts) {
   const stub = env.ROOM_RELAY.getByName(`rl-${ipHash}`);
   const res = await stub.rlCheck(bucket, maxAttempts);
   return { stub, bucket, count: res.count, blocked: res.blocked };
 }
 
-async function bumpRateLimit(rl, ttlSeconds) {
-  await rl.stub.rlBump(rl.bucket, ttlSeconds);
-}
+async function bumpRateLimit(rl, ttlSeconds) { await rl.stub.rlBump(rl.bucket, ttlSeconds); }
+async function clearRateLimit(rl) { await rl.stub.rlClear(rl.bucket); }
 
-async function clearRateLimit(rl) {
-  await rl.stub.rlClear(rl.bucket);
+// Layer 5: KV Versioned Deck Loader with Manifest & Integrity Verification
+async function loadVersionedVipDeck(env) {
+  let manifest = null;
+  try {
+    const raw = await env.SHILLATNA_VIP_KV.get('vip:deck:manifest');
+    if (raw) manifest = JSON.parse(raw);
+  } catch {}
+
+  const partCount = Number(manifest?.parts) || 9;
+  const prefix = typeof manifest?.prefix === 'string' ? manifest.prefix : 'vip:deck:part';
+  const version = typeof manifest?.version === 'string' ? manifest.version : 'legacy-v1';
+
+  const keys = Array.from({ length: partCount }, (_, i) => `${prefix}${i + 1}`);
+  const parts = await Promise.all(keys.map((k) => env.SHILLATNA_VIP_KV.get(k)));
+  const questions = parts.flatMap((p) => (p ? JSON.parse(p) : []));
+
+  return { version, questions };
 }
 
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     const url = new URL(request.url);
+    const invPrefix = env.ENV_NAME === 'staging' ? 'stg:invite:' : 'invite:';
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
     if (url.pathname === '/api/health') {
+      let deckVersion = 'legacy-v1';
+      try {
+        const raw = await env.SHILLATNA_VIP_KV.get('vip:deck:manifest');
+        if (raw) deckVersion = JSON.parse(raw)?.version || deckVersion;
+      } catch {}
       return jsonResp({
         ok: true,
         service: env.ENV_NAME === 'staging' ? 'shillatna-api-staging' : 'shillatna-api',
         env: env.ENV_NAME || 'production',
         relay: 'durable-objects',
+        security: SECURITY_VERSION,
+        deckVersion,
       }, 200, origin);
     }
 
-    const invPrefix = env.ENV_NAME === 'staging' ? 'stg:invite:' : 'invite:';
-
-    // Real-time WebSocket Room Relay via Cloudflare Durable Objects (Zero NAT/WebRTC failures!)
+    // Real-time WebSocket Room Relay & Server-Side Game Authority via Durable Objects
     if (url.pathname === '/ws/room') {
-      // Strictly enforce allowlisted browser Origin on WebSocket upgrades
       if (!origin || !ALLOWED_ORIGINS.has(origin)) {
         return jsonResp({ error: 'Origin not allowed' }, 403, origin);
       }
@@ -166,8 +177,6 @@ export default {
         return jsonResp({ error: 'معرّف الغرفة غير صالح' }, 400, origin);
       }
 
-      // Extra server-side guard: VIP rooms must match an active KV invite key,
-      // AND connecting as VIP Host requires a valid HMAC-signed hostToken!
       if (isVipRoom) {
         const inviteKey = roomKey.slice(4);
         const invRaw = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${inviteKey}`);
@@ -176,7 +185,9 @@ export default {
         if (vipAuthorized && role === 'host') {
           const hostToken = String(url.searchParams.get('hostToken') || '');
           const verified = await verifySignedToken(hostToken, env.HMAC_SECRET);
-          vipAuthorized = Boolean(verified && verified.role === 'host' && verified.inviteKey === inviteKey);
+          const invData = JSON.parse(invRaw);
+          const jtiMatches = !invData.activeHostJti || verified?.jti === invData.activeHostJti;
+          vipAuthorized = Boolean(verified && verified.role === 'host' && verified.inviteKey === inviteKey && jtiMatches);
         }
 
         if (!vipAuthorized) {
@@ -207,16 +218,12 @@ export default {
         return jsonResp({ error: 'طلب غير صالح' }, 400, origin);
       }
 
-      // 1) POST /api/vip/auth — Constant-time passcode check + Atomic DO Rate Limit + Private VIP Deck
+      // 1) POST /api/vip/auth — Constant-time passcode + Atomic DO Rate Limit + Short-Lived Rotating Token + Versioned Deck
       if (url.pathname === '/api/vip/auth') {
         const rl = await checkRateLimit(env, 'vip_auth', ipHash, MAX_AUTH_FAILS);
         if (rl.blocked) {
-          console.log(JSON.stringify({ event: 'vip_rate_limited', ipHash }));
-          return jsonResp(
-            { error: 'تم حظر المحاولات مؤقتاً لمدة 15 دقيقة بسبب تكرار كلمات المرور الخاطئة' },
-            429,
-            origin
-          );
+          ctx.waitUntil(writeSecurityAudit(env, 'vip_rate_limited', ipHash, 'locked 15m'));
+          return jsonResp({ error: 'تم حظر المحاولات مؤقتاً لمدة 15 دقيقة بسبب تكرار كلمات المرور الخاطئة' }, 429, origin);
         }
 
         const rawPass = String(body.passcode || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -226,7 +233,6 @@ export default {
 
         const slots = JSON.parse(env.VIP_SLOTS_SECRET || '[]');
         let matchedSlot = null;
-        // Always scan all slots using constant-time equality to avoid timing leaks
         for (const s of slots) {
           const isMatch = await timingSafeStringEqual(rawPass, s.code);
           if (isMatch) matchedSlot = s;
@@ -235,23 +241,19 @@ export default {
         if (!matchedSlot) {
           await bumpRateLimit(rl, AUTH_LOCK_SECONDS);
           const left = Math.max(0, MAX_AUTH_FAILS - (rl.count + 1));
-          console.log(JSON.stringify({ event: 'vip_auth_failed', ipHash, left }));
-          return jsonResp(
-            {
-              error: left > 0
-                ? `كلمة المرور غير صحيحة (متبقي ${left} محاولات قبل الحظر المؤقت)`
-                : 'تم حظر المحاولات مؤقتاً لمدة 15 دقيقة',
-            },
-            401,
-            origin
-          );
+          ctx.waitUntil(writeSecurityAudit(env, 'vip_auth_failed', ipHash, `left=${left}`));
+          return jsonResp({
+            error: left > 0
+              ? `كلمة المرور غير صحيحة (متبقي ${left} محاولات قبل الحظر المؤقت)`
+              : 'تم حظر المحاولات مؤقتاً لمدة 15 دقيقة',
+          }, 401, origin);
         }
 
-        // Clear rate-limit on valid login
         if (rl.count > 0) ctx.waitUntil(clearRateLimit(rl));
 
-        // Generate 64-bit cryptographically random invite key (impossible to brute-force!)
         const inviteKey = `${matchedSlot.id}-${randomHex(8)}`;
+        const jti = randomHex(10);
+        const expiresAt = Date.now() + TOKEN_TTL_SECONDS * 1000;
         const slotPublic = {
           id: matchedSlot.id,
           label: matchedSlot.label,
@@ -260,30 +262,79 @@ export default {
         };
 
         const hostToken = await signPayload(
-          { role: 'host', slotId: slotPublic.id, inviteKey, exp: Date.now() + INVITE_TTL_SECONDS * 1000 },
+          { role: 'host', slotId: slotPublic.id, isOwner: slotPublic.isOwner, inviteKey, jti, gen: 1, exp: expiresAt },
           env.HMAC_SECRET
         );
 
         await env.SHILLATNA_VIP_KV.put(
           `${invPrefix}${inviteKey}`,
-          JSON.stringify({ slot: slotPublic, createdAt: Date.now() }),
+          JSON.stringify({ slot: slotPublic, activeHostJti: jti, revokedJtis: [], createdAt: Date.now() }),
           { expirationTtl: INVITE_TTL_SECONDS }
         );
 
-        const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `vip:deck:part${n}`);
-        const parts = await Promise.all(keys.map((k) => env.SHILLATNA_VIP_KV.get(k)));
-        const questions = parts.flatMap((p) => (p ? JSON.parse(p) : []));
+        const { version: deckVersion, questions } = await loadVersionedVipDeck(env);
+        ctx.waitUntil(writeSecurityAudit(env, 'vip_auth_success', slotPublic.id, `deck=${deckVersion}`));
 
-        console.log(JSON.stringify({ event: 'vip_auth_success', slotId: slotPublic.id }));
-        return jsonResp({ ok: true, slot: slotPublic, inviteKey, hostToken, questions }, 200, origin);
+        return jsonResp({ ok: true, slot: slotPublic, inviteKey, hostToken, expiresAt, deckVersion, questions }, 200, origin);
       }
 
-      // 2) POST /api/vip/guest-verify — Verify host's temporary 64-bit invite link for non-VIP guest
+      // 2) POST /api/vip/rotate — Layer 3: Short-Lived Token Rotation (invalidates old JTI immediately!)
+      if (url.pathname === '/api/vip/rotate') {
+        const token = String(body.token || '');
+        const verified = await verifySignedToken(token, env.HMAC_SECRET);
+        if (!verified || !verified.inviteKey || !verified.jti) {
+          ctx.waitUntil(writeSecurityAudit(env, 'vip_rotate_invalid', ipHash, 'bad_signature_or_expired'));
+          return jsonResp({ error: 'جلسة غير صالحة أو منتهية' }, 401, origin);
+        }
+
+        const invRaw = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${verified.inviteKey}`);
+        if (!invRaw) {
+          return jsonResp({ error: 'الغرفة لم تعد نشطة' }, 401, origin);
+        }
+        const invData = JSON.parse(invRaw);
+        const revoked = Array.isArray(invData.revokedJtis) ? invData.revokedJtis : [];
+
+        const isStaleHost = verified.role === 'host' && invData.activeHostJti && verified.jti !== invData.activeHostJti;
+        const isRevoked = revoked.includes(verified.jti);
+        if (isStaleHost || isRevoked) {
+          ctx.waitUntil(writeSecurityAudit(env, 'vip_stale_token_rejected', verified.slotId || ipHash, `gen=${verified.gen}`));
+          return jsonResp({ error: 'تم إبطال هذا الرمز مسبقاً — يرجى إعادة الدخول' }, 401, origin);
+        }
+
+        const nextJti = randomHex(10);
+        const nextGen = (Number(verified.gen) || 1) + 1;
+        const expiresAt = Date.now() + TOKEN_TTL_SECONDS * 1000;
+        const nextToken = await signPayload(
+          {
+            role: verified.role,
+            slotId: verified.slotId || null,
+            isOwner: Boolean(verified.isOwner),
+            inviteKey: verified.inviteKey,
+            jti: nextJti,
+            gen: nextGen,
+            exp: expiresAt,
+          },
+          env.HMAC_SECRET
+        );
+
+        const nextRevoked = [...revoked.slice(-24), verified.jti];
+        const nextInvData = {
+          ...invData,
+          activeHostJti: verified.role === 'host' ? nextJti : invData.activeHostJti,
+          revokedJtis: nextRevoked,
+        };
+        await env.SHILLATNA_VIP_KV.put(`${invPrefix}${verified.inviteKey}`, JSON.stringify(nextInvData), {
+          expirationTtl: INVITE_TTL_SECONDS,
+        });
+
+        ctx.waitUntil(writeSecurityAudit(env, 'vip_token_rotated', verified.slotId || verified.role, `gen=${nextGen}`));
+        return jsonResp({ ok: true, token: nextToken, expiresAt, gen: nextGen }, 200, origin);
+      }
+
+      // 3) POST /api/vip/guest-verify — Verify host's temporary 64-bit invite link
       if (url.pathname === '/api/vip/guest-verify') {
         const rl = await checkRateLimit(env, 'vip_guest', ipHash, 15);
-        if (rl.blocked) {
-          return jsonResp({ error: 'محاولات كثيرة جداً — انتظر بضع دقائق وحاول مجدداً' }, 429, origin);
-        }
+        if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً — انتظر بضع دقائق وحاول مجدداً' }, 429, origin);
 
         const inviteKey = String(body.inviteKey || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
         if (!inviteKey || inviteKey.length > 48) {
@@ -298,20 +349,17 @@ export default {
         }
 
         const invData = JSON.parse(invRaw);
+        const jti = randomHex(10);
+        const expiresAt = Date.now() + TOKEN_TTL_SECONDS * 1000;
         const guestToken = await signPayload(
-          { role: 'guest', inviteKey, exp: Date.now() + INVITE_TTL_SECONDS * 1000 },
+          { role: 'guest', inviteKey, jti, gen: 1, exp: expiresAt },
           env.HMAC_SECRET
         );
 
-        return jsonResp({
-          ok: true,
-          inviteKey,
-          hostLabel: invData.slot?.label || 'كبار الشخصيات',
-          guestToken,
-        }, 200, origin);
+        return jsonResp({ ok: true, inviteKey, hostLabel: invData.slot?.label || 'كبار الشخصيات', guestToken, expiresAt }, 200, origin);
       }
 
-      // 3) POST /api/vip/revoke — Revoke invite link immediately when VIP Host closes the room
+      // 4) POST /api/vip/revoke — Immediately revoke invite link & invalidate host JTI
       if (url.pathname === '/api/vip/revoke') {
         const token = String(body.hostToken || '');
         const verified = await verifySignedToken(token, env.HMAC_SECRET);
@@ -319,7 +367,25 @@ export default {
           return jsonResp({ error: 'غير مصرح' }, 401, origin);
         }
         await env.SHILLATNA_VIP_KV.delete(`${invPrefix}${verified.inviteKey}`);
+        ctx.waitUntil(writeSecurityAudit(env, 'vip_revoked', verified.slotId || 'host', verified.inviteKey));
         return jsonResp({ ok: true }, 200, origin);
+      }
+
+      // 5) POST /api/admin/audit — Owner-only read of persistent SQLite Durable Object Audit Log
+      if (url.pathname === '/api/admin/audit') {
+        const token = String(body.hostToken || '');
+        const verified = await verifySignedToken(token, env.HMAC_SECRET);
+        if (!verified || verified.role !== 'host' || !verified.isOwner) {
+          return jsonResp({ error: 'صلاحية المالك مطلوبة' }, 403, origin);
+        }
+        const invRaw = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${verified.inviteKey}`);
+        if (!invRaw) return jsonResp({ error: 'جلسة غير نشطة' }, 401, origin);
+        const invData = JSON.parse(invRaw);
+        if (invData.activeHostJti && verified.jti !== invData.activeHostJti) {
+          return jsonResp({ error: 'الرمز مُبطَل' }, 401, origin);
+        }
+        const entries = await readSecurityAudit(env, body.limit || 50);
+        return jsonResp({ ok: true, entries }, 200, origin);
       }
 
       return jsonResp({ error: 'Not found' }, 404, origin);

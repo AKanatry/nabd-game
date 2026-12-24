@@ -36,6 +36,14 @@ export async function verifyVipGuestInviteServer(inviteKey) {
   return postJson('/api/vip/guest-verify', { inviteKey });
 }
 
+export async function rotateVipTokenServer(token) {
+  return postJson('/api/vip/rotate', { token });
+}
+
+export async function fetchAuditLogServer(hostToken, limit = 50) {
+  return postJson('/api/admin/audit', { hostToken, limit });
+}
+
 export function revokeVipInviteServer(hostToken) {
   if (!hostToken) return;
   const payload = JSON.stringify({ hostToken });

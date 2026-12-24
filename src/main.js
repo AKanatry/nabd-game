@@ -6,7 +6,7 @@ import { gameStore, makePlayer } from './engine/gameStore.js';
 import { ENV_BADGE_LABEL, IS_NON_PROD, STORAGE_PREFIX } from './config/env.js';
 import { peerRoom } from './engine/peerRoom.js';
 import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
-import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer } from './engine/vipClient.js';
+import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer, rotateVipTokenServer } from './engine/vipClient.js';
 import { setServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
 import { sessionMemory } from './engine/sessionMemory.js';
 import { loadMegaBank } from './data/categories.js';
@@ -35,9 +35,43 @@ const appEl = document.getElementById('app');
 const urlParams = new URLSearchParams(window.location.search);
 let joinCodeDraft = (urlParams.get('room') || '').replace(/\D/g, '').slice(0, 4);
 let countdownId = null;
+let vipRotateTimerId = null;
+let vipGuestToken = '';
 let lastLocalReactionAt = 0;
 let actionLock = false;
 let deferredInstallPrompt = null;
+
+function stopVipTokenRotation() {
+  if (vipRotateTimerId) {
+    clearInterval(vipRotateTimerId);
+    vipRotateTimerId = null;
+  }
+}
+
+function startVipTokenRotation() {
+  stopVipTokenRotation();
+  // Rotate short-lived VIP HMAC token every 12 minutes (TTL is 20m) so stolen tokens expire fast!
+  vipRotateTimerId = setInterval(async () => {
+    const s = gameStore.state;
+    if (!s.isVip || s.playMode !== 'online') {
+      stopVipTokenRotation();
+      return;
+    }
+    const currentToken = s.role === 'host' ? s.vipHostToken : vipGuestToken;
+    if (!currentToken) return;
+    try {
+      const res = await rotateVipTokenServer(currentToken);
+      if (res?.ok && res.token) {
+        if (s.role === 'host') {
+          gameStore.state.vipHostToken = res.token;
+          peerRoom.vipHostToken = res.token;
+        } else {
+          vipGuestToken = res.token;
+        }
+      }
+    } catch {}
+  }, 12 * 60 * 1000);
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -107,14 +141,17 @@ function handleTimeExpired() {
   const me = s.players.find((p) => p.id === s.myId);
   if (me && !me.eliminated && s.answers[s.myId] === undefined) {
     gameStore.recordAnswer(s.myId, openDraft);
-    if (s.role === 'guest') {
-      peerRoom.sendToHost('SUBMIT_ANSWER', { value: openDraft, roundIndex: s.currentIndex });
+    if (peerRoom.serverAuthority || s.role === 'guest') {
+      peerRoom.sendToServer('SUBMIT_ANSWER', { value: openDraft, roundIndex: s.currentIndex });
     }
   }
   if (s.role === 'host') {
     setTimeout(() => {
-      if (gameStore.state.phase === 'question') triggerHostReveal();
-    }, 350);
+      if (gameStore.state.phase === 'question') {
+        if (peerRoom.serverAuthority) peerRoom.sendToServer('FORCE_REVEAL', {});
+        else triggerHostReveal();
+      }
+    }, 450);
   }
 }
 
@@ -377,7 +414,12 @@ appEl.addEventListener('submit', (e) => {
     const author = s.playMode === 'online' ? (me?.name || 'عضو') : '';
     gameStore.setState({
       customCountByPlayer: { ...s.customCountByPlayer, [myKey]: used + 1 },
+      showCustomModal: false,
     });
+    if (s.playMode === 'online' && peerRoom.serverAuthority) {
+      peerRoom.sendToServer('CUSTOM_Q', { text, author });
+      return;
+    }
     gameStore.injectCustomQuestion(text, author);
     if (s.playMode === 'online') {
       if (s.role === 'host') peerRoom.broadcast('CUSTOM_Q', { text, author });
@@ -444,6 +486,11 @@ appEl.addEventListener('click', async (e) => {
     if (s.screen === 'lobby') syncLobbyToAllGuests();
   } else if (action === 'use-lifeline') {
     const kind = btn.dataset.kind;
+    if (s.playMode === 'online' && peerRoom.serverAuthority) {
+      soundFx.tap();
+      peerRoom.sendToServer('USE_LIFELINE', { kind, roundIndex: s.currentIndex });
+      return;
+    }
     const activeId = gameStore.activePlayerId;
     const res = gameStore.useLifeline(activeId, kind);
     if (!res) return;
@@ -669,6 +716,19 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'start-online' || action === 'rematch') {
     soundFx.joined();
     if (s.isEnglish) await loadEnglishBank();
+    if (s.playMode === 'online' && peerRoom.serverAuthority) {
+      const deck = gameStore.buildDeckForCurrentSettings();
+      peerRoom.sendToServer('START_MATCH', {
+        deck,
+        players: gameStore.state.players,
+        gameMode: s.gameMode,
+        customTimerSec: s.customTimerSec,
+        isVip: s.isVip,
+        isKids: s.isKids,
+        isEnglish: s.isEnglish,
+      });
+      return;
+    }
     const deck = gameStore.startMatch();
     if (s.playMode === 'online') {
       peerRoom.broadcast('START_MATCH', { deck, players: gameStore.state.players });
@@ -679,7 +739,8 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'force-reveal') {
     if (s.playMode === 'online' && s.role === 'host' && s.phase === 'question') {
       soundFx.tap();
-      triggerHostReveal();
+      if (peerRoom.serverAuthority) peerRoom.sendToServer('FORCE_REVEAL', {});
+      else triggerHostReveal();
     }
   } else if (action === 'unlock-pass') {
     soundFx.tap();
@@ -695,6 +756,10 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'vote-open') {
     const targetId = btn.dataset.target;
     const voterId = s.playMode === 'local' ? s.players[0]?.id : s.myId;
+    if (s.playMode === 'online' && peerRoom.serverAuthority) {
+      peerRoom.sendToServer('OPEN_VOTE', { targetId });
+      return;
+    }
     if (s.playMode === 'online' && s.role === 'guest') {
       peerRoom.sendToHost('OPEN_VOTE', { targetId });
     } else if (gameStore.voteBestOpenAnswer(voterId, targetId)) {
@@ -712,6 +777,14 @@ appEl.addEventListener('click', async (e) => {
     actionLock = true;
     setTimeout(() => { actionLock = false; }, 350);
     soundFx.tap();
+    if (s.playMode === 'online' && peerRoom.serverAuthority) {
+      const nextIdx = s.currentIndex + 1;
+      const tb = nextIdx >= s.deck.length && gameStore.needsTieBreaker()
+        ? gameStore.buildTieBreakerQuestion()
+        : null;
+      peerRoom.sendToServer('NEXT_ROUND', { tieBreakerQuestion: tb });
+      return;
+    }
     const { continued, tieBreaker } = gameStore.nextRound();
     if (s.playMode === 'online') {
       peerRoom.broadcast('NEXT_ROUND', { tieBreakerQuestion: tieBreaker || null });
@@ -856,6 +929,16 @@ function handlePickAnswer(value) {
 
   if (s.answers[s.myId] !== undefined) return;
 
+  if (peerRoom.serverAuthority) {
+    const sent = peerRoom.sendToServer('SUBMIT_ANSWER', { value, roundIndex: s.currentIndex });
+    if (!sent) {
+      showToast('تعذر إرسال الإجابة — تحقق من الاتصال وحاول مجدداً', 'error');
+      return;
+    }
+    gameStore.recordAnswer(s.myId, value);
+    return;
+  }
+
   if (s.role === 'guest') {
     const sent = peerRoom.sendToHost('SUBMIT_ANSWER', { value, roundIndex: s.currentIndex });
     if (!sent) {
@@ -950,6 +1033,7 @@ async function handleVipEnter(rawName, rawPass) {
 
   try {
     await peerRoom.createVipRoomWithKey(auth.inviteKey, auth.hostToken);
+    startVipTokenRotation();
     gameStore.setState({
       screen: 'lobby',
       roomCode: 'VIP',
@@ -989,10 +1073,12 @@ async function handleVipGuestJoin(rawName) {
   });
 
   try {
-    // Verify invite link with Cloudflare Worker before opening WebRTC connection
-    await verifyVipGuestInviteServer(inviteKey);
+    // Verify invite link with Cloudflare Worker before opening WebSocket connection
+    const verifyRes = await verifyVipGuestInviteServer(inviteKey);
+    vipGuestToken = verifyRes?.guestToken || '';
     preloadVipArt();
     const res = await peerRoom.joinVipRoomByInvite(inviteKey);
+    startVipTokenRotation();
     gameStore.setState({
       screen: 'lobby',
       myId: res.peerId,
@@ -1014,6 +1100,8 @@ async function handleVipGuestJoin(rawName) {
 function leaveToHome() {
   stopTimer();
   stopSpyTimer();
+  stopVipTokenRotation();
+  vipGuestToken = '';
   const s = gameStore.state;
   if (s.isVip && s.role === 'host' && s.vipHostToken) {
     revokeVipInviteServer(s.vipHostToken);

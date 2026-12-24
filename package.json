@@ -10,6 +10,8 @@
     "build:prod": "vite build --mode production --outDir dist",
     "deploy:staging": "node scripts/deploy.mjs staging",
     "deploy:prod": "node scripts/deploy.mjs prod",
+    "test:security": "node scripts/security-test.mjs",
+    "test:security:live": "node scripts/security-test.mjs --live",
     "preview": "vite preview --host"
   },
   "dependencies": {

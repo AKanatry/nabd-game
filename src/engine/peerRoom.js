@@ -22,6 +22,15 @@ function makePeerId(prefix) {
   return `${prefix}-${rand}`;
 }
 
+function makeNonce() {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    return Array.from(crypto.getRandomValues(new Uint8Array(8)))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export class PeerRoom {
   constructor() {
     this.ws = null;
@@ -31,6 +40,8 @@ export class PeerRoom {
     this.isVip = false;
     this.vipHostToken = '';
     this.myPeerId = '';
+    this.serverAuthority = false;
+    this._seq = 0;
     this.guests = new Set();
     this.handlers = {
       onHostGuestJoin: () => {},
@@ -79,14 +90,22 @@ export class PeerRoom {
     }, PING_INTERVAL_MS);
   }
 
+  _stampEnvelope(payloadObj) {
+    if (payloadObj._sys === 'CLOSE_ROOM' || payloadObj._sys === 'LEAVE') {
+      return JSON.stringify(payloadObj);
+    }
+    this._seq += 1;
+    return JSON.stringify({ ...payloadObj, _seq: this._seq, _nonce: makeNonce() });
+  }
+
   _flushOutbox() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this._outbox.length) return;
     const batch = this._outbox.splice(0, this._outbox.length);
-    for (const raw of batch) {
+    for (const obj of batch) {
       try {
-        this.ws.send(raw);
+        this.ws.send(this._stampEnvelope(obj));
       } catch {
-        this._outbox.unshift(raw);
+        this._outbox.unshift(obj);
         break;
       }
     }
@@ -140,6 +159,7 @@ export class PeerRoom {
       }, CONNECT_TIMEOUT_MS);
 
       ws.addEventListener('open', () => {
+        this._seq = 0;
         this._startHeartbeat();
       });
 
@@ -155,6 +175,7 @@ export class PeerRoom {
 
         // System control messages from Durable Object
         if (msg._sys === 'HOST_READY') {
+          this.serverAuthority = Boolean(msg.serverAuthority);
           if (!settled) {
             settled = true;
             clearTimeout(timer);
@@ -168,6 +189,7 @@ export class PeerRoom {
         }
 
         if (msg._sys === 'GUEST_READY') {
+          this.serverAuthority = Boolean(msg.serverAuthority);
           if (!settled) {
             settled = true;
             clearTimeout(timer);
@@ -325,6 +347,8 @@ export class PeerRoom {
     this.isVip = false;
     this.vipHostToken = '';
     this.myPeerId = '';
+    this.serverAuthority = false;
+    this._seq = 0;
   }
 
   async createRoom(retries = 5) {
@@ -426,19 +450,22 @@ export class PeerRoom {
   }
 
   _sendRaw(payloadObj) {
-    const raw = JSON.stringify(payloadObj);
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
-        this.ws.send(raw);
+        this.ws.send(this._stampEnvelope(payloadObj));
         return true;
       } catch {}
     }
-    // Queue message briefly while auto-reconnecting so user clicks/answers are NEVER lost!
+    // Queue object briefly while auto-reconnecting; _seq & _nonce are stamped freshly upon flush!
     if (!this._intentionalClose && this.roomKey && this._outbox.length < 30) {
-      this._outbox.push(raw);
+      this._outbox.push(payloadObj);
       return true;
     }
     return false;
+  }
+
+  sendToServer(type, data = {}) {
+    return this._sendRaw({ type, data });
   }
 
   sendToHost(type, data = {}) {

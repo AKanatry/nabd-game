@@ -201,8 +201,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       if (!data || typeof data !== 'object') return;
       const s = gameStore.state;
 
-      // --- HOST RECEIVES FROM GUEST (Authoritative Anti-Cheat Validation) ---
-      if (s.role === 'host') {
+      // --- HOST RECEIVES FROM GUEST (Non-server packets only; server-authoritative events run below for BOTH Host & Guest!) ---
+      if (s.role === 'host' && fromPeerId !== 'server') {
         if (type === 'JOIN_HELLO') {
           const exists = s.players.some((p) => p.id === fromPeerId);
           if (s.screen !== 'lobby') {
@@ -561,15 +561,51 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
         return;
       }
 
+      if (type === 'LIFELINE_RESULT') {
+        if (s.screen !== 'play' || s.phase !== 'question') return;
+        if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
+        const kind = String(data.kind || '');
+        const pid = sanitizeText(data.playerId || '', 48);
+        const nextPlayers = s.players.map((p) =>
+          p.id === pid ? { ...p, lifelines: { ...p.lifelines, [kind]: false } } : p
+        );
+        if (kind === 'fifty' && pid === s.myId && Array.isArray(data.eliminated)) {
+          const elim = data.eliminated.slice(0, 2).map((o) => sanitizeText(o, 140));
+          gameStore.setState({ players: nextPlayers, fiftyEliminated: elim });
+          soundFx.pop();
+          showToast('50:50 — تم حذف إجابتين خاطئتين!', 'gold');
+        } else if (kind === 'double') {
+          const nextDoubles = { ...s.personalDoubles, [pid]: true };
+          if (pid === s.myId) {
+            gameStore.setState({ players: nextPlayers, personalDoubles: nextDoubles });
+            soundFx.pop();
+            showToast('بطاقة ×2 مُفعّلة — نقاطك مضاعفة لهذه الجولة!', 'gold');
+          } else {
+            gameStore.state = { ...gameStore.state, players: nextPlayers, personalDoubles: nextDoubles };
+            const byName = sanitizeText(data.byName || '', 18);
+            if (byName) showToast(`${byName} فعّل بطاقة التدبيل ×2!`, 'gold');
+          }
+        }
+        return;
+      }
+
       if (type === 'EXTEND_TIME') {
         if (s.screen !== 'play' || s.phase !== 'question') return;
         if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
         const addedSec = safeInt(data.addedSec, 10, 1, 15);
+        const pid = sanitizeText(data.playerId || '', 48);
+        const nextPlayers = pid
+          ? s.players.map((p) => (p.id === pid ? { ...p, lifelines: { ...p.lifelines, time: false } } : p))
+          : s.players;
         const nextDur = (s.roundDurationSec || 15) + addedSec;
         const nextLeft = (s.timeLeft || 0) + addedSec;
-        gameStore.state = { ...gameStore.state, roundDurationSec: nextDur, timeLeft: nextLeft };
-        const valEl = document.getElementById('hud-timer-value');
-        if (valEl) valEl.textContent = `${nextLeft}ث`;
+        if (pid === s.myId) {
+          gameStore.setState({ players: nextPlayers, roundDurationSec: nextDur, timeLeft: nextLeft });
+        } else {
+          gameStore.state = { ...gameStore.state, players: nextPlayers, roundDurationSec: nextDur, timeLeft: nextLeft };
+          const valEl = document.getElementById('hud-timer-value');
+          if (valEl) valEl.textContent = `${nextLeft}ث`;
+        }
         soundFx.pop();
         const byName = sanitizeText(data.byName || '', 18);
         showToast(byName ? `${byName} مدّد وقت الجولة +${addedSec}ث!` : `تم تمديد وقت الجولة +${addedSec}ث!`, 'gold');
@@ -620,6 +656,18 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       }
 
       if (type === 'NEXT_ROUND') {
+        if (data.finished) {
+          stopTimer();
+          gameStore.setState({
+            screen: 'summary',
+            players: data.players ? sanitizePlayers(data.players, s.players) : s.players,
+            fiftyEliminated: [],
+            personalDoubles: {},
+          });
+          soundFx.match();
+          burstCelebration(60);
+          return;
+        }
         const tbQ = data.tieBreakerQuestion ? sanitizeQuestion(data.tieBreakerQuestion, s.deck.length) : null;
         const { continued } = gameStore.nextRound(tbQ);
         if (continued) {

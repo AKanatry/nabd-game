@@ -274,16 +274,18 @@ export class GameStore {
     return null;
   }
 
+  buildDeckForCurrentSettings() {
+    return this.state.isVip
+      ? buildVipDeck(this.state.vipVibe, this.state.roundCount, this.state.players.length)
+      : this.state.isKids
+        ? buildKidsDeck(this.state.kidsCat, this.state.roundCount, this.state.difficulty)
+        : this.state.isEnglish
+          ? buildEnglishDeck(this.state.engCat, this.state.roundCount, this.state.difficulty)
+          : buildFreshDeck(this.state.selectedCats, this.state.roundCount, this.state.difficulty, this.state.players.length);
+  }
+
   startMatch(customDeck = null) {
-    const deck = customDeck || (
-      this.state.isVip
-        ? buildVipDeck(this.state.vipVibe, this.state.roundCount, this.state.players.length)
-        : this.state.isKids
-          ? buildKidsDeck(this.state.kidsCat, this.state.roundCount, this.state.difficulty)
-          : this.state.isEnglish
-            ? buildEnglishDeck(this.state.engCat, this.state.roundCount, this.state.difficulty)
-            : buildFreshDeck(this.state.selectedCats, this.state.roundCount, this.state.difficulty, this.state.players.length)
-    );
+    const deck = customDeck || this.buildDeckForCurrentSettings();
     const resetPlayers = this.state.players.map((p, idx) => ({
       ...p,
       team: p.team || (idx % 2 === 0 ? 'red' : 'gold'),
