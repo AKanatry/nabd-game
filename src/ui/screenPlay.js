@@ -323,7 +323,7 @@ function renderCustomModal() {
             class="textarea"
             rows="3"
             maxlength="140"
-            placeholder="مثلاً: شو أكبر فضيحة صارت لأحد فينا بالسفر؟"
+            placeholder="مثلاً: شو أطرف موقف صار للشلة بآخر طلعة؟"
             required
           ></textarea>
           <button type="submit" class="btn btn-primary">

@@ -19,7 +19,7 @@ export const CATEGORIES = [
   { id: 'science', title: 'علوم وتقنية', icon: 'cpu' },
   { id: 'geography', title: 'جغرافيا ودول', icon: 'compass' },
   { id: 'riddles', title: 'ألغاز وذكاء', icon: 'brain' },
-  { id: 'party', title: 'مواقف وجرأة', icon: 'flame' },
+  { id: 'party', title: 'مواقف وتحديات', icon: 'flame' },
 ];
 
 export const CAT_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
