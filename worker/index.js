@@ -4,8 +4,11 @@ export { RoomRelay } from './roomRelay.js';
 const ALLOWED_ORIGINS = new Set([
   'https://akanatry.github.io',
   'https://shillatna-api.shillatna-app.workers.dev',
+  'https://shillatna-api-staging.shillatna-app.workers.dev',
   'http://127.0.0.1:5173',
   'http://localhost:5173',
+  'http://127.0.0.1:4173',
+  'http://localhost:4173',
 ]);
 
 const MAX_BODY_BYTES = 2048;
@@ -139,8 +142,15 @@ export default {
     }
 
     if (url.pathname === '/api/health') {
-      return jsonResp({ ok: true, service: 'shillatna-api', relay: 'durable-objects' }, 200, origin);
+      return jsonResp({
+        ok: true,
+        service: env.ENV_NAME === 'staging' ? 'shillatna-api-staging' : 'shillatna-api',
+        env: env.ENV_NAME || 'production',
+        relay: 'durable-objects',
+      }, 200, origin);
     }
+
+    const invPrefix = env.ENV_NAME === 'staging' ? 'stg:invite:' : 'invite:';
 
     // Real-time WebSocket Room Relay via Cloudflare Durable Objects (Zero NAT/WebRTC failures!)
     if (url.pathname === '/ws/room') {
@@ -160,7 +170,7 @@ export default {
       // AND connecting as VIP Host requires a valid HMAC-signed hostToken!
       if (isVipRoom) {
         const inviteKey = roomKey.slice(4);
-        const invRaw = await env.SHILLATNA_VIP_KV.get(`invite:${inviteKey}`);
+        const invRaw = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${inviteKey}`);
         let vipAuthorized = Boolean(invRaw);
 
         if (vipAuthorized && role === 'host') {
@@ -255,7 +265,7 @@ export default {
         );
 
         await env.SHILLATNA_VIP_KV.put(
-          `invite:${inviteKey}`,
+          `${invPrefix}${inviteKey}`,
           JSON.stringify({ slot: slotPublic, createdAt: Date.now() }),
           { expirationTtl: INVITE_TTL_SECONDS }
         );
@@ -281,7 +291,7 @@ export default {
           return jsonResp({ error: 'رابط الدعوة غير صالح' }, 400, origin);
         }
 
-        const invRaw = await env.SHILLATNA_VIP_KV.get(`invite:${inviteKey}`);
+        const invRaw = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${inviteKey}`);
         if (!invRaw) {
           await bumpRateLimit(rl, 600);
           return jsonResp({ error: 'رابط الدعوة منتهي أو أغلقت الغرفة' }, 403, origin);
@@ -308,7 +318,7 @@ export default {
         if (!verified || verified.role !== 'host' || !verified.inviteKey) {
           return jsonResp({ error: 'غير مصرح' }, 401, origin);
         }
-        await env.SHILLATNA_VIP_KV.delete(`invite:${verified.inviteKey}`);
+        await env.SHILLATNA_VIP_KV.delete(`${invPrefix}${verified.inviteKey}`);
         return jsonResp({ ok: true }, 200, origin);
       }
 

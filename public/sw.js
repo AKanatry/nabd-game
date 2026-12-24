@@ -1,21 +1,27 @@
-// Lightweight Network-First Service Worker for «شلتنا» PWA
-// Keeps app installable as a native fullscreen app while always serving fresh updates!
+// Environment-scoped, non-disruptive Service Worker for «شلتنا» PWA
+// Scopes cache per path (/nabd-game/ vs /nabd-game/staging/) so Staging never interferes with Production!
+// Does NOT forcefully hijack open gameplay tabs on update — players finish active matches cleanly.
 
-const CACHE_NAME = 'shillatna-pwa-v1';
+const SCOPE_KEY = self.registration.scope.includes('/staging') ? 'staging' : 'prod';
+const CACHE_NAME = `shillatna-pwa-${SCOPE_KEY}-v2`;
 const STATIC_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
   );
 });
 
 self.addEventListener('activate', (event) => {
+  const prefix = `shillatna-pwa-${SCOPE_KEY}-`;
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+      Promise.all(
+        keys
+          .filter((k) => (k.startsWith(prefix) || k === 'shillatna-pwa-v1') && k !== CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
+    )
   );
 });
 
@@ -25,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first so every deploy appears immediately; cache fallback if offline
+  // Network-first so fresh builds load cleanly; cached fallback if offline
   event.respondWith(
     fetch(req)
       .then((res) => {

@@ -4,8 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
-    "build": "vite build",
+    "dev": "vite --host --mode development",
+    "build": "vite build --mode production",
+    "build:staging": "vite build --mode staging --outDir dist-staging",
+    "build:prod": "vite build --mode production --outDir dist",
+    "deploy:staging": "node scripts/deploy.mjs staging",
+    "deploy:prod": "node scripts/deploy.mjs prod",
     "preview": "vite preview --host"
   },
   "dependencies": {

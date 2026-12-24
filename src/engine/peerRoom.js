@@ -2,7 +2,8 @@
 // Replaces fragile P2P WebRTC (0.peerjs.com) so rooms NEVER fail behind mobile 4G/5G NAT
 // and NEVER show "الغرفة غير موجودة" when the Host switches to WhatsApp to share the invite!
 
-const WS_BASE = 'wss://shillatna-api.shillatna-app.workers.dev/ws/room';
+import { WS_BASE } from '../config/env.js';
+
 const PING_INTERVAL_MS = 20000;
 const CONNECT_TIMEOUT_MS = 10000;
 const MAX_RECONNECT_ATTEMPTS = 8;

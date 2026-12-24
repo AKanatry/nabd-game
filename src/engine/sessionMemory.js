@@ -1,6 +1,8 @@
 // Persistent anti-repeat question tracker across sessions
 
-const STORAGE_KEY = 'shillatna_seen_q_v1';
+import { STORAGE_PREFIX } from '../config/env.js';
+
+const STORAGE_KEY = `${STORAGE_PREFIX}seen_q_v1`;
 
 class SessionMemory {
   constructor() {

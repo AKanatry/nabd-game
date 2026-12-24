@@ -1,7 +1,7 @@
 // Client bridge to hardened Cloudflare Worker API (shillatna-api)
 // Zero passcodes and zero VIP questions exist in client bundle!
 
-const API_BASE = 'https://shillatna-api.shillatna-app.workers.dev';
+import { API_BASE } from '../config/env.js';
 
 async function postJson(path, payload) {
   const controller = new AbortController();

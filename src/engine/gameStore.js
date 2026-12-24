@@ -2,6 +2,7 @@ import { buildFreshDeck, WILDCARDS } from '../data/categories.js';
 import { buildVipDeck } from '../data/qVip.js';
 import { buildKidsDeck } from '../data/qKids.js';
 import { buildEnglishDeck } from '../data/qEnglish.js';
+import { STORAGE_PREFIX } from '../config/env.js';
 
 export const PLAYER_COLORS = [
   '#F43F5E',
@@ -48,7 +49,7 @@ export function makePlayer(id, name, idx, isHost = false, vipSlot = null) {
 function loadDefaultLocalNames(count) {
   const defaults = ['أحمد', 'سارة', 'خالد', 'نور', 'فهد', 'ريم', 'عمر', 'ليان'];
   try {
-    const saved = JSON.parse(localStorage.getItem('shillatna_local_names') || '[]');
+    const saved = JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}local_names`) || '[]');
     if (Array.isArray(saved) && saved.length) {
       return Array.from({ length: count }, (_, i) => saved[i] || defaults[i] || `لاعب ${i + 1}`);
     }
@@ -68,7 +69,7 @@ export function createInitialState() {
     errorMsg: '',
 
     // Setup
-    myName: localStorage.getItem('shillatna_name') || '',
+    myName: localStorage.getItem(`${STORAGE_PREFIX}name`) || '',
     maxPlayers: 6, // Online devices limit (2..10)
     localPlayerCount: 3, // Same-device players (2..8)
     localNames: loadDefaultLocalNames(8),

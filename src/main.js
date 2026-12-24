@@ -3,6 +3,7 @@ import './styles/layout.css';
 import './styles/components.css';
 
 import { gameStore, makePlayer } from './engine/gameStore.js';
+import { ENV_BADGE_LABEL, IS_NON_PROD, STORAGE_PREFIX } from './config/env.js';
 import { peerRoom } from './engine/peerRoom.js';
 import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
 import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer } from './engine/vipClient.js';
@@ -230,6 +231,11 @@ function render() {
         <span>شلتنا</span>
       </button>
       <div class="topbar-actions">
+        ${IS_NON_PROD ? `
+          <span class="pill is-violet" title="هذه النسخة معزولة تماماً عن بيئة اللاعبين المباشرة">
+            <span>${ENV_BADGE_LABEL}</span>
+          </span>
+        ` : ''}
         ${s.isSpy && s.screen !== 'home' ? `
           <span class="pill is-crimson tabular">
             ${icon('eye', 13)}
@@ -299,7 +305,7 @@ appEl.addEventListener('input', (e) => {
   if (!key) return;
   if (key === 'myName') {
     gameStore.state.myName = e.target.value;
-    localStorage.setItem('shillatna_name', e.target.value);
+    localStorage.setItem(`${STORAGE_PREFIX}name`, e.target.value);
   } else if (key === 'joinCode') {
     const clean = e.target.value
       .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -313,7 +319,7 @@ appEl.addEventListener('input', (e) => {
     const next = [...gameStore.state.localNames];
     next[idx] = e.target.value;
     gameStore.state.localNames = next;
-    localStorage.setItem('shillatna_local_names', JSON.stringify(next));
+    localStorage.setItem(`${STORAGE_PREFIX}local_names`, JSON.stringify(next));
   }
 });
 
@@ -871,7 +877,7 @@ async function handleVipEnter(rawName, rawPass) {
   soundFx.tap();
   if (rawName) {
     gameStore.state.myName = rawName;
-    localStorage.setItem('shillatna_name', rawName);
+    localStorage.setItem(`${STORAGE_PREFIX}name`, rawName);
   }
   gameStore.setState({ connecting: true, vipGateError: '' });
 
@@ -887,7 +893,7 @@ async function handleVipEnter(rawName, rawPass) {
   setServerVipDeck(auth.questions);
   preloadVipArt();
   const displayName = rawName || auth.slot.label;
-  localStorage.setItem('shillatna_name', displayName);
+  localStorage.setItem(`${STORAGE_PREFIX}name`, displayName);
 
   // Local Same-Device VIP session (still authenticated via Cloudflare Worker!)
   if (gameStore.state.vipGateMode === 'local') {
@@ -959,7 +965,7 @@ async function handleVipGuestJoin(rawName) {
   soundFx.tap();
   const displayName = rawName || 'ضيف';
   const inviteKey = gameStore.state.pendingVipInvite;
-  localStorage.setItem('shillatna_name', displayName);
+  localStorage.setItem(`${STORAGE_PREFIX}name`, displayName);
 
   gameStore.setState({
     isVip: true,
