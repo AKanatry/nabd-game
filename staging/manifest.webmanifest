@@ -1,6 +1,6 @@
 {
-  "name": "شلتنا — تحدي الأسئلة الجماعي",
-  "short_name": "شلتنا",
+  "name": "شلتنا — بيئة التجربة (STAGING)",
+  "short_name": "شلتنا DEV",
   "description": "لعبة أسئلة جماعية أونلاين وعلى نفس الجهاز — عربي، إنجليزي، أطفال، ولعبة الجاسوس",
   "start_url": "./",
   "scope": "./",
@@ -23,5 +23,6 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "id": "/nabd-game/staging/"
 }
