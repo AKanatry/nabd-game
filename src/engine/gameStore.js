@@ -1,5 +1,6 @@
 import { buildFreshDeck, WILDCARDS } from '../data/categories.js';
 import { buildVipDeck } from '../data/qVip.js';
+import { buildKidsDeck } from '../data/qKids.js';
 
 export const PLAYER_COLORS = [
   '#F43F5E',
@@ -71,6 +72,12 @@ export function createInitialState() {
     selectedCats: ['all'],
     roundCount: 10,
 
+    // Dedicated Kids Educational & Riddles Section
+    isKids: false,
+    kidsCat: 'kids_all',
+    showKidsGate: false,
+    kidsGateMode: 'local', // 'local' | 'online'
+
     // VIP Exclusive Private Room State (authenticated via Cloudflare Worker API)
     isVip: false,
     vipSlot: null,
@@ -130,6 +137,7 @@ export class GameStore {
 
   getQuestionTime(q) {
     if (!q) return 15;
+    if (this.state.isKids || q.cat === 'kids') return 22;
     if (q.wildcard && WILDCARDS[q.wildcard]?.timeOverride) {
       return WILDCARDS[q.wildcard].timeOverride;
     }
@@ -161,7 +169,9 @@ export class GameStore {
     const deck = customDeck || (
       this.state.isVip
         ? buildVipDeck(this.state.vipVibe, this.state.roundCount, this.state.players.length)
-        : buildFreshDeck(this.state.selectedCats, this.state.roundCount)
+        : this.state.isKids
+          ? buildKidsDeck(this.state.kidsCat, this.state.roundCount)
+          : buildFreshDeck(this.state.selectedCats, this.state.roundCount)
     );
     const resetPlayers = this.state.players.map((p) => ({
       ...p,

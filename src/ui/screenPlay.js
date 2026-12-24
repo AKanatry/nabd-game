@@ -1,5 +1,6 @@
 import { CAT_MAP, MODE_BADGES, WILDCARDS } from '../data/categories.js';
 import { VIP_ART_MAP } from '../data/qVip.js';
+import { KIDS_CAT_MAP } from '../data/qKids.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
@@ -87,16 +88,18 @@ function renderQuestionSection(state, store, q) {
   const isReveal = state.phase === 'reveal';
   const catInfo = q.cat === 'vip'
     ? { title: 'كبار الشخصيات', icon: 'crown' }
-    : (CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' });
+    : q.cat === 'kids'
+      ? (KIDS_CAT_MAP[q.kidsCat] || { title: 'قسم الأطفال', icon: 'smile' })
+      : (CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' });
   const modeLabel = q.author
     ? `سؤال من ${q.author}`
-    : (MODE_BADGES[q.type] || 'تحدي سريع');
+    : (q.cat === 'kids' ? 'قسم الأطفال' : (MODE_BADGES[q.type] || 'تحدي سريع'));
   const activePlayer = state.players.find((p) => p.id === store.activePlayerId);
   const artInfo = q.art ? VIP_ART_MAP[q.art] : null;
   const artCaption = q.artDesc || artInfo?.mood || '';
 
   return `
-    <article class="question-card ${state.isVip ? 'is-vip' : ''}">
+    <article class="question-card ${state.isVip ? 'is-vip' : (state.isKids || q.cat === 'kids' ? 'is-kids' : '')}">
       ${artInfo ? `
         <div class="vip-art-wrap">
           <img class="vip-art-img" src="${artInfo.src}" alt="${escapeHtml(artCaption)}" loading="eager" />
@@ -119,7 +122,7 @@ function renderQuestionSection(state, store, q) {
       ` : `
         <div class="row-between">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span class="pill is-crimson">
+            <span class="pill ${q.cat === 'kids' ? 'is-kids' : 'is-crimson'}">
               ${icon(catInfo.icon, 13)}
               <span>${catInfo.title}</span>
             </span>
@@ -284,10 +287,12 @@ function renderRevealArea(state, store, q) {
       </div>
 
       <div class="row-between" style="gap:10px">
-        <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal">
-          ${icon('plus', 15)}
-          <span>سؤال من عندي</span>
-        </button>
+        ${!state.isKids ? `
+          <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal">
+            ${icon('plus', 15)}
+            <span>سؤال من عندي</span>
+          </button>
+        ` : ''}
 
         ${canAdvance ? `
           <button type="button" class="btn btn-primary" style="flex:1" data-action="next-round">

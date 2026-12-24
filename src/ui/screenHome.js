@@ -1,4 +1,5 @@
 import { CATEGORIES, getPoolStats } from '../data/categories.js';
+import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
@@ -54,6 +55,17 @@ export function renderHome(state, initialJoinCode = '') {
         ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, stats, seenCount)}
       </div>
 
+      <button type="button" class="kids-entry-card" data-action="open-kids-gate">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="kids-badge-box">${icon('smile', 24, 2.2)}</span>
+          <div>
+            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#5eead4">قسم الأطفال</strong>
+            <span style="font-size:0.78rem;color:var(--text-secondary)">أسئلة تعليمية ممتعة وألغاز ذكاء مخصصة للأطفال</span>
+          </div>
+        </div>
+        <span style="color:#5eead4;flex-shrink:0">${icon('sparkles', 20)}</span>
+      </button>
+
       <button type="button" class="vip-entry-card" data-action="open-vip-gate">
         <div style="display:flex;align-items:center;gap:12px">
           <span class="vip-crown-box">${icon('crown', 24, 2.2)}</span>
@@ -62,9 +74,145 @@ export function renderHome(state, initialJoinCode = '') {
         <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('lock', 20)}</span>
       </button>
 
+      ${state.showKidsGate ? renderKidsGateModal(state) : ''}
       ${state.pendingVipInvite ? renderVipGuestInviteModal(state) : ''}
       ${state.showVipGate ? renderVipGateModal(state) : ''}
     </section>
+  `;
+}
+
+function renderKidsGateModal(state) {
+  const isLocal = state.kidsGateMode !== 'online';
+  const count = Math.min(4, Math.max(1, state.localPlayerCount || 1));
+  return `
+    <div class="modal-backdrop" data-action="close-kids-gate-bg">
+      <div class="modal-card" style="border-color:rgba(45, 212, 191, 0.45)" role="dialog" aria-modal="true" aria-labelledby="kids-gate-title">
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="kids-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('smile', 20, 2.2)}</span>
+            <div>
+              <h3 id="kids-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.14rem;color:#5eead4">
+                قسم الأطفال — تعلم والعب!
+              </h3>
+              <span style="font-size:0.76rem;color:var(--text-muted)">ألغاز ممتعة، حيوانات، فضاء، حساب، وقصص الأنبياء</span>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-kids-gate" aria-label="إغلاق">
+            ${icon('close', 18)}
+          </button>
+        </div>
+
+        <div class="segmented" role="tablist">
+          <button
+            type="button"
+            class="segmented-btn ${isLocal ? 'is-active' : ''}"
+            data-action="set-kids-gate-mode"
+            data-mode="local"
+          >
+            ${icon('smartphone', 15)}
+            <span>على نفس الجهاز</span>
+          </button>
+          <button
+            type="button"
+            class="segmented-btn ${!isLocal ? 'is-active' : ''}"
+            data-action="set-kids-gate-mode"
+            data-mode="online"
+          >
+            ${icon('wifi', 15)}
+            <span>غرفة أونلاين</span>
+          </button>
+        </div>
+
+        <div class="field">
+          <span class="field-label">اختر مجال الأسئلة للأطفال</span>
+          <div class="grid-2">
+            ${KIDS_CATEGORIES.map((c) => {
+              const active = state.kidsCat === c.id;
+              return `
+                <button
+                  type="button"
+                  class="cat-chip ${active ? 'is-selected is-kids-chip' : ''}"
+                  data-action="select-kids-cat"
+                  data-cat="${c.id}"
+                >
+                  <span style="color:${active ? '#5eead4' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 17)}</span>
+                  <span class="cat-title">${c.title}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="row-between">
+          <span class="field-label">عدد الأسئلة</span>
+          <div class="count-pills">
+            ${[8, 10, 15].map((n) => `
+              <button
+                type="button"
+                class="btn btn-sm ${state.roundCount === n ? 'btn-kids' : 'btn-ghost'} tabular"
+                data-action="select-rounds"
+                data-rounds="${n}"
+              >${n}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        ${isLocal ? `
+          <div class="row-between">
+            <span class="field-label">عدد الأطفال اللاعبين</span>
+            <div class="count-pills">
+              ${[1, 2, 3, 4].map((n) => `
+                <button
+                  type="button"
+                  class="btn btn-sm ${count === n ? 'btn-kids' : 'btn-ghost'} tabular"
+                  data-action="select-local-count"
+                  data-count="${n}"
+                >${n === 1 ? 'لاعب 1' : n}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="grid-2">
+            ${Array.from({ length: count }, (_, idx) => `
+              <div class="field">
+                <label class="field-label" for="kids-p-${idx}">بطل ${idx + 1}</label>
+                <input
+                  id="kids-p-${idx}"
+                  class="input"
+                  type="text"
+                  maxlength="16"
+                  value="${escapeHtml(state.localNames[idx] || `بطل ${idx + 1}`)}"
+                  data-input="localName"
+                  data-index="${idx}"
+                />
+              </div>
+            `).join('')}
+          </div>
+
+          <button type="button" class="btn btn-kids" data-action="start-kids-local">
+            ${icon('sparkles', 19)}
+            <span>ابدأ مغامرة الأطفال الآن</span>
+          </button>
+        ` : `
+          <div class="field">
+            <label class="field-label" for="kids-host-name">اسمك داخل غرفة الأطفال</label>
+            <input
+              id="kids-host-name"
+              class="input"
+              type="text"
+              maxlength="18"
+              placeholder="اكتب اسم البطل"
+              value="${escapeHtml(state.myName)}"
+              data-input="myName"
+            />
+          </div>
+          <button type="button" class="btn btn-kids" data-action="create-kids-room" ${state.connecting ? 'disabled' : ''}>
+            ${icon('wifi', 18)}
+            <span>${state.connecting ? 'جاري فتح غرفة الأطفال...' : 'أنشئ غرفة الأطفال أونلاين'}</span>
+          </button>
+        `}
+      </div>
+    </div>
   `;
 }
 

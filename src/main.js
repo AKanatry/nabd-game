@@ -192,6 +192,11 @@ function render() {
             ${icon('crown', 13)}
             <span>VIP • ${s.players.length}/8</span>
           </span>
+        ` : s.isKids && s.screen !== 'home' ? `
+          <span class="pill is-kids tabular">
+            ${icon('smile', 13)}
+            <span>${s.playMode === 'online' && s.roomCode ? `أطفال #${s.roomCode}` : 'قسم الأطفال'}</span>
+          </span>
         ` : (s.playMode === 'online' && s.roomCode && s.screen !== 'home' ? `
           <span class="pill ${s.connected ? 'is-live' : ''} tabular">
             ${icon(s.connected ? 'wifi' : 'wifiOff', 13)}
@@ -355,16 +360,49 @@ appEl.addEventListener('click', async (e) => {
     await copyText(s.roomCode, `تم نسخ الكود ${s.roomCode}`);
   } else if (action === 'share-whatsapp') {
     soundFx.tap();
-    const msg = `تعالوا نلعب تحدي شلتنا أونلاين! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`;
+    const msg = s.isKids
+      ? `تعالوا نلعب قسم الأطفال التعليمي وألغاز الذكاء في شلتنا! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
+      : `تعالوا نلعب تحدي شلتنا أونلاين! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'start-local') {
     soundFx.joined();
     const players = Array.from({ length: s.localPlayerCount }, (_, i) =>
       makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
     );
-    gameStore.setState({ players, playMode: 'local', role: 'host', myId: players[0].id });
+    gameStore.setState({ isKids: false, isVip: false, players, playMode: 'local', role: 'host', myId: players[0].id });
     gameStore.startMatch();
     startTimer();
+  } else if (action === 'open-kids-gate') {
+    soundFx.tap();
+    gameStore.setState({ showKidsGate: true, errorMsg: '' });
+  } else if (action === 'close-kids-gate' || (action === 'close-kids-gate-bg' && e.target === btn)) {
+    gameStore.setState({ showKidsGate: false });
+  } else if (action === 'set-kids-gate-mode') {
+    soundFx.tap();
+    gameStore.setState({ kidsGateMode: btn.dataset.mode });
+  } else if (action === 'select-kids-cat') {
+    soundFx.tap();
+    gameStore.setState({ kidsCat: btn.dataset.cat });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'start-kids-local') {
+    soundFx.joined();
+    const count = Math.min(4, Math.max(1, s.localPlayerCount || 1));
+    const players = Array.from({ length: count }, (_, i) =>
+      makePlayer(`local-${i}`, s.localNames[i] || `بطل ${i + 1}`, i, i === 0)
+    );
+    gameStore.setState({
+      isKids: true,
+      isVip: false,
+      showKidsGate: false,
+      players,
+      playMode: 'local',
+      role: 'host',
+      myId: players[0].id,
+    });
+    gameStore.startMatch();
+    startTimer();
+  } else if (action === 'create-kids-room') {
+    await createOnlineRoom({ isKids: true });
   } else if (action === 'start-online' || action === 'rematch') {
     soundFx.joined();
     const deck = gameStore.startMatch();
@@ -466,15 +504,19 @@ appEl.addEventListener('click', async (e) => {
   }
 });
 
-async function createOnlineRoom() {
+async function createOnlineRoom({ isKids = false } = {}) {
+  if (gameStore.state.connecting) return;
   soundFx.tap();
-  const name = (gameStore.state.myName || '').trim() || 'القائد';
+  const name = (gameStore.state.myName || '').trim() || (isKids ? 'البطل' : 'القائد');
   const hostPlayer = makePlayer('host', name, 0, true);
   gameStore.setState({
     playMode: 'online',
     role: 'host',
     myId: 'host',
     myName: name,
+    isKids,
+    isVip: false,
+    showKidsGate: false,
     players: [hostPlayer],
     connecting: true,
     errorMsg: '',
@@ -487,18 +529,21 @@ async function createOnlineRoom() {
       connected: true,
       connecting: false,
     });
-    showToast(`غرفة شلتنا مفتوحة بالكود #${code}`, 'gold');
+    showToast(isKids ? `غرفة الأطفال مفتوحة بالكود #${code}` : `غرفة شلتنا مفتوحة بالكود #${code}`, 'gold');
   } catch (err) {
-    gameStore.setState({ connecting: false, errorMsg: err.message });
+    gameStore.setState({ isKids: false, connecting: false, errorMsg: err.message });
   }
 }
 
 async function joinOnlineRoom() {
+  if (gameStore.state.connecting) return;
   soundFx.tap();
   const name = (gameStore.state.myName || '').trim() || 'صديق';
   gameStore.setState({
     playMode: 'online',
     role: 'guest',
+    isKids: false,
+    isVip: false,
     myName: name,
     connecting: true,
     errorMsg: '',
@@ -693,11 +738,13 @@ function leaveToHome() {
     revokeVipInviteServer(s.vipHostToken);
   }
   clearServerVipDeck();
-  peerRoom.destroy();
+  peerRoom.destroy(true);
   gameStore.setState({
     screen: 'home',
     roomCode: '',
     isVip: false,
+    isKids: false,
+    showKidsGate: false,
     vipSlot: null,
     vipHostToken: '',
     vipInviteKey: '',
@@ -717,7 +764,7 @@ window.addEventListener('beforeunload', () => {
   if (s.isVip && s.role === 'host' && s.vipHostToken) {
     revokeVipInviteServer(s.vipHostToken);
   }
-  peerRoom.destroy();
+  peerRoom.destroy(false);
 });
 
 async function copyText(text, successMsg) {

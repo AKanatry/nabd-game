@@ -1,5 +1,6 @@
 import { getPoolStats } from '../data/categories.js';
 import { VIP_VIBES, getVipPoolStats } from '../data/qVip.js';
+import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { renderCategoryPicker } from './screenHome.js';
 import { REACTIONS, icon } from './icons.js';
@@ -7,6 +8,7 @@ import { escapeHtml } from './effects.js';
 
 export function renderLobby(state) {
   if (state.isVip) return renderVipLobby(state);
+  if (state.isKids) return renderKidsLobby(state);
   const isHost = state.role === 'host';
   const count = state.players.length;
   const stats = getPoolStats(state.selectedCats);
@@ -134,6 +136,129 @@ export function renderLobby(state) {
           `).join('')}
         </div>
       ` : ''}
+    </section>
+  `;
+}
+
+function renderKidsLobby(state) {
+  const isHost = state.role === 'host';
+  const count = state.players.length;
+  const seenCount = sessionMemory.getSeenCount();
+
+  return `
+    <section class="screen" aria-label="غرفة الأطفال التعليمية">
+      <div class="panel is-kids stack-md">
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:7px">
+            <span class="pill is-kids">
+              ${icon('smile', 14)}
+              <span>قسم الأطفال</span>
+            </span>
+            <span class="pill is-live tabular">
+              <span class="live-dot"></span>
+              <span>${count} / ${state.maxPlayers} أبطال</span>
+            </span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room">
+            ${icon('arrowLeft', 15)}
+            <span>خروج</span>
+          </button>
+        </div>
+
+        <div class="room-code-box" style="border-color:rgba(45, 212, 191, 0.35)">
+          <span class="field-label">كود غرفة الأطفال — شاركه مع الإخوة والأصدقاء</span>
+          <div class="room-code-digits tabular" style="color:#5eead4" aria-label="كود الغرفة ${state.roomCode}">${escapeHtml(state.roomCode)}</div>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%">
+            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-link">
+              ${icon('copy', 15)}
+              <span>نسخ الرابط</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="copy-code">
+              ${icon('check', 15)}
+              <span>نسخ الكود</span>
+            </button>
+            <button type="button" class="btn btn-kids btn-sm" data-action="share-whatsapp">
+              ${icon('share', 15)}
+              <span>إرسال واتساب</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">الأبطال المتواجدون الآن (${count})</span>
+          <div class="roster-grid">
+            ${state.players.map((p, idx) => `
+              <div class="roster-card ${p.isHost ? 'is-host' : ''}">
+                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                    ${escapeHtml(p.name)}
+                  </div>
+                  <div style="font-size:0.72rem;color:${p.isHost ? '#5eead4' : 'var(--status-success)'}">
+                    ${p.isHost ? 'قائد المغامرة' : (p.id === state.myId ? 'أنت — جاهز' : 'جاهز')}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">أقسام الأطفال التعليمية والألغاز ${!isHost ? '— يتحكم بها القائد' : ''}</span>
+          <div class="grid-2">
+            ${KIDS_CATEGORIES.map((c) => {
+              const active = state.kidsCat === c.id;
+              return `
+                <button
+                  type="button"
+                  class="cat-chip ${active ? 'is-selected is-kids-chip' : ''}"
+                  data-action="select-kids-cat"
+                  data-cat="${c.id}"
+                  ${!isHost ? 'disabled' : ''}
+                >
+                  <span style="color:${active ? '#5eead4' : 'var(--text-muted)'}">${icon(c.icon, 17)}</span>
+                  <span class="cat-title">${c.title}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="row-between">
+          <span class="field-label">عدد الأسئلة</span>
+          <div class="count-pills">
+            ${[8, 10, 15].map((n) => `
+              <button
+                type="button"
+                class="btn btn-sm ${state.roundCount === n ? 'btn-kids' : 'btn-ghost'} tabular"
+                data-action="select-rounds"
+                data-rounds="${n}"
+                ${!isHost ? 'disabled' : ''}
+              >${n}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        ${isHost ? `
+          ${seenCount > 0 ? `
+            <div style="display:flex;justify-content:flex-end">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
+                ${icon('refresh', 13)}
+                <span>تصفير السجل</span>
+              </button>
+            </div>
+          ` : ''}
+          <button type="button" class="btn btn-kids" data-action="start-online">
+            ${icon('sparkles', 19)}
+            <span>${count >= 2 ? `ابدأ تحدي الأطفال الآن (${count} أجهزة)` : 'ابدأ المغامرة الآن'}</span>
+          </button>
+        ` : `
+          <div class="pill is-kids" style="justify-content:center;padding:13px;border-radius:14px">
+            ${icon('sparkles', 16)}
+            <span>أنت جاهز! بانتظار قائد المغامرة يضغط ابدأ</span>
+          </div>
+        `}
+      </div>
     </section>
   `;
 }

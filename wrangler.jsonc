@@ -14,5 +14,19 @@
       "binding": "SHILLATNA_VIP_KV",
       "id": "a63a07015bb643e2bd0a9bc5d48606da"
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOM_RELAY",
+        "class_name": "RoomRelay"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RoomRelay"]
+    }
   ]
 }

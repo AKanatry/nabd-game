@@ -19,6 +19,8 @@ export function syncLobbyToAllGuests() {
     selectedCats: s.selectedCats,
     vipVibe: s.vipVibe,
     isVip: s.isVip,
+    isKids: s.isKids,
+    kidsCat: s.kidsCat,
     roundCount: s.roundCount,
     maxPlayers: s.maxPlayers,
   });
@@ -28,11 +30,12 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
   peerRoom.setHandlers({
     onHostGuestJoin(peerId) {
       const s = gameStore.state;
-      if (s.screen !== 'lobby') {
+      const alreadyInRoom = s.players.some((p) => p.id === peerId);
+      if (s.screen !== 'lobby' && !alreadyInRoom) {
         peerRoom.kickGuest(peerId, 'الجولة بدأت بالفعل — انتظر الجولة القادمة');
         return;
       }
-      if (s.players.length >= s.maxPlayers) {
+      if (!alreadyInRoom && s.players.length >= s.maxPlayers) {
         peerRoom.kickGuest(peerId, `الغرفة مكتملة (${s.maxPlayers}/${s.maxPlayers})`);
         return;
       }
@@ -64,14 +67,32 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
         name: sanitizeText(s.myName || 'ضيف', 18),
         inviteKey: s.isVip ? s.vipInviteKey : '',
       });
-      showToast(s.isVip ? 'تم دخولك لغرفة كبار الشخصيات بالدعوة الخاصة!' : 'تم الاتصال بغرفة شلتنا!', 'gold');
+      if (s.screen === 'home') {
+        showToast(s.isVip ? 'تم دخولك لغرفة كبار الشخصيات بالدعوة الخاصة!' : 'تم الاتصال بغرفة شلتنا!', 'gold');
+      }
     },
 
-    onGuestDisconnected() {
+    onGuestDisconnected(reason) {
       stopTimer();
       if (gameStore.state.playMode === 'online' && gameStore.state.screen !== 'home') {
         gameStore.setState({ connected: false });
-        showToast('انقطع الاتصال بالغرفة', 'error');
+        showToast(reason || 'انقطع الاتصال بالغرفة', 'error');
+      }
+    },
+
+    onReconnecting() {
+      if (gameStore.state.playMode === 'online' && gameStore.state.screen !== 'home') {
+        gameStore.setState({ connected: false });
+        showToast('انقطع الإنترنت لحظياً — جاري إعادة الاتصال تلقائياً...', 'gold');
+      }
+    },
+
+    onReconnected() {
+      const s = gameStore.state;
+      if (s.playMode === 'online' && s.screen !== 'home') {
+        gameStore.setState({ connected: true });
+        if (s.role === 'host') syncLobbyToAllGuests();
+        showToast('تمت إعادة الاتصال بالغرفة بنجاح!', 'gold');
       }
     },
 
@@ -82,7 +103,29 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       // --- HOST RECEIVES FROM GUEST (Authoritative Anti-Cheat Validation) ---
       if (s.role === 'host') {
         if (type === 'JOIN_HELLO') {
+          const exists = s.players.some((p) => p.id === fromPeerId);
           if (s.screen !== 'lobby') {
+            // Seamless mid-game reconnect if this guest was already part of the match!
+            if (exists) {
+              peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
+                screen: s.screen,
+                phase: s.phase,
+                isVip: s.isVip,
+                isKids: s.isKids,
+                kidsCat: s.kidsCat,
+                players: s.players,
+                deck: s.deck,
+                currentIndex: s.currentIndex,
+                answers: s.phase === 'reveal' ? s.answers : Object.fromEntries(
+                  Object.keys(s.answers).map((id) => [id, { value: id === fromPeerId ? s.answers[id].value : '__locked__', timeMs: 0 }])
+                ),
+                openVotes: s.openVotes,
+                lastRoundResult: s.lastRoundResult,
+                roundStartedAt: s.roundStartedAt,
+                roundDurationSec: s.roundDurationSec,
+              });
+              return;
+            }
             peerRoom.kickGuest(fromPeerId, 'الجولة بدأت بالفعل');
             return;
           }
@@ -94,14 +137,15 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
             }
           }
           const cleanName = sanitizeText(data.name || 'ضيف', 18) || 'ضيف';
-          const exists = s.players.some((p) => p.id === fromPeerId);
           const guestBadge = s.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null;
           const nextPlayers = exists
             ? s.players.map((p) => (p.id === fromPeerId ? { ...p, name: cleanName } : p))
             : [...s.players, makePlayer(fromPeerId, cleanName, s.players.length, false, guestBadge)];
           gameStore.setState({ players: nextPlayers, connected: nextPlayers.length > 1 });
           syncLobbyToAllGuests();
-          showToast(`انضم ${cleanName} (${nextPlayers.length}/${s.maxPlayers})`, 'gold');
+          if (!exists) {
+            showToast(`انضم ${cleanName} (${nextPlayers.length}/${s.maxPlayers})`, 'gold');
+          }
           return;
         }
 
@@ -205,10 +249,34 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats : s.selectedCats,
           vipVibe: data.vipVibe || s.vipVibe,
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
+          isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
+          kidsCat: data.kidsCat || s.kidsCat,
           roundCount: Number(data.roundCount) || s.roundCount,
           maxPlayers: Number(data.maxPlayers) || s.maxPlayers,
           connected: true,
         });
+        return;
+      }
+
+      if (type === 'REJOIN_SYNC') {
+        gameStore.setState({
+          screen: data.screen || 'play',
+          phase: data.phase || 'question',
+          isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
+          isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
+          kidsCat: data.kidsCat || s.kidsCat,
+          players: Array.isArray(data.players) ? data.players : s.players,
+          deck: Array.isArray(data.deck) ? data.deck : s.deck,
+          currentIndex: typeof data.currentIndex === 'number' ? data.currentIndex : s.currentIndex,
+          answers: data.answers || {},
+          openVotes: data.openVotes || {},
+          lastRoundResult: data.lastRoundResult || null,
+          roundStartedAt: data.roundStartedAt || Date.now(),
+          roundDurationSec: data.roundDurationSec || 15,
+          connected: true,
+        });
+        if (data.screen === 'play' && data.phase === 'question') startTimer();
+        else stopTimer();
         return;
       }
 

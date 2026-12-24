@@ -1,4 +1,5 @@
-// Hardened Cloudflare Worker API for شلتنا (VIP Server-Side Auth, Rate Limiting, Signed Invites & Private VIP Deck)
+// Hardened Cloudflare Worker API for شلتنا (VIP Server-Side Auth, Rate Limiting, Signed Invites, Private VIP Deck & Durable Object Room Relay)
+export { RoomRelay } from './roomRelay.js';
 
 const ALLOWED_ORIGINS = new Set([
   'https://akanatry.github.io',
@@ -134,7 +135,39 @@ export default {
     }
 
     if (url.pathname === '/api/health') {
-      return jsonResp({ ok: true, service: 'shillatna-api' }, 200, origin);
+      return jsonResp({ ok: true, service: 'shillatna-api', relay: 'durable-objects' }, 200, origin);
+    }
+
+    // Real-time WebSocket Room Relay via Cloudflare Durable Objects (Zero NAT/WebRTC failures!)
+    if (url.pathname === '/ws/room') {
+      if (origin && !ALLOWED_ORIGINS.has(origin)) {
+        return jsonResp({ error: 'Origin not allowed' }, 403, origin);
+      }
+      const roomKey = String(url.searchParams.get('roomKey') || '').trim();
+      const isPub = /^pub-\d{4}$/.test(roomKey);
+      const isVipRoom = /^vip-[a-zA-Z0-9-]{6,48}$/.test(roomKey);
+      if (!isPub && !isVipRoom) {
+        return jsonResp({ error: 'معرّف الغرفة غير صالح' }, 400, origin);
+      }
+
+      // Extra server-side guard: VIP rooms must match an active KV invite key
+      if (isVipRoom) {
+        const inviteKey = roomKey.slice(4);
+        const invRaw = await env.SHILLATNA_VIP_KV.get(`invite:${inviteKey}`);
+        if (!invRaw) {
+          if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
+            const pair = new WebSocketPair();
+            const [client, server] = Object.values(pair);
+            server.accept();
+            server.close(4004, 'VIP_INVITE_EXPIRED');
+            return new Response(null, { status: 101, webSocket: client });
+          }
+          return jsonResp({ error: 'رابط الدعوة منتهي أو أغلقت الغرفة' }, 403, origin);
+        }
+      }
+
+      const stub = env.ROOM_RELAY.getByName(roomKey);
+      return stub.fetch(request);
     }
 
     if (request.method !== 'POST') {
