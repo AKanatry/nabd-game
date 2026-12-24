@@ -1,4 +1,4 @@
-import { CATEGORIES, getPoolStats } from '../data/categories.js';
+import { CATEGORIES } from '../data/categories.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { icon } from './icons.js';
@@ -6,16 +6,11 @@ import { escapeHtml } from './effects.js';
 
 export function renderHome(state, initialJoinCode = '') {
   const isOnline = state.playMode === 'online';
-  const stats = getPoolStats(state.selectedCats);
   const seenCount = sessionMemory.getSeenCount();
 
   return `
     <section class="screen" aria-label="الصفحة الرئيسية">
       <div class="hero-header">
-        <span class="pill is-crimson tabular">
-          ${icon('sparkles', 14)}
-          <span>${stats.unseen} سؤال جديد جاهز — بدون تكرار</span>
-        </span>
         <h1 class="hero-title">تحدي <span>شلتنا</span></h1>
         <p class="hero-sub">أسئلة رياضية، تاريخية، دينية، سياسية، مسلسلات، ومواقف الشلة — كل جلسة بأسئلة جديدة كلياً.</p>
       </div>
@@ -52,7 +47,7 @@ export function renderHome(state, initialJoinCode = '') {
           </div>
         ` : ''}
 
-        ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, stats, seenCount)}
+        ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, seenCount)}
       </div>
 
       <button type="button" class="kids-entry-card" data-action="open-kids-gate">
@@ -424,7 +419,7 @@ function renderOnlineHome(state, initialJoinCode) {
   `;
 }
 
-function renderLocalHome(state, stats, seenCount) {
+function renderLocalHome(state, seenCount) {
   const count = state.localPlayerCount;
   return `
     <div class="stack-md">
