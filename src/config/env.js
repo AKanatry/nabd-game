@@ -19,4 +19,4 @@ export const STORAGE_PREFIX = IS_PROD ? 'shillatna_' : 'shillatna_dev_';
 export const ENV_BADGE_LABEL =
   APP_ENV === 'staging' ? 'بيئة تجريبية (STAGING)' : APP_ENV === 'development' ? 'تطوير (DEV)' : '';
 
-export const DATA_VERSION = '2026.12.24.1';
+export const DATA_VERSION = '2026.12.25.1';
