@@ -24,7 +24,7 @@ export function syncLobbyToAllGuests() {
   });
 }
 
-export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal }) {
+export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, patchAnswerProgress }) {
   peerRoom.setHandlers({
     onHostGuestJoin(peerId) {
       const s = gameStore.state;
@@ -127,7 +127,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal }) {
             cleanVal = rawVal === '' ? '' : (validIds.has(rawVal) ? rawVal : '');
           }
 
-          const nextAnswers = gameStore.recordAnswer(fromPeerId, cleanVal);
+          // Record silently so we NEVER wipe an active text input or mid-tap button on Host!
+          const nextAnswers = gameStore.recordAnswer(fromPeerId, cleanVal, { silent: true });
           soundFx.tap();
           peerRoom.broadcast('ANSWER_COUNT', {
             roundIndex: s.currentIndex,
@@ -135,6 +136,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal }) {
           });
           if (gameStore.allPlayersAnswered(nextAnswers)) {
             triggerHostReveal();
+          } else if (typeof patchAnswerProgress === 'function') {
+            patchAnswerProgress();
           }
           return;
         }
@@ -223,7 +226,9 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal }) {
         for (const id of data.answeredIds || []) {
           if (!stub[id]) stub[id] = { value: '__locked__', timeMs: 0 };
         }
-        gameStore.setState({ answers: stub });
+        // Patch HUD/waiting badges surgically without full innerHTML re-render (prevents typing wipe/freeze!)
+        gameStore.state = { ...gameStore.state, answers: stub };
+        if (typeof patchAnswerProgress === 'function') patchAnswerProgress();
         return;
       }
 

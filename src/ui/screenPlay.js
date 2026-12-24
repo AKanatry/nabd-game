@@ -24,7 +24,7 @@ export function renderPlay(state, store) {
           <span class="pill is-crimson tabular">${num} / ${total}</span>
           <span class="pill tabular">
             ${icon('users', 13)}
-            <span>${answeredCount}/${totalPlayers}</span>
+            <span id="hud-answered-count">${answeredCount}/${totalPlayers}</span>
           </span>
         </div>
 
@@ -150,27 +150,33 @@ function renderAnswerArea(state, store, q) {
           <span class="pill is-live">${icon('check', 14)} تم تثبيت إجابتك</span>
           <span class="field-label">بانتظار باقي الشلة...</span>
         </div>
-        <div class="roster-grid">
+        <div id="waiting-roster" class="roster-grid">
           ${state.players.map((p, idx) => {
             const done = state.answers[p.id] !== undefined;
             return `
-              <div class="roster-card ${done ? 'is-answered' : ''}">
+              <div class="roster-card ${done ? 'is-answered' : ''}" data-wait-id="${escapeHtml(p.id)}">
                 <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</div>
-                  <div style="font-size:0.72rem;color:${done ? 'var(--status-success)' : 'var(--text-muted)'}">${done ? 'جاوب!' : 'يفكر...'}</div>
+                  <div class="wait-status" style="font-size:0.72rem;color:${done ? 'var(--status-success)' : 'var(--text-muted)'}">${done ? 'جاوب!' : 'يفكر...'}</div>
                 </div>
               </div>
             `;
           }).join('')}
         </div>
+        ${state.role === 'host' && state.players.length > 1 ? `
+          <button type="button" class="btn btn-ghost btn-sm" style="align-self:center" data-action="force-reveal">
+            ${icon('eye', 15)}
+            <span>كشف الإجابات الآن</span>
+          </button>
+        ` : ''}
       </div>
     `;
   }
 
   if (q.type === 'open') {
     return `
-      <form class="panel stack-sm" data-form="open-answer">
+      <form class="panel stack-sm" data-form="open-answer" novalidate>
         <label class="field-label" for="open-answer-input">اكتب ردك السريع (حتى 90 حرف)</label>
         <input
           id="open-answer-input"
@@ -178,8 +184,8 @@ function renderAnswerArea(state, store, q) {
           type="text"
           maxlength="90"
           autocomplete="off"
+          enterkeyhint="send"
           placeholder="${escapeHtml(q.placeholder || 'اكتب إجابتك هنا...')}"
-          required
         />
         <button type="submit" class="btn btn-primary">
           ${icon('send', 18)}

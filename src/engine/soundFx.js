@@ -1,4 +1,4 @@
-// Synthesized tactile audio via Web Audio API (zero external audio files)
+// Synthesized tactile audio via Web Audio API (zero external audio files, 100% exception-safe)
 
 class SoundEngine {
   constructor() {
@@ -8,46 +8,54 @@ class SoundEngine {
 
   ensureCtx() {
     if (this.muted) return null;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
   }
 
   toggleMute() {
     this.muted = !this.muted;
-    localStorage.setItem('nabd_muted', this.muted ? '1' : '0');
+    try { localStorage.setItem('nabd_muted', this.muted ? '1' : '0'); } catch {}
     if (!this.muted) this.tap();
     return this.muted;
   }
 
   tone({ freq = 440, endFreq = null, duration = 0.12, type = 'sine', gain = 0.12, delay = 0 }) {
-    const ctx = this.ensureCtx();
-    if (!ctx) return;
+    try {
+      const ctx = this.ensureCtx();
+      if (!ctx || ctx.state === 'closed') return;
 
-    const now = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
 
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (endFreq !== null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, freq), now);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      }
+
+      amp.gain.setValueAtTime(0.0001, now);
+      amp.gain.linearRampToValueAtTime(gain, now + 0.014);
+      amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(amp);
+      amp.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    } catch {
+      // Never allow audio failures to block gameplay actions
     }
-
-    amp.gain.setValueAtTime(0.0001, now);
-    amp.gain.linearRampToValueAtTime(gain, now + 0.014);
-    amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(amp);
-    amp.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
   }
 
   tap() {

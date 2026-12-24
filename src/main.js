@@ -6,7 +6,7 @@ import { gameStore, makePlayer } from './engine/gameStore.js';
 import { peerRoom } from './engine/peerRoom.js';
 import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
 import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer } from './engine/vipClient.js';
-import { setServerVipDeck, clearServerVipDeck } from './data/qVip.js';
+import { setServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
 import { sessionMemory } from './engine/sessionMemory.js';
 import { loadMegaBank } from './data/categories.js';
 import { soundFx } from './engine/soundFx.js';
@@ -61,19 +61,20 @@ function startTimer() {
 
 function handleTimeExpired() {
   const s = gameStore.state;
+  const openDraft = (document.getElementById('open-answer-input')?.value || '').trim().slice(0, 90);
   if (s.playMode === 'local') {
     const activeId = gameStore.activePlayerId;
     if (activeId && s.answers[activeId] === undefined) {
-      gameStore.recordAnswer(activeId, '');
+      gameStore.recordAnswer(activeId, openDraft);
     }
     advanceLocalTurnOrReveal();
     return;
   }
 
   if (s.answers[s.myId] === undefined) {
-    gameStore.recordAnswer(s.myId, '');
+    gameStore.recordAnswer(s.myId, openDraft);
     if (s.role === 'guest') {
-      peerRoom.sendToHost('SUBMIT_ANSWER', { value: '', roundIndex: s.currentIndex });
+      peerRoom.sendToHost('SUBMIT_ANSWER', { value: openDraft, roundIndex: s.currentIndex });
     }
   }
   if (s.role === 'host') {
@@ -132,9 +133,44 @@ function getVipGuestInviteUrl(inviteKey) {
   return url.toString();
 }
 
-bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, triggerHostReveal });
+function preloadVipArt() {
+  for (const info of Object.values(VIP_ART_MAP)) {
+    const img = new Image();
+    img.src = info.src;
+  }
+}
+
+function patchAnswerProgress() {
+  const s = gameStore.state;
+  const countEl = document.getElementById('hud-answered-count');
+  if (countEl) {
+    countEl.textContent = `${Object.keys(s.answers).length}/${s.players.length}`;
+  }
+  const waitGrid = document.getElementById('waiting-roster');
+  if (waitGrid) {
+    for (const p of s.players) {
+      const done = s.answers[p.id] !== undefined;
+      const card = waitGrid.querySelector(`[data-wait-id="${CSS.escape(p.id)}"]`);
+      if (!card) continue;
+      card.classList.toggle('is-answered', done);
+      const st = card.querySelector('.wait-status');
+      if (st) {
+        st.textContent = done ? 'جاوب!' : 'يفكر...';
+        st.style.color = done ? 'var(--status-success)' : 'var(--text-muted)';
+      }
+    }
+  }
+}
+
+bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, triggerHostReveal, patchAnswerProgress });
 
 function render() {
+  // Preserve open-answer text input & focus if user is typing when a rare re-render happens (e.g. mute toggle)
+  const activeOpenEl = document.getElementById('open-answer-input');
+  const savedOpenVal = activeOpenEl ? activeOpenEl.value : null;
+  const hadOpenFocus = activeOpenEl && document.activeElement === activeOpenEl;
+  const savedSel = hadOpenFocus ? activeOpenEl.selectionStart : null;
+
   const s = gameStore.state;
   const muted = soundFx.muted;
 
@@ -172,6 +208,19 @@ function render() {
     </header>
     ${bodyHtml}
   `;
+
+  if (savedOpenVal !== null) {
+    const newOpenEl = document.getElementById('open-answer-input');
+    if (newOpenEl) {
+      newOpenEl.value = savedOpenVal;
+      if (hadOpenFocus) {
+        newOpenEl.focus();
+        if (typeof savedSel === 'number') {
+          try { newOpenEl.setSelectionRange(savedSel, savedSel); } catch {}
+        }
+      }
+    }
+  }
 }
 
 gameStore.subscribe(render);
@@ -208,8 +257,14 @@ appEl.addEventListener('submit', (e) => {
   e.preventDefault();
 
   if (form.dataset.form === 'open-answer') {
-    const val = (form.querySelector('#open-answer-input')?.value || '').trim();
-    if (val) handlePickAnswer(val);
+    const inputEl = form.querySelector('#open-answer-input');
+    const val = (inputEl?.value || '').trim();
+    if (!val) {
+      showToast('اكتب إجابتك أولاً', 'error');
+      inputEl?.focus();
+      return;
+    }
+    handlePickAnswer(val);
     return;
   }
 
@@ -319,6 +374,11 @@ appEl.addEventListener('click', async (e) => {
     startTimer();
   } else if (action === 'pick-answer') {
     handlePickAnswer(btn.dataset.value);
+  } else if (action === 'force-reveal') {
+    if (s.playMode === 'online' && s.role === 'host' && s.phase === 'question') {
+      soundFx.tap();
+      triggerHostReveal();
+    }
   } else if (action === 'unlock-pass') {
     soundFx.tap();
     const q = gameStore.currentQuestion;
@@ -469,10 +529,17 @@ function handlePickAnswer(value) {
     return;
   }
 
-  const nextAnswers = gameStore.recordAnswer(s.myId, value);
+  if (s.answers[s.myId] !== undefined) return;
+
   if (s.role === 'guest') {
-    peerRoom.sendToHost('SUBMIT_ANSWER', { value, roundIndex: s.currentIndex });
+    const sent = peerRoom.sendToHost('SUBMIT_ANSWER', { value, roundIndex: s.currentIndex });
+    if (!sent) {
+      showToast('تعذر إرسال الإجابة — تحقق من الاتصال وحاول مجدداً', 'error');
+      return;
+    }
+    gameStore.recordAnswer(s.myId, value);
   } else {
+    const nextAnswers = gameStore.recordAnswer(s.myId, value);
     peerRoom.broadcast('ANSWER_COUNT', { roundIndex: s.currentIndex, answeredIds: Object.keys(nextAnswers) });
     if (gameStore.allPlayersAnswered(nextAnswers)) {
       triggerHostReveal();
@@ -510,6 +577,7 @@ async function handleVipEnter(rawName, rawPass) {
   }
 
   setServerVipDeck(auth.questions);
+  preloadVipArt();
   const displayName = rawName || auth.slot.label;
   localStorage.setItem('shillatna_name', displayName);
 
@@ -598,6 +666,7 @@ async function handleVipGuestJoin(rawName) {
   try {
     // Verify invite link with Cloudflare Worker before opening WebRTC connection
     await verifyVipGuestInviteServer(inviteKey);
+    preloadVipArt();
     const res = await peerRoom.joinVipRoomByInvite(inviteKey);
     gameStore.setState({
       screen: 'lobby',

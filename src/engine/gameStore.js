@@ -196,7 +196,7 @@ export class GameStore {
     return deck;
   }
 
-  recordAnswer(playerId, value) {
+  recordAnswer(playerId, value, { silent = false } = {}) {
     // Anti-cheat & anti-double-submit: once a player locks an answer for this round, it is immutable!
     if (this.state.answers[playerId] !== undefined) {
       return this.state.answers;
@@ -206,7 +206,11 @@ export class GameStore {
       ...this.state.answers,
       [playerId]: { value, timeMs: elapsed },
     };
-    this.setState({ answers: nextAnswers });
+    if (silent) {
+      this.state = { ...this.state, answers: nextAnswers };
+    } else {
+      this.setState({ answers: nextAnswers });
+    }
     return nextAnswers;
   }
 
