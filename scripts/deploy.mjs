@@ -15,7 +15,8 @@ const outDir = path.join(repoRoot, outDirName);
 const viteMode = target === 'staging' ? 'staging' : 'production';
 
 function run(cmd, args, cwd = repoRoot) {
-  execFileSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+  const needsShell = process.platform === 'win32' && cmd === 'npx';
+  execFileSync(cmd, args, { cwd, stdio: 'inherit', shell: needsShell });
 }
 
 function copyDirContents(src, dest) {
