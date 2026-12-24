@@ -123,7 +123,7 @@ export function syncLobbyToAllGuests() {
   });
 }
 
-export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, patchAnswerProgress, onHostSpyVote, onHostSpyGuess, onGuestSpyTimerStart, onSpyTimerStop }) {
+export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, patchAnswerProgress, onHostSpyVote, onHostSpyGuess, onHostSpyLeave, onGuestSpyTimerStart, onSpyTimerStop }) {
   peerRoom.setHandlers({
     onHostGuestJoin(peerId) {
       const s = gameStore.state;
@@ -149,6 +149,10 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
 
       if (leftPlayer) {
         showToast(`خرج ${leftPlayer.name} من الغرفة`, 'error');
+      }
+      if (s.isSpy && s.screen === 'play') {
+        if (typeof onHostSpyLeave === 'function') onHostSpyLeave(peerId);
+        return;
       }
       if (s.screen === 'play' && s.phase === 'question' && remaining.length > 0 && gameStore.allPlayersAnswered()) {
         triggerHostReveal();
@@ -188,7 +192,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       const s = gameStore.state;
       if (s.playMode === 'online' && s.screen !== 'home') {
         gameStore.setState({ connected: true });
-        if (s.role === 'host') syncLobbyToAllGuests();
+        if (s.role === 'host' && s.screen === 'lobby') syncLobbyToAllGuests();
         showToast('تمت إعادة الاتصال بالغرفة بنجاح!', 'gold');
       }
     },
@@ -204,6 +208,35 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           if (s.screen !== 'lobby') {
             // Seamless mid-game reconnect if this guest was already part of the match!
             if (exists) {
+              if (s.isSpy && s.spyState) {
+                const spy = s.spyState;
+                const guestIsSpy = (spy.spyIds || []).includes(fromPeerId);
+                const elapsedSpy = spy.phase === 'discuss'
+                  ? Math.floor((Date.now() - (spy.startedAt || Date.now())) / 1000)
+                  : 0;
+                const remSpy = Math.max(0, (spy.durationSec || 180) - elapsedSpy);
+                peerRoom.sendToGuest(fromPeerId, 'SPY_ROLE', {
+                  isSpy: guestIsSpy,
+                  word: guestIsSpy ? '' : spy.secretWord,
+                  categoryLabel: spy.categoryLabel,
+                  starterQuestion: spy.starterQuestion,
+                  durationSec: remSpy,
+                  players: s.players,
+                });
+                if (spy.phase !== 'discuss') {
+                  peerRoom.sendToGuest(fromPeerId, 'SPY_STATE', {
+                    phase: spy.phase,
+                    votes: spy.votes || {},
+                    spyIds: spy.phase === 'spy_guess' || spy.phase === 'result' ? spy.spyIds : [],
+                    guessOptions: spy.phase === 'spy_guess' ? spy.guessOptions : [],
+                    secretWord: spy.phase === 'result' ? spy.secretWord : '',
+                    winner: spy.winner,
+                    resultHeadline: spy.resultHeadline,
+                  });
+                }
+                return;
+              }
+
               const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
               const remainingSec = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
               peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
@@ -336,6 +369,24 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
               personalDoubles: { ...s.personalDoubles, [fromPeerId]: true },
             };
             showToast(`${sender.name} فعّل بطاقة التدبيل ×2!`, 'gold');
+          } else if (kind === 'time') {
+            const addedSec = 10;
+            const nextDur = (s.roundDurationSec || 15) + addedSec;
+            const nextLeft = (s.timeLeft || 0) + addedSec;
+            gameStore.state = {
+              ...gameStore.state,
+              players: nextPlayers,
+              roundDurationSec: nextDur,
+              timeLeft: nextLeft,
+            };
+            const valEl = document.getElementById('hud-timer-value');
+            if (valEl) valEl.textContent = `${nextLeft}ث`;
+            peerRoom.broadcast('EXTEND_TIME', {
+              roundIndex: s.currentIndex,
+              addedSec,
+              byName: sender.name,
+            }, fromPeerId);
+            showToast(`${sender.name} مدّد وقت الجولة +10ث!`, 'gold');
           } else {
             gameStore.state = { ...gameStore.state, players: nextPlayers };
           }
@@ -384,7 +435,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       }
 
       if (type === 'LOBBY_SYNC') {
-        if (typeof onSpyTimerStop === 'function') onSpyTimerStop();
+        if (s.screen !== 'play' && typeof onSpyTimerStop === 'function') onSpyTimerStop();
         gameStore.setState({
           screen: s.screen === 'summary' ? 'lobby' : s.screen,
           players: sanitizePlayers(data.players, s.players),
@@ -507,6 +558,21 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
         gameStore.setState({ players: sanitizePlayers(data.players, s.players) });
         gameStore.startMatch(sanitizeDeck(data.deck));
         startTimer();
+        return;
+      }
+
+      if (type === 'EXTEND_TIME') {
+        if (s.screen !== 'play' || s.phase !== 'question') return;
+        if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
+        const addedSec = safeInt(data.addedSec, 10, 1, 15);
+        const nextDur = (s.roundDurationSec || 15) + addedSec;
+        const nextLeft = (s.timeLeft || 0) + addedSec;
+        gameStore.state = { ...gameStore.state, roundDurationSec: nextDur, timeLeft: nextLeft };
+        const valEl = document.getElementById('hud-timer-value');
+        if (valEl) valEl.textContent = `${nextLeft}ث`;
+        soundFx.pop();
+        const byName = sanitizeText(data.byName || '', 18);
+        showToast(byName ? `${byName} مدّد وقت الجولة +${addedSec}ث!` : `تم تمديد وقت الجولة +${addedSec}ث!`, 'gold');
         return;
       }
 

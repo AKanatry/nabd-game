@@ -222,6 +222,56 @@ export function spyFinishVote() {
   resolveSpyAccused(accusedId);
 }
 
+export function handleSpyPlayerLeave(peerId) {
+  const s = gameStore.state;
+  const spy = s.spyState;
+  if (!s.isSpy || s.screen !== 'play' || !spy || spy.phase === 'result') return;
+
+  const remainingIds = new Set(s.players.map((p) => p.id));
+  const remainingSpies = (spy.spyIds || []).filter((id) => remainingIds.has(id));
+
+  if (remainingSpies.length === 0) {
+    stopSpyTimer();
+    const headline = 'غادر الجاسوس الغرفة! فازت الشلة!';
+    gameStore.setState({
+      spyState: {
+        ...spy,
+        phase: 'result',
+        winner: 'crew',
+        resultHeadline: headline,
+      },
+    });
+    soundFx.match();
+    burstCelebration(50);
+    if (s.playMode === 'online' && s.role === 'host') {
+      peerRoom.broadcast('SPY_STATE', {
+        phase: 'result',
+        spyIds: spy.spyIds,
+        secretWord: spy.secretWord,
+        winner: 'crew',
+        resultHeadline: headline,
+        votes: spy.votes || {},
+      });
+    }
+    return;
+  }
+
+  if (spy.phase === 'vote') {
+    const nextVotes = { ...(spy.votes || {}) };
+    delete nextVotes[peerId];
+    for (const [voter, target] of Object.entries(nextVotes)) {
+      if (target === peerId) delete nextVotes[voter];
+    }
+    gameStore.setState({ spyState: { ...spy, votes: nextVotes } });
+    if (s.playMode === 'online' && s.role === 'host') {
+      peerRoom.broadcast('SPY_STATE', { phase: 'vote', votes: nextVotes });
+      if (s.players.length > 0 && Object.keys(nextVotes).length >= s.players.length) {
+        spyFinishVote();
+      }
+    }
+  }
+}
+
 export function spyGuessWord(guesserId, word) {
   const s = gameStore.state;
   const spy = s.spyState;

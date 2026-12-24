@@ -28,6 +28,7 @@ import {
   spyCastVote,
   spyFinishVote,
   spyGuessWord,
+  handleSpyPlayerLeave,
 } from './engine/spyController.js';
 
 const appEl = document.getElementById('app');
@@ -204,6 +205,7 @@ bindRoomHandlers({
   patchAnswerProgress,
   onHostSpyVote: spyCastVote,
   onHostSpyGuess: spyGuessWord,
+  onHostSpyLeave: handleSpyPlayerLeave,
   onGuestSpyTimerStart: startSpyTimer,
   onSpyTimerStop: stopSpyTimer,
 });
@@ -446,8 +448,17 @@ appEl.addEventListener('click', async (e) => {
     const res = gameStore.useLifeline(activeId, kind);
     if (!res) return;
     soundFx.pop();
-    if (s.playMode === 'online' && s.role === 'guest') {
-      peerRoom.sendToHost('USE_LIFELINE', { kind, roundIndex: s.currentIndex });
+    if (s.playMode === 'online') {
+      if (s.role === 'guest') {
+        peerRoom.sendToHost('USE_LIFELINE', { kind, roundIndex: s.currentIndex });
+      } else if (kind === 'time') {
+        const me = s.players.find((p) => p.id === s.myId);
+        peerRoom.broadcast('EXTEND_TIME', {
+          roundIndex: s.currentIndex,
+          addedSec: 10,
+          byName: me?.name || 'القائد',
+        });
+      }
     }
     if (kind === 'fifty') showToast('50:50 — تم حذف إجابتين خاطئتين!', 'gold');
     else if (kind === 'time') showToast('+10 ثوانٍ إضافية للتفكير!', 'gold');

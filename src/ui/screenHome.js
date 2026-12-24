@@ -679,7 +679,14 @@ function renderLocalHome(state, seenCount) {
       <div class="grid-2">
         ${Array.from({ length: count }, (_, idx) => `
           <div class="field">
-            <label class="field-label" for="local-p-${idx}">لاعب ${idx + 1}</label>
+            <div class="row-between">
+              <label class="field-label" for="local-p-${idx}">لاعب ${idx + 1}</label>
+              ${state.gameMode === 'teams' ? `
+                <span class="team-badge ${idx % 2 === 1 ? 'is-gold-team' : 'is-red-team'}" style="font-size:0.68rem;padding:1px 7px">
+                  ${idx % 2 === 1 ? 'ذهبي' : 'قرمزي'}
+                </span>
+              ` : ''}
+            </div>
             <input
               id="local-p-${idx}"
               class="input"

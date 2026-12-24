@@ -224,9 +224,11 @@ function renderEnglishLobby(state) {
                     ${p.isHost ? 'Host' : (p.id === state.myId ? 'You — Ready' : 'Ready')}
                   </div>
                 </div>
+                ${state.gameMode === 'teams' ? renderTeamPill(p, isHost) : ''}
               </div>
             `).join('')}
           </div>
+          ${state.gameMode === 'teams' && isHost ? `<span style="font-size:0.72rem;color:var(--text-muted)">اضغط على شارة الفريق بجانب أي لاعب لتبديل فريقه.</span>` : ''}
         </div>
 
         <div class="field">
@@ -351,9 +353,11 @@ function renderKidsLobby(state) {
                     ${p.isHost ? 'قائد المغامرة' : (p.id === state.myId ? 'أنت — جاهز' : 'جاهز')}
                   </div>
                 </div>
+                ${state.gameMode === 'teams' ? renderTeamPill(p, isHost) : ''}
               </div>
             `).join('')}
           </div>
+          ${state.gameMode === 'teams' && isHost ? `<span style="font-size:0.72rem;color:var(--text-muted)">اضغط على شارة الفريق بجانب أي بطل لتبديل فريقه.</span>` : ''}
         </div>
 
         <div class="field">

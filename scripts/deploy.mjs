@@ -61,6 +61,15 @@ try {
     const stagingDir = path.join(tmpWorktree, 'staging');
     fs.rmSync(stagingDir, { recursive: true, force: true });
     copyDirContents(outDir, stagingDir);
+    // Distinct Staging PWA manifest so installing Staging never collides with Production PWA
+    const manifestPath = path.join(stagingDir, 'manifest.webmanifest');
+    if (fs.existsSync(manifestPath)) {
+      const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      m.name = 'شلتنا — بيئة التجربة (STAGING)';
+      m.short_name = 'شلتنا DEV';
+      m.id = '/nabd-game/staging/';
+      fs.writeFileSync(manifestPath, JSON.stringify(m, null, 2));
+    }
     fs.writeFileSync(path.join(tmpWorktree, '.nojekyll'), '');
   } else {
     // Clean ONLY production root entries, strictly preserving .git and staging/

@@ -16,6 +16,11 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 }
 
 export async function generateAndShareWinnerCard(state, ranked, teamScores = null) {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]);
+    } catch {}
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1350;
