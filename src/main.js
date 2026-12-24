@@ -9,6 +9,7 @@ import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServe
 import { setServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
 import { sessionMemory } from './engine/sessionMemory.js';
 import { loadMegaBank } from './data/categories.js';
+import { loadEnglishBank } from './data/qEnglish.js';
 import { soundFx } from './engine/soundFx.js';
 import { icon } from './ui/icons.js';
 import { burstCelebration, showToast, spawnReaction } from './ui/effects.js';
@@ -197,6 +198,11 @@ function render() {
             ${icon('smile', 13)}
             <span>${s.playMode === 'online' && s.roomCode ? `أطفال #${s.roomCode}` : 'قسم الأطفال'}</span>
           </span>
+        ` : s.isEnglish && s.screen !== 'home' ? `
+          <span class="pill is-eng tabular">
+            ${icon('globe', 13)}
+            <span>${s.playMode === 'online' && s.roomCode ? `EN #${s.roomCode}` : 'English Trivia'}</span>
+          </span>
         ` : (s.playMode === 'online' && s.roomCode && s.screen !== 'home' ? `
           <span class="pill ${s.connected ? 'is-live' : ''} tabular">
             ${icon(s.connected ? 'wifi' : 'wifiOff', 13)}
@@ -362,14 +368,16 @@ appEl.addEventListener('click', async (e) => {
     soundFx.tap();
     const msg = s.isKids
       ? `تعالوا نلعب قسم الأطفال التعليمي وألغاز الذكاء في شلتنا! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
-      : `تعالوا نلعب تحدي شلتنا أونلاين! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`;
+      : s.isEnglish
+        ? `Join our English Trivia challenge on Shillatna! Room code: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
+        : `تعالوا نلعب تحدي شلتنا أونلاين! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'start-local') {
     soundFx.joined();
     const players = Array.from({ length: s.localPlayerCount }, (_, i) =>
       makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
     );
-    gameStore.setState({ isKids: false, isVip: false, players, playMode: 'local', role: 'host', myId: players[0].id });
+    gameStore.setState({ isKids: false, isEnglish: false, isVip: false, players, playMode: 'local', role: 'host', myId: players[0].id });
     gameStore.startMatch();
     startTimer();
   } else if (action === 'open-kids-gate') {
@@ -392,6 +400,7 @@ appEl.addEventListener('click', async (e) => {
     );
     gameStore.setState({
       isKids: true,
+      isEnglish: false,
       isVip: false,
       showKidsGate: false,
       players,
@@ -403,8 +412,44 @@ appEl.addEventListener('click', async (e) => {
     startTimer();
   } else if (action === 'create-kids-room') {
     await createOnlineRoom({ isKids: true });
+  } else if (action === 'open-eng-gate') {
+    soundFx.tap();
+    loadEnglishBank(); // Start lazy-loading 15,276 English MCQs immediately while user picks options!
+    gameStore.setState({ showEnglishGate: true, errorMsg: '' });
+  } else if (action === 'close-eng-gate' || (action === 'close-eng-gate-bg' && e.target === btn)) {
+    gameStore.setState({ showEnglishGate: false });
+  } else if (action === 'set-eng-gate-mode') {
+    soundFx.tap();
+    gameStore.setState({ engGateMode: btn.dataset.mode });
+  } else if (action === 'select-eng-cat') {
+    soundFx.tap();
+    gameStore.setState({ engCat: btn.dataset.cat });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'start-eng-local') {
+    soundFx.joined();
+    await loadEnglishBank();
+    const count = Math.min(4, Math.max(1, s.localPlayerCount || 1));
+    const players = Array.from({ length: count }, (_, i) =>
+      makePlayer(`local-${i}`, s.localNames[i] || `Player ${i + 1}`, i, i === 0)
+    );
+    gameStore.setState({
+      isEnglish: true,
+      isKids: false,
+      isVip: false,
+      showEnglishGate: false,
+      players,
+      playMode: 'local',
+      role: 'host',
+      myId: players[0].id,
+    });
+    gameStore.startMatch();
+    startTimer();
+  } else if (action === 'create-eng-room') {
+    loadEnglishBank();
+    await createOnlineRoom({ isEnglish: true });
   } else if (action === 'start-online' || action === 'rematch') {
     soundFx.joined();
+    if (s.isEnglish) await loadEnglishBank();
     const deck = gameStore.startMatch();
     if (s.playMode === 'online') {
       peerRoom.broadcast('START_MATCH', { deck, players: gameStore.state.players });
@@ -504,10 +549,10 @@ appEl.addEventListener('click', async (e) => {
   }
 });
 
-async function createOnlineRoom({ isKids = false } = {}) {
+async function createOnlineRoom({ isKids = false, isEnglish = false } = {}) {
   if (gameStore.state.connecting) return;
   soundFx.tap();
-  const name = (gameStore.state.myName || '').trim() || (isKids ? 'البطل' : 'القائد');
+  const name = (gameStore.state.myName || '').trim() || (isKids ? 'البطل' : isEnglish ? 'Host' : 'القائد');
   const hostPlayer = makePlayer('host', name, 0, true);
   gameStore.setState({
     playMode: 'online',
@@ -515,8 +560,10 @@ async function createOnlineRoom({ isKids = false } = {}) {
     myId: 'host',
     myName: name,
     isKids,
+    isEnglish,
     isVip: false,
     showKidsGate: false,
+    showEnglishGate: false,
     players: [hostPlayer],
     connecting: true,
     errorMsg: '',
@@ -529,9 +576,12 @@ async function createOnlineRoom({ isKids = false } = {}) {
       connected: true,
       connecting: false,
     });
-    showToast(isKids ? `غرفة الأطفال مفتوحة بالكود #${code}` : `غرفة شلتنا مفتوحة بالكود #${code}`, 'gold');
+    showToast(
+      isKids ? `غرفة الأطفال مفتوحة بالكود #${code}` : isEnglish ? `غرفة English Trivia مفتوحة بالكود #${code}` : `غرفة شلتنا مفتوحة بالكود #${code}`,
+      'gold'
+    );
   } catch (err) {
-    gameStore.setState({ isKids: false, connecting: false, errorMsg: err.message });
+    gameStore.setState({ isKids: false, isEnglish: false, connecting: false, errorMsg: err.message });
   }
 }
 
@@ -543,6 +593,7 @@ async function joinOnlineRoom() {
     playMode: 'online',
     role: 'guest',
     isKids: false,
+    isEnglish: false,
     isVip: false,
     myName: name,
     connecting: true,
@@ -744,7 +795,9 @@ function leaveToHome() {
     roomCode: '',
     isVip: false,
     isKids: false,
+    isEnglish: false,
     showKidsGate: false,
+    showEnglishGate: false,
     vipSlot: null,
     vipHostToken: '',
     vipInviteKey: '',

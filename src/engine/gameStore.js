@@ -1,6 +1,7 @@
 import { buildFreshDeck, WILDCARDS } from '../data/categories.js';
 import { buildVipDeck } from '../data/qVip.js';
 import { buildKidsDeck } from '../data/qKids.js';
+import { buildEnglishDeck } from '../data/qEnglish.js';
 
 export const PLAYER_COLORS = [
   '#F43F5E',
@@ -78,6 +79,12 @@ export function createInitialState() {
     showKidsGate: false,
     kidsGateMode: 'local', // 'local' | 'online'
 
+    // Dedicated International English Trivia Section
+    isEnglish: false,
+    engCat: 'en_all',
+    showEnglishGate: false,
+    engGateMode: 'local', // 'local' | 'online'
+
     // VIP Exclusive Private Room State (authenticated via Cloudflare Worker API)
     isVip: false,
     vipSlot: null,
@@ -138,6 +145,7 @@ export class GameStore {
   getQuestionTime(q) {
     if (!q) return 15;
     if (this.state.isKids || q.cat === 'kids') return 22;
+    if (this.state.isEnglish || q.cat === 'english') return 18;
     if (q.wildcard && WILDCARDS[q.wildcard]?.timeOverride) {
       return WILDCARDS[q.wildcard].timeOverride;
     }
@@ -171,7 +179,9 @@ export class GameStore {
         ? buildVipDeck(this.state.vipVibe, this.state.roundCount, this.state.players.length)
         : this.state.isKids
           ? buildKidsDeck(this.state.kidsCat, this.state.roundCount)
-          : buildFreshDeck(this.state.selectedCats, this.state.roundCount)
+          : this.state.isEnglish
+            ? buildEnglishDeck(this.state.engCat, this.state.roundCount)
+            : buildFreshDeck(this.state.selectedCats, this.state.roundCount)
     );
     const resetPlayers = this.state.players.map((p) => ({
       ...p,

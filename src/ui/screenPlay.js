@@ -1,6 +1,7 @@
 import { CAT_MAP, MODE_BADGES, WILDCARDS } from '../data/categories.js';
 import { VIP_ART_MAP } from '../data/qVip.js';
 import { KIDS_CAT_MAP } from '../data/qKids.js';
+import { ENG_CAT_MAP } from '../data/qEnglish.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
@@ -86,20 +87,23 @@ function renderPassShield(state) {
 
 function renderQuestionSection(state, store, q) {
   const isReveal = state.phase === 'reveal';
+  const isEng = q.cat === 'english' || state.isEnglish;
   const catInfo = q.cat === 'vip'
     ? { title: 'كبار الشخصيات', icon: 'crown' }
     : q.cat === 'kids'
       ? (KIDS_CAT_MAP[q.kidsCat] || { title: 'قسم الأطفال', icon: 'smile' })
-      : (CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' });
+      : isEng
+        ? (ENG_CAT_MAP[q.engCat] || { title: 'English Trivia', icon: 'globe' })
+        : (CAT_MAP[q.cat] || { title: 'عام', icon: 'sparkles' });
   const modeLabel = q.author
     ? `سؤال من ${q.author}`
-    : (q.cat === 'kids' ? 'قسم الأطفال' : (MODE_BADGES[q.type] || 'تحدي سريع'));
+    : (q.cat === 'kids' ? 'قسم الأطفال' : (isEng ? 'English Trivia' : (MODE_BADGES[q.type] || 'تحدي سريع')));
   const activePlayer = state.players.find((p) => p.id === store.activePlayerId);
   const artInfo = q.art ? VIP_ART_MAP[q.art] : null;
   const artCaption = q.artDesc || artInfo?.mood || '';
 
   return `
-    <article class="question-card ${state.isVip ? 'is-vip' : (state.isKids || q.cat === 'kids' ? 'is-kids' : '')}">
+    <article class="question-card ${state.isVip ? 'is-vip' : (state.isKids || q.cat === 'kids' ? 'is-kids' : (isEng ? 'is-eng' : ''))}">
       ${artInfo ? `
         <div class="vip-art-wrap">
           <img class="vip-art-img" src="${artInfo.src}" alt="${escapeHtml(artCaption)}" loading="eager" />
@@ -122,7 +126,7 @@ function renderQuestionSection(state, store, q) {
       ` : `
         <div class="row-between">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span class="pill ${q.cat === 'kids' ? 'is-kids' : 'is-crimson'}">
+            <span class="pill ${q.cat === 'kids' ? 'is-kids' : (isEng ? 'is-eng' : 'is-crimson')}">
               ${icon(catInfo.icon, 13)}
               <span>${catInfo.title}</span>
             </span>
@@ -132,7 +136,7 @@ function renderQuestionSection(state, store, q) {
             <span class="pill is-gold">دور: ${escapeHtml(activePlayer.name)}</span>
           ` : ''}
         </div>
-        <h2 class="question-text">${escapeHtml(q.text)}</h2>
+        <h2 class="question-text ${isEng ? 'is-ltr' : ''}" ${isEng ? 'dir="ltr"' : ''}>${escapeHtml(q.text)}</h2>
       `}
     </article>
 
@@ -200,9 +204,10 @@ function renderAnswerArea(state, store, q) {
 
   const options = store.getOptionsForQuestion(q);
   const singleCol = options.length > 4;
+  const isEng = q.cat === 'english' || state.isEnglish;
 
   return `
-    <div class="options-grid ${singleCol ? 'is-single-col' : ''}">
+    <div class="options-grid ${singleCol ? 'is-single-col' : ''}" ${isEng ? 'dir="ltr"' : ''}>
       ${options.map((opt) => `
         <button
           type="button"

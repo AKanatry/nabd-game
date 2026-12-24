@@ -1,5 +1,6 @@
 import { CATEGORIES } from '../data/categories.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
+import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
@@ -61,6 +62,17 @@ export function renderHome(state, initialJoinCode = '') {
         <span style="color:#5eead4;flex-shrink:0">${icon('sparkles', 20)}</span>
       </button>
 
+      <button type="button" class="eng-entry-card" data-action="open-eng-gate">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="eng-badge-box">${icon('globe', 24, 2.2)}</span>
+          <div>
+            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#a5b4fc">English Trivia — تحدي إنجليزي</strong>
+            <span style="font-size:0.78rem;color:var(--text-secondary)">Movies, Sports, Music, Gaming, Science & World Trivia</span>
+          </div>
+        </div>
+        <span style="color:#a5b4fc;flex-shrink:0">${icon('zap', 20)}</span>
+      </button>
+
       <button type="button" class="vip-entry-card" data-action="open-vip-gate">
         <div style="display:flex;align-items:center;gap:12px">
           <span class="vip-crown-box">${icon('crown', 24, 2.2)}</span>
@@ -70,9 +82,145 @@ export function renderHome(state, initialJoinCode = '') {
       </button>
 
       ${state.showKidsGate ? renderKidsGateModal(state) : ''}
+      ${state.showEnglishGate ? renderEnglishGateModal(state) : ''}
       ${state.pendingVipInvite ? renderVipGuestInviteModal(state) : ''}
       ${state.showVipGate ? renderVipGateModal(state) : ''}
     </section>
+  `;
+}
+
+function renderEnglishGateModal(state) {
+  const isLocal = state.engGateMode !== 'online';
+  const count = Math.min(6, Math.max(1, state.localPlayerCount || 1));
+  return `
+    <div class="modal-backdrop" data-action="close-eng-gate-bg">
+      <div class="modal-card" style="border-color:rgba(129, 140, 248, 0.45)" role="dialog" aria-modal="true" aria-labelledby="eng-gate-title">
+        <div class="row-between">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="eng-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('globe', 20, 2.2)}</span>
+            <div>
+              <h3 id="eng-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.14rem;color:#a5b4fc">
+                English Trivia — قسم الأسئلة الأجنبية
+              </h3>
+              <span style="font-size:0.76rem;color:var(--text-muted)">أسئلة عالمية باللغة الإنجليزية — 10 مجالات بدون تكرار</span>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-eng-gate" aria-label="إغلاق">
+            ${icon('close', 18)}
+          </button>
+        </div>
+
+        <div class="segmented" role="tablist">
+          <button
+            type="button"
+            class="segmented-btn ${isLocal ? 'is-active' : ''}"
+            data-action="set-eng-gate-mode"
+            data-mode="local"
+          >
+            ${icon('smartphone', 15)}
+            <span>على نفس الجهاز</span>
+          </button>
+          <button
+            type="button"
+            class="segmented-btn ${!isLocal ? 'is-active' : ''}"
+            data-action="set-eng-gate-mode"
+            data-mode="online"
+          >
+            ${icon('wifi', 15)}
+            <span>غرفة أونلاين</span>
+          </button>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Choose Category — اختر التصنيف</span>
+          <div class="grid-2">
+            ${ENG_CATEGORIES.map((c) => {
+              const active = state.engCat === c.id;
+              return `
+                <button
+                  type="button"
+                  class="cat-chip ${active ? 'is-selected is-eng-chip' : ''}"
+                  data-action="select-eng-cat"
+                  data-cat="${c.id}"
+                >
+                  <span style="color:${active ? '#a5b4fc' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 16)}</span>
+                  <span class="cat-title">${c.title}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="row-between">
+          <span class="field-label">عدد الأسئلة</span>
+          <div class="count-pills">
+            ${[8, 10, 15, 20].map((n) => `
+              <button
+                type="button"
+                class="btn btn-sm ${state.roundCount === n ? 'btn-eng' : 'btn-ghost'} tabular"
+                data-action="select-rounds"
+                data-rounds="${n}"
+              >${n}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        ${isLocal ? `
+          <div class="row-between">
+            <span class="field-label">عدد اللاعبين</span>
+            <div class="count-pills">
+              ${[1, 2, 3, 4].map((n) => `
+                <button
+                  type="button"
+                  class="btn btn-sm ${count === n ? 'btn-eng' : 'btn-ghost'} tabular"
+                  data-action="select-local-count"
+                  data-count="${n}"
+                >${n === 1 ? 'Solo' : n}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="grid-2">
+            ${Array.from({ length: count }, (_, idx) => `
+              <div class="field">
+                <label class="field-label" for="eng-p-${idx}">Player ${idx + 1}</label>
+                <input
+                  id="eng-p-${idx}"
+                  class="input"
+                  type="text"
+                  maxlength="16"
+                  value="${escapeHtml(state.localNames[idx] || `Player ${idx + 1}`)}"
+                  data-input="localName"
+                  data-index="${idx}"
+                />
+              </div>
+            `).join('')}
+          </div>
+
+          <button type="button" class="btn btn-eng" data-action="start-eng-local">
+            ${icon('zap', 19)}
+            <span>Start English Trivia — ابدأ التحدي</span>
+          </button>
+        ` : `
+          <div class="field">
+            <label class="field-label" for="eng-host-name">اسمك داخل الغرفة</label>
+            <input
+              id="eng-host-name"
+              class="input"
+              type="text"
+              maxlength="18"
+              placeholder="Your Name"
+              value="${escapeHtml(state.myName)}"
+              data-input="myName"
+            />
+          </div>
+          <button type="button" class="btn btn-eng" data-action="create-eng-room" ${state.connecting ? 'disabled' : ''}>
+            ${icon('wifi', 18)}
+            <span>${state.connecting ? 'جاري فتح الغرفة...' : 'Create English Room — افتح غرفة أونلاين'}</span>
+          </button>
+        `}
+      </div>
+    </div>
   `;
 }
 

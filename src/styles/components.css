@@ -741,6 +741,81 @@
   color: #f0fdfa;
 }
 
+/* International English Trivia Section */
+.eng-entry-card {
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: var(--radius-xl);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(139, 92, 246, 0.14) 52%, rgba(12, 13, 22, 0.96) 100%);
+  border: 1px solid rgba(129, 140, 248, 0.42);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(165, 180, 252, 0.08) inset;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: right;
+  transition: transform var(--dur-fast) var(--ease-snappy), border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+
+.eng-entry-card:hover {
+  transform: translateY(-2px);
+  border-color: #a5b4fc;
+  box-shadow: 0 18px 40px rgba(99, 102, 241, 0.24);
+}
+
+.eng-badge-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+}
+
+.btn-eng {
+  background: linear-gradient(135deg, #6366f1 0%, #7c3aed 100%);
+  color: #ffffff;
+  border-color: rgba(165, 180, 252, 0.45);
+  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.3);
+}
+
+.btn-eng:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.pill.is-eng {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
+}
+
+.panel.is-eng {
+  border-color: rgba(129, 140, 248, 0.4);
+  background: linear-gradient(180deg, rgba(20, 18, 36, 0.96), rgba(10, 11, 18, 0.99));
+}
+
+.question-card.is-eng {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: linear-gradient(165deg, #16172d 0%, #0b0c16 100%);
+}
+
+.cat-chip.is-eng-chip.is-selected {
+  background: rgba(99, 102, 241, 0.2);
+  border-color: #818cf8;
+  color: #eef2ff;
+}
+
+.question-text.is-ltr {
+  text-align: left;
+  direction: ltr;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: -0.01em;
+}
+
 @media (max-width: 460px) {
   .cat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
