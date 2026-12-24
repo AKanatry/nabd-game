@@ -105,3 +105,7 @@ export function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+export function safeColor(c, fallback = '#F43F5E') {
+  return /^#[0-9a-fA-F]{6}$/.test(String(c || '')) ? c : fallback;
+}

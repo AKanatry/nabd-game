@@ -3,9 +3,9 @@ import { VIP_VIBES, getVipPoolStats } from '../data/qVip.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
-import { renderCategoryPicker } from './screenHome.js';
+import { renderCategoryPicker, renderDifficultyPicker, renderTimerPicker } from './screenHome.js';
 import { REACTIONS, icon } from './icons.js';
-import { escapeHtml } from './effects.js';
+import { escapeHtml, safeColor } from './effects.js';
 
 export function renderLobby(state) {
   if (state.isVip) return renderVipLobby(state);
@@ -71,7 +71,7 @@ export function renderLobby(state) {
           <div class="roster-grid">
             ${state.players.map((p, idx) => `
               <div class="roster-card ${p.isHost ? 'is-host' : ''}">
-                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
                     ${escapeHtml(p.name)}
@@ -86,6 +86,8 @@ export function renderLobby(state) {
         </div>
 
         ${renderCategoryPicker(state.selectedCats, isHost)}
+        ${renderDifficultyPicker(state.difficulty, isHost, 'btn-primary')}
+        ${renderTimerPicker(state.customTimerSec, isHost, 'btn-primary')}
 
         <div class="row-between">
           <span class="field-label">عدد الأسئلة</span>
@@ -191,7 +193,7 @@ function renderEnglishLobby(state) {
           <div class="roster-grid">
             ${state.players.map((p, idx) => `
               <div class="roster-card ${p.isHost ? 'is-host' : ''}">
-                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
                     ${escapeHtml(p.name)}
@@ -225,6 +227,9 @@ function renderEnglishLobby(state) {
             }).join('')}
           </div>
         </div>
+
+        ${renderDifficultyPicker(state.difficulty, isHost, 'btn-eng')}
+        ${renderTimerPicker(state.customTimerSec, isHost, 'btn-eng')}
 
         <div class="row-between">
           <span class="field-label">عدد الأسئلة</span>
@@ -314,7 +319,7 @@ function renderKidsLobby(state) {
           <div class="roster-grid">
             ${state.players.map((p, idx) => `
               <div class="roster-card ${p.isHost ? 'is-host' : ''}">
-                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
                     ${escapeHtml(p.name)}
@@ -348,6 +353,9 @@ function renderKidsLobby(state) {
             }).join('')}
           </div>
         </div>
+
+        ${renderDifficultyPicker(state.difficulty, isHost, 'btn-kids')}
+        ${renderTimerPicker(state.customTimerSec, isHost, 'btn-kids')}
 
         <div class="row-between">
           <span class="field-label">عدد الأسئلة</span>
@@ -435,7 +443,7 @@ function renderVipLobby(state) {
           <div class="roster-grid">
             ${state.players.map((p, idx) => `
               <div class="roster-card ${p.isHost ? 'is-host' : ''}">
-                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
                     ${escapeHtml(p.name)}
@@ -469,6 +477,8 @@ function renderVipLobby(state) {
             }).join('')}
           </div>
         </div>
+
+        ${renderTimerPicker(state.customTimerSec, isHost, 'btn-gold')}
 
         <div class="row-between">
           <span class="field-label">عدد الأسئلة</span>

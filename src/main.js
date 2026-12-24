@@ -243,7 +243,11 @@ appEl.addEventListener('input', (e) => {
     gameStore.state.myName = e.target.value;
     localStorage.setItem('shillatna_name', e.target.value);
   } else if (key === 'joinCode') {
-    const clean = e.target.value.replace(/\D/g, '').slice(0, 4);
+    const clean = e.target.value
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/\D/g, '')
+      .slice(0, 4);
     e.target.value = clean;
     joinCodeDraft = clean;
   } else if (key === 'localName') {
@@ -296,8 +300,18 @@ appEl.addEventListener('submit', (e) => {
     const text = (form.querySelector('#custom-q-input')?.value || '').trim();
     if (!text) return;
     const s = gameStore.state;
+    const myKey = s.playMode === 'online' ? s.myId : 'local-host';
+    const used = s.customCountByPlayer[myKey] || 0;
+    if (used >= 3) {
+      showToast('وصلت للحد الأقصى (3 أسئلة مخصصة بالجلسة)', 'error');
+      gameStore.setState({ showCustomModal: false });
+      return;
+    }
     const me = s.players.find((p) => p.id === s.myId);
     const author = s.playMode === 'online' ? (me?.name || 'عضو') : '';
+    gameStore.setState({
+      customCountByPlayer: { ...s.customCountByPlayer, [myKey]: used + 1 },
+    });
     gameStore.injectCustomQuestion(text, author);
     if (s.playMode === 'online') {
       if (s.role === 'host') peerRoom.broadcast('CUSTOM_Q', { text, author });
@@ -345,6 +359,17 @@ appEl.addEventListener('click', async (e) => {
     }
     gameStore.setState({ selectedCats: next });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-difficulty') {
+    soundFx.tap();
+    const diff = ['all', 'easy', 'medium', 'hard'].includes(btn.dataset.difficulty) ? btn.dataset.difficulty : 'all';
+    gameStore.setState({ difficulty: diff });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-timer') {
+    soundFx.tap();
+    const sec = Number(btn.dataset.seconds);
+    const valid = sec === 0 || [10, 15, 20, 30, 45].includes(sec) ? sec : 0;
+    gameStore.setState({ customTimerSec: valid });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'select-rounds') {
     soundFx.tap();
     gameStore.setState({ roundCount: Number(btn.dataset.rounds) });
@@ -374,10 +399,11 @@ appEl.addEventListener('click', async (e) => {
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'start-local') {
     soundFx.joined();
-    const players = Array.from({ length: s.localPlayerCount }, (_, i) =>
+    const count = Math.max(2, s.localPlayerCount || 2);
+    const players = Array.from({ length: count }, (_, i) =>
       makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
     );
-    gameStore.setState({ isKids: false, isEnglish: false, isVip: false, players, playMode: 'local', role: 'host', myId: players[0].id });
+    gameStore.setState({ isKids: false, isEnglish: false, isVip: false, localPlayerCount: count, players, playMode: 'local', role: 'host', myId: players[0].id });
     gameStore.startMatch();
     startTimer();
   } else if (action === 'open-kids-gate') {
@@ -525,6 +551,7 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'close-vip-gate' || (action === 'close-vip-gate-bg' && e.target === btn)) {
     gameStore.setState({ showVipGate: false, vipGateError: '' });
   } else if (action === 'close-vip-invite' || (action === 'close-vip-invite-bg' && e.target === btn)) {
+    try { window.history.replaceState({}, '', window.location.pathname); } catch {}
     gameStore.setState({ pendingVipInvite: '', vipGateError: '' });
   } else if (action === 'set-vip-gate-mode') {
     soundFx.tap();
@@ -790,6 +817,8 @@ function leaveToHome() {
   }
   clearServerVipDeck();
   peerRoom.destroy(true);
+  joinCodeDraft = '';
+  try { window.history.replaceState({}, '', window.location.pathname); } catch {}
   gameStore.setState({
     screen: 'home',
     roomCode: '',

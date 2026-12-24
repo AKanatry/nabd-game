@@ -816,6 +816,25 @@
   letter-spacing: -0.01em;
 }
 
+/* Difficulty Level Pills */
+.pill.is-diff-easy {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #6ee7b7;
+}
+
+.pill.is-diff-medium {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fcd34d;
+}
+
+.pill.is-diff-hard {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
 @media (max-width: 460px) {
   .cat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

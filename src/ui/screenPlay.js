@@ -1,9 +1,9 @@
-import { CAT_MAP, MODE_BADGES, WILDCARDS } from '../data/categories.js';
+import { CAT_MAP, DIFF_LABELS, MODE_BADGES, WILDCARDS } from '../data/categories.js';
 import { VIP_ART_MAP } from '../data/qVip.js';
 import { KIDS_CAT_MAP } from '../data/qKids.js';
 import { ENG_CAT_MAP } from '../data/qEnglish.js';
 import { REACTIONS, icon } from './icons.js';
-import { escapeHtml } from './effects.js';
+import { escapeHtml, safeColor } from './effects.js';
 
 export function renderPlay(state, store) {
   const q = store.currentQuestion;
@@ -72,7 +72,7 @@ function renderPassShield(state) {
   const nextPlayer = state.players[state.localTurnIndex];
   return `
     <div class="privacy-shield">
-      <span class="player-dot" style="width:52px;height:52px;border-radius:16px;font-size:1.3rem;background:${nextPlayer?.color || '#F43F5E'}">
+      <span class="player-dot" style="width:52px;height:52px;border-radius:16px;font-size:1.3rem;background:${safeColor(nextPlayer?.color)}">
         ${state.localTurnIndex + 1}
       </span>
       <h2 class="hero-title" style="font-size:1.5rem">دور <span>${escapeHtml(nextPlayer?.name || '')}</span></h2>
@@ -131,6 +131,9 @@ function renderQuestionSection(state, store, q) {
               <span>${catInfo.title}</span>
             </span>
             <span class="pill is-violet">${escapeHtml(modeLabel)}</span>
+            ${q.diff && DIFF_LABELS[q.diff] ? `
+              <span class="pill is-diff-${q.diff}">${DIFF_LABELS[q.diff]}</span>
+            ` : ''}
           </div>
           ${state.playMode === 'local' && !isReveal && activePlayer ? `
             <span class="pill is-gold">دور: ${escapeHtml(activePlayer.name)}</span>
@@ -162,7 +165,7 @@ function renderAnswerArea(state, store, q) {
             const done = state.answers[p.id] !== undefined;
             return `
               <div class="roster-card ${done ? 'is-answered' : ''}" data-wait-id="${escapeHtml(p.id)}">
-                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</div>
                   <div class="wait-status" style="font-size:0.72rem;color:${done ? 'var(--status-success)' : 'var(--text-muted)'}">${done ? 'جاوب!' : 'يفكر...'}</div>
@@ -245,7 +248,7 @@ function renderRevealArea(state, store, q) {
           return `
             <div class="reveal-player-card ${info.won ? 'is-win' : ''}">
               <div class="row-between">
-                <strong style="font-size:0.84rem;color:${p.color}">${escapeHtml(p.name)}</strong>
+                <strong style="font-size:0.84rem;color:${safeColor(p.color)}">${escapeHtml(p.name)}</strong>
                 ${info.earned > 0 ? `<span class="pill is-gold tabular" style="padding:2px 7px;font-size:0.72rem">+${info.earned}</span>` : ''}
               </div>
               <div style="font-weight:700;font-size:0.94rem;word-break:break-word">${escapeHtml(info.label)}</div>
@@ -268,7 +271,7 @@ function renderRevealArea(state, store, q) {
         ${ranked.map((p, idx) => `
           <div class="leaderboard-row ${idx === 0 ? 'is-first' : ''}">
             <div style="display:flex;align-items:center;gap:8px">
-              <span class="player-dot" style="width:24px;height:24px;font-size:0.76rem;background:${p.color}">${idx + 1}</span>
+              <span class="player-dot" style="width:24px;height:24px;font-size:0.76rem;background:${safeColor(p.color)}">${idx + 1}</span>
               <strong style="font-size:0.9rem">${escapeHtml(p.name)}</strong>
               ${p.streak >= 2 ? `<span class="pill is-crimson tabular" style="padding:1px 6px;font-size:0.7rem">${p.streak}×</span>` : ''}
             </div>
@@ -292,7 +295,7 @@ function renderRevealArea(state, store, q) {
       </div>
 
       <div class="row-between" style="gap:10px">
-        ${!state.isKids ? `
+        ${!state.isKids && !state.isEnglish ? `
           <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal">
             ${icon('plus', 15)}
             <span>سؤال من عندي</span>

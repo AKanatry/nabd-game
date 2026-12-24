@@ -69,8 +69,10 @@ export function createInitialState() {
     localPlayerCount: 3, // Same-device players (2..8)
     localNames: loadDefaultLocalNames(8),
 
-    // Categories & Match Settings
+    // Categories, Difficulty & Timer Settings
     selectedCats: ['all'],
+    difficulty: 'all', // 'all' | 'easy' | 'medium' | 'hard'
+    customTimerSec: 0, // 0 = auto default per mode, or 10 | 15 | 20 | 30 | 45
     roundCount: 10,
 
     // Dedicated Kids Educational & Riddles Section
@@ -143,7 +145,11 @@ export class GameStore {
   }
 
   getQuestionTime(q) {
-    if (!q) return 15;
+    if (!q) return this.state.customTimerSec || 15;
+    if (this.state.customTimerSec > 0) {
+      if (q.type === 'open') return Math.max(this.state.customTimerSec, 25);
+      return this.state.customTimerSec;
+    }
     if (this.state.isKids || q.cat === 'kids') return 22;
     if (this.state.isEnglish || q.cat === 'english') return 18;
     if (q.wildcard && WILDCARDS[q.wildcard]?.timeOverride) {
@@ -178,10 +184,10 @@ export class GameStore {
       this.state.isVip
         ? buildVipDeck(this.state.vipVibe, this.state.roundCount, this.state.players.length)
         : this.state.isKids
-          ? buildKidsDeck(this.state.kidsCat, this.state.roundCount)
+          ? buildKidsDeck(this.state.kidsCat, this.state.roundCount, this.state.difficulty)
           : this.state.isEnglish
-            ? buildEnglishDeck(this.state.engCat, this.state.roundCount)
-            : buildFreshDeck(this.state.selectedCats, this.state.roundCount)
+            ? buildEnglishDeck(this.state.engCat, this.state.roundCount, this.state.difficulty)
+            : buildFreshDeck(this.state.selectedCats, this.state.roundCount, this.state.difficulty, this.state.players.length)
     );
     const resetPlayers = this.state.players.map((p) => ({
       ...p,

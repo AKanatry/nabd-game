@@ -49,6 +49,7 @@ function sanitizeDeck(deck) {
     kidsCat: q?.kidsCat ? sanitizeText(q.kidsCat, 24) : undefined,
     engCat: q?.engCat ? sanitizeText(q.engCat, 24) : undefined,
     vibe: q?.vibe ? sanitizeText(q.vibe, 24) : undefined,
+    diff: ['easy', 'medium', 'hard'].includes(q?.diff) ? q.diff : undefined,
     type: ALLOWED_Q_TYPES.has(q?.type) ? q.type : 'trivia',
     text: sanitizeText(q?.text || '', 260),
     answer: q?.answer !== undefined ? sanitizeText(q.answer, 140) : undefined,
@@ -89,6 +90,8 @@ export function syncLobbyToAllGuests() {
   peerRoom.broadcast('LOBBY_SYNC', {
     players: s.players,
     selectedCats: s.selectedCats,
+    difficulty: s.difficulty,
+    customTimerSec: s.customTimerSec,
     vipVibe: s.vipVibe,
     isVip: s.isVip,
     isKids: s.isKids,
@@ -181,6 +184,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           if (s.screen !== 'lobby') {
             // Seamless mid-game reconnect if this guest was already part of the match!
             if (exists) {
+              const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
+              const remainingSec = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
               peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
                 screen: s.screen,
                 phase: s.phase,
@@ -189,6 +194,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
                 kidsCat: s.kidsCat,
                 isEnglish: s.isEnglish,
                 engCat: s.engCat,
+                difficulty: s.difficulty,
+                customTimerSec: s.customTimerSec,
                 players: s.players,
                 deck: s.deck,
                 currentIndex: s.currentIndex,
@@ -197,7 +204,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
                 ),
                 openVotes: s.openVotes,
                 lastRoundResult: s.lastRoundResult,
-                roundStartedAt: s.roundStartedAt,
+                remainingSec,
                 roundDurationSec: s.roundDurationSec,
               });
               return;
@@ -323,6 +330,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           screen: s.screen === 'summary' ? 'lobby' : s.screen,
           players: sanitizePlayers(data.players, s.players),
           selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats.slice(0, 15).map((c) => sanitizeText(c, 24)) : s.selectedCats,
+          difficulty: ['all', 'easy', 'medium', 'hard'].includes(data.difficulty) ? data.difficulty : s.difficulty,
+          customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
           vipVibe: sanitizeText(data.vipVibe || s.vipVibe, 24),
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
           isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
@@ -339,6 +348,8 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       if (type === 'REJOIN_SYNC') {
         const cleanScreen = ['lobby', 'play', 'summary'].includes(data.screen) ? data.screen : 'play';
         const cleanPhase = ['question', 'reveal'].includes(data.phase) ? data.phase : 'question';
+        const dur = safeInt(data.roundDurationSec, 15, 5, 60);
+        const rem = safeInt(data.remainingSec, dur, 0, dur);
         gameStore.setState({
           screen: cleanScreen,
           phase: cleanPhase,
@@ -347,14 +358,17 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           kidsCat: sanitizeText(data.kidsCat || s.kidsCat, 24),
           isEnglish: typeof data.isEnglish === 'boolean' ? data.isEnglish : s.isEnglish,
           engCat: sanitizeText(data.engCat || s.engCat, 24),
+          difficulty: ['all', 'easy', 'medium', 'hard'].includes(data.difficulty) ? data.difficulty : s.difficulty,
+          customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
           players: sanitizePlayers(data.players, s.players),
           deck: Array.isArray(data.deck) ? sanitizeDeck(data.deck) : s.deck,
           currentIndex: safeInt(data.currentIndex, s.currentIndex, 0, 30),
           answers: data.answers && typeof data.answers === 'object' ? data.answers : {},
           openVotes: data.openVotes && typeof data.openVotes === 'object' ? data.openVotes : {},
           lastRoundResult: sanitizeRoundResult(data.lastRoundResult),
-          roundStartedAt: safeInt(data.roundStartedAt, Date.now(), 0, Number.MAX_SAFE_INTEGER),
-          roundDurationSec: safeInt(data.roundDurationSec, 15, 5, 60),
+          roundStartedAt: Date.now() - (dur - rem) * 1000,
+          roundDurationSec: dur,
+          timeLeft: rem,
           connected: true,
         });
         if (cleanScreen === 'play' && cleanPhase === 'question') startTimer();

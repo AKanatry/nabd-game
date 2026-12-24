@@ -351,7 +351,11 @@ export class PeerRoom {
   }
 
   async joinRoom(rawCode) {
-    const code = String(rawCode || '').replace(/\D/g, '').slice(0, 4);
+    // Normalize Arabic-Indic (٠-٩) & Persian (۰-۹) digits before stripping non-digits!
+    const ascii = String(rawCode || '')
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+    const code = ascii.replace(/\D/g, '').slice(0, 4);
     if (code.length !== 4) {
       throw new Error('أدخل كود الغرفة المكون من 4 أرقام');
     }

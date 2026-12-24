@@ -31,6 +31,21 @@ export const MODE_BADGES = {
   open: 'صراحة الشلة',
 };
 
+export const DIFFICULTIES = [
+  { id: 'all', title: 'متنوع', icon: 'sparkles' },
+  { id: 'easy', title: 'سهل', icon: 'smile' },
+  { id: 'medium', title: 'متوسط', icon: 'target' },
+  { id: 'hard', title: 'صعب', icon: 'flame' },
+];
+
+export const DIFF_LABELS = {
+  easy: 'سهل',
+  medium: 'متوسط',
+  hard: 'صعب',
+};
+
+export const TIMER_OPTIONS = [10, 15, 20, 30, 45];
+
 export const WILDCARDS = {
   double: { id: 'double', label: 'جولة الدبل ×2 نقاط', multiplier: 2, timeOverride: null },
   lightning: { id: 'lightning', label: 'جولة البرق السريع (9ث!)', multiplier: 1.5, timeOverride: 9 },
@@ -66,13 +81,14 @@ export function loadMegaBank(onLoaded) {
     .then((r) => (r.ok ? r.json() : []))
     .then((tuples) => {
       if (Array.isArray(tuples) && tuples.length > 0) {
-        megaBankQuestions = tuples.map(([id, cat, text, answer, distractors]) => ({
+        megaBankQuestions = tuples.map(([id, cat, text, answer, distractors, diff]) => ({
           id,
           cat,
           type: 'trivia',
           text,
           answer,
           options: [answer, ...distractors],
+          diff: diff === 'easy' || diff === 'hard' ? diff : 'medium',
         }));
         cachedPool = null; // Rebuild cache once with mega bank included
         if (typeof onLoaded === 'function') onLoaded(megaBankQuestions.length);
@@ -81,6 +97,20 @@ export function loadMegaBank(onLoaded) {
     })
     .catch(() => 0);
   return megaBankPromise;
+}
+
+function inferStaticDifficulty(q) {
+  if (q.diff === 'easy' || q.diff === 'medium' || q.diff === 'hard') return q.diff;
+  if (q.type === 'who' || q.type === 'poll' || q.type === 'open') return 'easy';
+  const id = String(q.id || '');
+  if (id.startsWith('proc-cap-') || id.startsWith('proc-lm-')) return 'easy';
+  if (id.startsWith('proc-cur-') || id.startsWith('proc-el-')) return 'medium';
+  if (id.startsWith('proc-math-') || id.startsWith('proc-wc') || id.startsWith('proc-inv-')) return 'hard';
+  const len = String(q.text || '').length;
+  if (/\d{4}|معاهدة|قانون|نظرية|دبلوماسي|الكروموسوم|الهيموغلوبين/.test(q.text || '')) return 'hard';
+  if (len <= 44) return 'easy';
+  if (len >= 72) return 'hard';
+  return 'medium';
 }
 
 export function getFullQuestionPool() {
@@ -98,12 +128,14 @@ export function getFullQuestionPool() {
   ];
 
   const seenText = new Set();
-  cachedPool = combined.filter((q) => {
+  cachedPool = [];
+  for (let i = 0; i < combined.length; i++) {
+    const q = combined[i];
     const key = normalizeArabicKey(q.text);
-    if (!key || seenText.has(key)) return false;
+    if (!key || seenText.has(key)) continue;
     seenText.add(key);
-    return true;
-  });
+    cachedPool.push(q.diff ? q : { ...q, diff: inferStaticDifficulty(q) });
+  }
   return cachedPool;
 }
 
@@ -161,8 +193,21 @@ function buildBalancedCandidates(unseen, previouslySeen, selectedCats) {
   return interleaved;
 }
 
-export function buildFreshDeck(selectedCats = ['all'], count = 10) {
-  const pool = filterByCategories(getFullQuestionPool(), selectedCats);
+export function buildFreshDeck(selectedCats = ['all'], count = 10, difficulty = 'all', playerCount = 2) {
+  let pool = filterByCategories(getFullQuestionPool(), selectedCats);
+  if (playerCount < 2) {
+    pool = pool.filter((q) => q.type !== 'who');
+  }
+  if (difficulty && difficulty !== 'all') {
+    const matching = pool.filter((q) => q.diff === difficulty);
+    if (matching.length >= count) {
+      pool = matching;
+    } else if (matching.length > 0) {
+      // Strictly prioritize matching difficulty first if a niche category has fewer than `count`
+      const rest = pool.filter((q) => q.diff !== difficulty);
+      pool = [...matching, ...rest];
+    }
+  }
   const { unseen, previouslySeen } = sessionMemory.getUnseenFirst(pool);
   const candidates = buildBalancedCandidates(unseen, previouslySeen, selectedCats);
 

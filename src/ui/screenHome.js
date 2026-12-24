@@ -1,9 +1,54 @@
-import { CATEGORIES } from '../data/categories.js';
+import { CATEGORIES, DIFFICULTIES, TIMER_OPTIONS } from '../data/categories.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
+
+export function renderDifficultyPicker(difficulty = 'all', editable = true, activeBtnClass = 'btn-primary') {
+  return `
+    <div class="row-between" style="flex-wrap:wrap;gap:8px">
+      <span class="field-label">مستوى الأسئلة</span>
+      <div class="count-pills">
+        ${DIFFICULTIES.map((d) => `
+          <button
+            type="button"
+            class="btn btn-sm ${difficulty === d.id ? activeBtnClass : 'btn-ghost'}"
+            data-action="select-difficulty"
+            data-difficulty="${d.id}"
+            ${!editable ? 'disabled' : ''}
+          >${d.title}</button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+export function renderTimerPicker(customTimerSec = 0, editable = true, activeBtnClass = 'btn-primary') {
+  return `
+    <div class="row-between" style="flex-wrap:wrap;gap:8px">
+      <span class="field-label">وقت السؤال</span>
+      <div class="count-pills">
+        <button
+          type="button"
+          class="btn btn-sm ${customTimerSec === 0 ? activeBtnClass : 'btn-ghost'}"
+          data-action="select-timer"
+          data-seconds="0"
+          ${!editable ? 'disabled' : ''}
+        >تلقائي</button>
+        ${TIMER_OPTIONS.map((sec) => `
+          <button
+            type="button"
+            class="btn btn-sm ${customTimerSec === sec ? activeBtnClass : 'btn-ghost'} tabular"
+            data-action="select-timer"
+            data-seconds="${sec}"
+            ${!editable ? 'disabled' : ''}
+          >${sec}ث</button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
 
 export function renderHome(state, initialJoinCode = '') {
   const isOnline = state.playMode === 'online';
@@ -151,6 +196,9 @@ function renderEnglishGateModal(state) {
           </div>
         </div>
 
+        ${renderDifficultyPicker(state.difficulty, true, 'btn-eng')}
+        ${renderTimerPicker(state.customTimerSec, true, 'btn-eng')}
+
         <div class="row-between">
           <span class="field-label">عدد الأسئلة</span>
           <div class="count-pills">
@@ -285,6 +333,9 @@ function renderKidsGateModal(state) {
             }).join('')}
           </div>
         </div>
+
+        ${renderDifficultyPicker(state.difficulty, true, 'btn-kids')}
+        ${renderTimerPicker(state.customTimerSec, true, 'btn-kids')}
 
         <div class="row-between">
           <span class="field-label">عدد الأسئلة</span>
@@ -568,7 +619,7 @@ function renderOnlineHome(state, initialJoinCode) {
 }
 
 function renderLocalHome(state, seenCount) {
-  const count = state.localPlayerCount;
+  const count = Math.max(2, state.localPlayerCount || 2);
   return `
     <div class="stack-md">
       <div class="row-between">
@@ -603,6 +654,8 @@ function renderLocalHome(state, seenCount) {
       </div>
 
       ${renderCategoryPicker(state.selectedCats, true)}
+      ${renderDifficultyPicker(state.difficulty, true, 'btn-primary')}
+      ${renderTimerPicker(state.customTimerSec, true, 'btn-primary')}
 
       <div class="row-between">
         <span class="field-label">عدد الأسئلة بالجلسة</span>

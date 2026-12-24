@@ -204,6 +204,7 @@ function generateDynamicKidsMath() {
       id: `km-add-${a}-${b}`,
       cat: 'kids',
       kidsCat: 'kids_math',
+      diff: 'easy',
       type: 'trivia',
       text: `حساب الأبطال: كم ناتج ${a} + ${b} ؟`,
       answer: String(ans),
@@ -220,6 +221,7 @@ function generateDynamicKidsMath() {
       id: `km-sub-${a}-${b}`,
       cat: 'kids',
       kidsCat: 'kids_math',
+      diff: 'medium',
       type: 'trivia',
       text: `تحدي الطرح: إذا كان معك ${a} نجمة وأهديت صديقك ${b} نجوم، كم نجمة تبقى معك؟`,
       answer: String(ans),
@@ -236,6 +238,7 @@ function generateDynamicKidsMath() {
       id: `km-mul-${a}-${b}`,
       cat: 'kids',
       kidsCat: 'kids_math',
+      diff: 'hard',
       type: 'trivia',
       text: `جدول الضرب السريع: كم ناتج ${a} × ${b} ؟`,
       answer: String(ans),
@@ -253,6 +256,7 @@ function generateDynamicKidsMath() {
       id: `km-seq-${start}-${step}`,
       cat: 'kids',
       kidsCat: 'kids_math',
+      diff: 'hard',
       type: 'trivia',
       text: `اكتشف النمط الذكي: ${seq.join(' ، ')} ، ... ما هو العدد التالي؟`,
       answer: String(ans),
@@ -263,24 +267,39 @@ function generateDynamicKidsMath() {
   return out;
 }
 
-export const STATIC_KIDS_QUESTIONS = RAW.map(([id, kidsCat, text, answer, distractors]) => ({
+function assignKidsDiff(kidsCat, text, idx) {
+  if (idx % 3 === 0 && text.length <= 52) return 'easy';
+  if (text.length >= 70 || /التلسكوب|البتراء|السداسي|شرغوف|البناء الضوئي|فيتامين|الخيزران|صدى الصوت|المستقبل/.test(text)) {
+    return 'hard';
+  }
+  if (text.length <= 44) return 'easy';
+  return idx % 3 === 2 ? 'hard' : 'medium';
+}
+
+export const STATIC_KIDS_QUESTIONS = RAW.map(([id, kidsCat, text, answer, distractors], idx) => ({
   id,
   cat: 'kids',
   kidsCat,
+  diff: assignKidsDiff(kidsCat, text, idx),
   type: 'trivia',
   text,
   answer,
   options: [answer, ...distractors],
 }));
 
-export function getKidsQuestionPool(kidsCat = 'kids_all') {
+export function getKidsQuestionPool(kidsCat = 'kids_all', difficulty = 'all') {
   const all = [...STATIC_KIDS_QUESTIONS, ...generateDynamicKidsMath()];
-  if (!kidsCat || kidsCat === 'kids_all') return all;
-  return all.filter((q) => q.kidsCat === kidsCat);
+  let pool = !kidsCat || kidsCat === 'kids_all' ? all : all.filter((q) => q.kidsCat === kidsCat);
+  if (difficulty && difficulty !== 'all') {
+    const matching = pool.filter((q) => q.diff === difficulty);
+    if (matching.length >= 6) pool = matching;
+    else if (matching.length > 0) pool = [...matching, ...pool.filter((q) => q.diff !== difficulty)];
+  }
+  return pool;
 }
 
-export function buildKidsDeck(kidsCat = 'kids_all', count = 10) {
-  const pool = getKidsQuestionPool(kidsCat);
+export function buildKidsDeck(kidsCat = 'kids_all', count = 10, difficulty = 'all') {
+  const pool = getKidsQuestionPool(kidsCat, difficulty);
   const { unseen, previouslySeen } = sessionMemory.getUnseenFirst(pool);
 
   let ordered;

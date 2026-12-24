@@ -63,10 +63,11 @@ export function loadEnglishBank() {
     .then((r) => (r.ok ? r.json() : []))
     .then((tuples) => {
       if (Array.isArray(tuples) && tuples.length > 0) {
-        englishBank = tuples.map(([id, engCat, text, answer, distractors]) => ({
+        englishBank = tuples.map(([id, engCat, text, answer, distractors, diff]) => ({
           id,
           cat: 'english',
           engCat,
+          diff: diff === 'easy' || diff === 'hard' ? diff : 'medium',
           type: 'trivia',
           text,
           answer,
@@ -79,11 +80,17 @@ export function loadEnglishBank() {
   return englishPromise;
 }
 
-export function buildEnglishDeck(engCat = 'en_all', count = 10) {
+export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'all') {
   const source = englishBank.length > 0 ? englishBank : FALLBACK_ENGLISH;
-  const pool = !engCat || engCat === 'en_all'
+  let pool = !engCat || engCat === 'en_all'
     ? source
     : source.filter((q) => q.engCat === engCat);
+
+  if (difficulty && difficulty !== 'all') {
+    const matching = pool.filter((q) => q.diff === difficulty);
+    if (matching.length >= count) pool = matching;
+    else if (matching.length > 0) pool = [...matching, ...pool.filter((q) => q.diff !== difficulty)];
+  }
 
   const effectivePool = pool.length > 0 ? pool : source;
   const { unseen, previouslySeen } = sessionMemory.getUnseenFirst(effectivePool);

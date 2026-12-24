@@ -1,10 +1,15 @@
 import { REACTIONS, icon } from './icons.js';
-import { escapeHtml } from './effects.js';
+import { escapeHtml, safeColor } from './effects.js';
 
 export function renderSummary(state, store) {
   const ranked = store.getRankedPlayers();
   const winner = ranked[0];
   const canRestart = state.playMode === 'local' || state.role === 'host';
+  const titleBadge = state.isKids
+    ? 'بطل مغامرة الأطفال'
+    : state.isEnglish
+      ? 'English Trivia Champion'
+      : 'زعيم الشلة لهذه الجلسة';
 
   // Compute fun group awards
   const fastest = [...ranked]
@@ -19,9 +24,9 @@ export function renderSummary(state, store) {
     <section class="screen" aria-label="نتائج شلتنا">
       <div class="panel stack-md">
         <div class="hero-header">
-          <span class="pill is-gold">
-            ${icon('crown', 15)}
-            <span>زعيم الشلة لهذه الجلسة</span>
+          <span class="pill ${state.isKids ? 'is-kids' : state.isEnglish ? 'is-eng' : 'is-gold'}">
+            ${icon(state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
+            <span>${titleBadge}</span>
           </span>
           <h1 class="hero-title"><span>${escapeHtml(winner?.name || 'بطل الشلة')}</span></h1>
           <p class="hero-sub tabular">جمع ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!</p>
@@ -70,7 +75,7 @@ export function renderSummary(state, store) {
           ${ranked.map((p, idx) => `
             <div class="leaderboard-row ${idx === 0 ? 'is-first' : ''}">
               <div style="display:flex;align-items:center;gap:9px">
-                <span class="player-dot" style="background:${p.color}">${idx + 1}</span>
+                <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <strong>${escapeHtml(p.name)}</strong>
               </div>
               <div style="display:flex;align-items:center;gap:8px">
