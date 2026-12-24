@@ -114,15 +114,19 @@ async function readBoundedJson(request) {
   }
 }
 
-async function checkRateLimit(env, bucket, ipHash, maxAttempts, ttlSeconds) {
-  const key = `rl:${bucket}:${ipHash}`;
-  const raw = await env.SHILLATNA_VIP_KV.get(key);
-  const count = raw ? Number(raw) : 0;
-  return { key, count, blocked: count >= maxAttempts };
+// Atomic, strongly consistent SQLite Durable Object rate-limiter (zero KV eventual-consistency race!)
+async function checkRateLimit(env, bucket, ipHash, maxAttempts) {
+  const stub = env.ROOM_RELAY.getByName(`rl-${ipHash}`);
+  const res = await stub.rlCheck(bucket, maxAttempts);
+  return { stub, bucket, count: res.count, blocked: res.blocked };
 }
 
-async function bumpRateLimit(env, key, currentCount, ttlSeconds) {
-  await env.SHILLATNA_VIP_KV.put(key, String(currentCount + 1), { expirationTtl: ttlSeconds });
+async function bumpRateLimit(rl, ttlSeconds) {
+  await rl.stub.rlBump(rl.bucket, ttlSeconds);
+}
+
+async function clearRateLimit(rl) {
+  await rl.stub.rlClear(rl.bucket);
 }
 
 export default {
@@ -140,29 +144,40 @@ export default {
 
     // Real-time WebSocket Room Relay via Cloudflare Durable Objects (Zero NAT/WebRTC failures!)
     if (url.pathname === '/ws/room') {
-      if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      // Strictly enforce allowlisted browser Origin on WebSocket upgrades
+      if (!origin || !ALLOWED_ORIGINS.has(origin)) {
         return jsonResp({ error: 'Origin not allowed' }, 403, origin);
       }
       const roomKey = String(url.searchParams.get('roomKey') || '').trim();
+      const role = url.searchParams.get('role') === 'host' ? 'host' : 'guest';
       const isPub = /^pub-\d{4}$/.test(roomKey);
       const isVipRoom = /^vip-[a-zA-Z0-9-]{6,48}$/.test(roomKey);
       if (!isPub && !isVipRoom) {
         return jsonResp({ error: 'معرّف الغرفة غير صالح' }, 400, origin);
       }
 
-      // Extra server-side guard: VIP rooms must match an active KV invite key
+      // Extra server-side guard: VIP rooms must match an active KV invite key,
+      // AND connecting as VIP Host requires a valid HMAC-signed hostToken!
       if (isVipRoom) {
         const inviteKey = roomKey.slice(4);
         const invRaw = await env.SHILLATNA_VIP_KV.get(`invite:${inviteKey}`);
-        if (!invRaw) {
+        let vipAuthorized = Boolean(invRaw);
+
+        if (vipAuthorized && role === 'host') {
+          const hostToken = String(url.searchParams.get('hostToken') || '');
+          const verified = await verifySignedToken(hostToken, env.HMAC_SECRET);
+          vipAuthorized = Boolean(verified && verified.role === 'host' && verified.inviteKey === inviteKey);
+        }
+
+        if (!vipAuthorized) {
           if ((request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
             const pair = new WebSocketPair();
             const [client, server] = Object.values(pair);
             server.accept();
-            server.close(4004, 'VIP_INVITE_EXPIRED');
+            server.close(4004, role === 'host' ? 'VIP_HOST_UNAUTHORIZED' : 'VIP_INVITE_EXPIRED');
             return new Response(null, { status: 101, webSocket: client });
           }
-          return jsonResp({ error: 'رابط الدعوة منتهي أو أغلقت الغرفة' }, 403, origin);
+          return jsonResp({ error: 'غير مصرح أو رابط الدعوة منتهي' }, 403, origin);
         }
       }
 
@@ -182,9 +197,9 @@ export default {
         return jsonResp({ error: 'طلب غير صالح' }, 400, origin);
       }
 
-      // 1) POST /api/vip/auth — Constant-time passcode check + Rate Limit + Private VIP Deck
+      // 1) POST /api/vip/auth — Constant-time passcode check + Atomic DO Rate Limit + Private VIP Deck
       if (url.pathname === '/api/vip/auth') {
-        const rl = await checkRateLimit(env, 'vip_auth', ipHash, MAX_AUTH_FAILS, AUTH_LOCK_SECONDS);
+        const rl = await checkRateLimit(env, 'vip_auth', ipHash, MAX_AUTH_FAILS);
         if (rl.blocked) {
           console.log(JSON.stringify({ event: 'vip_rate_limited', ipHash }));
           return jsonResp(
@@ -208,7 +223,7 @@ export default {
         }
 
         if (!matchedSlot) {
-          ctx.waitUntil(bumpRateLimit(env, rl.key, rl.count, AUTH_LOCK_SECONDS));
+          await bumpRateLimit(rl, AUTH_LOCK_SECONDS);
           const left = Math.max(0, MAX_AUTH_FAILS - (rl.count + 1));
           console.log(JSON.stringify({ event: 'vip_auth_failed', ipHash, left }));
           return jsonResp(
@@ -223,7 +238,7 @@ export default {
         }
 
         // Clear rate-limit on valid login
-        if (rl.count > 0) ctx.waitUntil(env.SHILLATNA_VIP_KV.delete(rl.key));
+        if (rl.count > 0) ctx.waitUntil(clearRateLimit(rl));
 
         // Generate 64-bit cryptographically random invite key (impossible to brute-force!)
         const inviteKey = `${matchedSlot.id}-${randomHex(8)}`;
@@ -255,20 +270,20 @@ export default {
 
       // 2) POST /api/vip/guest-verify — Verify host's temporary 64-bit invite link for non-VIP guest
       if (url.pathname === '/api/vip/guest-verify') {
-        const rl = await checkRateLimit(env, 'vip_guest', ipHash, 15, 600);
+        const rl = await checkRateLimit(env, 'vip_guest', ipHash, 15);
         if (rl.blocked) {
           return jsonResp({ error: 'محاولات كثيرة جداً — انتظر بضع دقائق وحاول مجدداً' }, 429, origin);
         }
 
         const inviteKey = String(body.inviteKey || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
         if (!inviteKey || inviteKey.length > 48) {
-          ctx.waitUntil(bumpRateLimit(env, rl.key, rl.count, 600));
+          await bumpRateLimit(rl, 600);
           return jsonResp({ error: 'رابط الدعوة غير صالح' }, 400, origin);
         }
 
         const invRaw = await env.SHILLATNA_VIP_KV.get(`invite:${inviteKey}`);
         if (!invRaw) {
-          ctx.waitUntil(bumpRateLimit(env, rl.key, rl.count, 600));
+          await bumpRateLimit(rl, 600);
           return jsonResp({ error: 'رابط الدعوة منتهي أو أغلقت الغرفة' }, 403, origin);
         }
 

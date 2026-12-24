@@ -1,13 +1,17 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const ROOM_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours max room lifetime
+const HOST_RECLAIM_GRACE_MS = 15 * 60 * 1000; // 15 min host protection against code hijacking
 const MAX_PENDING = 60;
+const MAX_GUEST_SOCKETS = 12;
+const RL_WINDOW_MS = 5000;
+const RL_MAX_MSGS = 25;
 
 export class RoomRelay extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    // Zero-cost edge keepalive: responds to 'PING' with 'PONG' without waking the DO
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('PING', 'PONG'));
+    this._msgRate = new Map(); // in-memory per-peerId burst tracker
 
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
@@ -16,7 +20,8 @@ export class RoomRelay extends DurableObject {
           active INTEGER NOT NULL DEFAULT 0,
           host_id TEXT NOT NULL DEFAULT '',
           is_vip INTEGER NOT NULL DEFAULT 0,
-          created_at INTEGER NOT NULL DEFAULT 0
+          created_at INTEGER NOT NULL DEFAULT 0,
+          last_host_seen INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS pending_msgs (
           seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -24,13 +29,57 @@ export class RoomRelay extends DurableObject {
           payload TEXT NOT NULL,
           created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS rate_limits (
+          bucket TEXT PRIMARY KEY,
+          count INTEGER NOT NULL DEFAULT 0,
+          expires_at INTEGER NOT NULL DEFAULT 0
+        );
       `);
+      // Safe schema upgrade if table existed before last_host_seen was added
+      try {
+        this.ctx.storage.sql.exec('ALTER TABLE room_meta ADD COLUMN last_host_seen INTEGER NOT NULL DEFAULT 0');
+      } catch {}
     });
+  }
+
+  // Strongly consistent atomic rate-limiter RPC (eliminates KV eventual-consistency races!)
+  async rlCheck(bucket, maxAttempts) {
+    const now = Date.now();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT count, expires_at FROM rate_limits WHERE bucket = ?', String(bucket))
+      .toArray();
+    const row = rows[0];
+    if (!row || Number(row.expires_at) <= now) {
+      return { count: 0, blocked: false };
+    }
+    const count = Number(row.count || 0);
+    return { count, blocked: count >= maxAttempts };
+  }
+
+  async rlBump(bucket, ttlSeconds) {
+    const now = Date.now();
+    const rows = this.ctx.storage.sql
+      .exec('SELECT count, expires_at FROM rate_limits WHERE bucket = ?', String(bucket))
+      .toArray();
+    const row = rows[0];
+    const nextCount = row && Number(row.expires_at) > now ? Number(row.count) + 1 : 1;
+    const expiresAt = now + ttlSeconds * 1000;
+    this.ctx.storage.sql.exec(
+      'INSERT OR REPLACE INTO rate_limits (bucket, count, expires_at) VALUES (?, ?, ?)',
+      String(bucket),
+      nextCount,
+      expiresAt
+    );
+    return nextCount;
+  }
+
+  async rlClear(bucket) {
+    this.ctx.storage.sql.exec('DELETE FROM rate_limits WHERE bucket = ?', String(bucket));
   }
 
   _getMeta() {
     const rows = this.ctx.storage.sql
-      .exec('SELECT active, host_id, is_vip, created_at FROM room_meta WHERE id = 1')
+      .exec('SELECT active, host_id, is_vip, created_at, last_host_seen FROM room_meta WHERE id = 1')
       .toArray();
     return rows[0] || null;
   }
@@ -86,7 +135,7 @@ export class RoomRelay extends DurableObject {
       try {
         hostWs.send(row.payload);
       } catch {
-        return; // Keep remaining if send fails
+        return;
       }
     }
     this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
@@ -94,7 +143,7 @@ export class RoomRelay extends DurableObject {
 
   _closeRoom(reason = 'ROOM_CLOSED') {
     this.ctx.storage.sql.exec(
-      'INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at) VALUES (1, 0, "", 0, 0)'
+      'INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 0, "", 0, 0, 0)'
     );
     this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
     for (const ws of this.ctx.getWebSockets()) {
@@ -127,43 +176,44 @@ export class RoomRelay extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     const meta = this._getMeta();
+    const now = Date.now();
     const currentlyActive = Boolean(meta && !this._isExpired(meta));
 
     if (role === 'host') {
       if (isCreate) {
         const liveHosts = this.ctx.getWebSockets('host');
-        if (currentlyActive && meta.host_id && meta.host_id !== peerId && liveHosts.length > 0) {
-          // 4-digit room code is actively used by another host — tell caller to pick a fresh code
+        const hostRecentlySeen = now - Number(meta?.last_host_seen || meta?.created_at || 0) < HOST_RECLAIM_GRACE_MS;
+        // Prevent hijacking an active room even while legitimate Host momentarily switched to WhatsApp!
+        if (currentlyActive && meta.host_id && meta.host_id !== peerId && (liveHosts.length > 0 || hostRecentlySeen)) {
           server.accept();
           server.close(4009, 'CODE_IN_USE');
           return new Response(null, { status: 101, webSocket: client });
         }
 
-        // Clean any stale previous session and activate fresh room
         this._closeSocketsByTag('host', 4002, 'REPLACED');
         this._closeSocketsByTag('guest', 4000, 'ROOM_RESET');
         this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
         this.ctx.storage.sql.exec(
-          'INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at) VALUES (1, 1, ?, ?, ?)',
+          'INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 1, ?, ?, ?, ?)',
           peerId,
           isVip,
-          Date.now()
+          now,
+          now
         );
-        await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+        await this.ctx.storage.setAlarm(now + ROOM_TTL_MS);
       } else {
-        // Host reconnecting after app-switch / WhatsApp / brief mobile network drop
         if (!currentlyActive || meta.host_id !== peerId) {
           server.accept();
           server.close(4004, 'ROOM_NOT_FOUND');
           return new Response(null, { status: 101, webSocket: client });
         }
         this._closeSocketsByTag('host', 4002, 'RECONNECTED');
+        this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ? WHERE id = 1', now);
       }
 
       this.ctx.acceptWebSocket(server, ['host', peerId]);
       server.serializeAttachment({ role: 'host', peerId });
 
-      // Tell host which guests are currently connected and flush any messages queued while host was away
       const guestIds = this.ctx
         .getWebSockets('guest')
         .map((g) => g.deserializeAttachment()?.peerId)
@@ -181,9 +231,16 @@ export class RoomRelay extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    // Replace any stale socket from the exact same guest peerId (seamless reconnect!)
-    this._closeSocketsByTag(peerId, 4002, 'RECONNECTED');
+    // Server-side hard cap against connection flooding
+    const existingSame = this.ctx.getWebSockets(peerId);
+    const totalGuests = this.ctx.getWebSockets('guest').length;
+    if (existingSame.length === 0 && totalGuests >= MAX_GUEST_SOCKETS) {
+      server.accept();
+      server.close(4010, 'ROOM_FULL');
+      return new Response(null, { status: 101, webSocket: client });
+    }
 
+    this._closeSocketsByTag(peerId, 4002, 'RECONNECTED');
     this.ctx.acceptWebSocket(server, ['guest', peerId]);
     server.serializeAttachment({ role: 'guest', peerId });
     this._safeSend(server, { _sys: 'GUEST_READY', peerId });
@@ -197,7 +254,6 @@ export class RoomRelay extends DurableObject {
         this._queueForHost(peerId, joinNotice);
       }
     } else {
-      // Host momentarily in WhatsApp — queue join notice so Host receives it immediately on return!
       this._queueForHost(peerId, joinNotice);
     }
 
@@ -205,9 +261,26 @@ export class RoomRelay extends DurableObject {
   }
 
   async webSocketMessage(ws, message) {
-    if (typeof message !== 'string') return;
-    if (message === 'PING') return;
-    if (message.length > 65536) return;
+    if (typeof message !== 'string' || message === 'PING' || message.length > 65536) return;
+
+    const att = ws.deserializeAttachment() || {};
+
+    // Per-socket sliding-window anti-flood protection for guests
+    if (att.role === 'guest') {
+      const now = Date.now();
+      const entry = this._msgRate.get(att.peerId) || { start: now, count: 0 };
+      if (now - entry.start > RL_WINDOW_MS) {
+        entry.start = now;
+        entry.count = 1;
+      } else {
+        entry.count += 1;
+      }
+      this._msgRate.set(att.peerId, entry);
+      if (entry.count > RL_MAX_MSGS) {
+        try { ws.close(4008, 'RATE_LIMITED'); } catch {}
+        return;
+      }
+    }
 
     let msg;
     try {
@@ -216,8 +289,6 @@ export class RoomRelay extends DurableObject {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
-
-    const att = ws.deserializeAttachment() || {};
 
     if (att.role === 'host') {
       if (msg._sys === 'CLOSE_ROOM') {
@@ -229,9 +300,7 @@ export class RoomRelay extends DurableObject {
         const targets = this.ctx.getWebSockets(String(msg.to));
         for (const t of targets) {
           this._safeSend(t, { type: 'KICKED', data: { reason: msg.reason || 'تعذر الدخول للغرفة' } });
-          try {
-            t.close(4003, 'KICKED');
-          } catch {}
+          try { t.close(4003, 'KICKED'); } catch {}
         }
         return;
       }
@@ -239,30 +308,24 @@ export class RoomRelay extends DurableObject {
       const envelope = JSON.stringify({ type: msg.type, data: msg.data || {}, from: 'host' });
       if (msg.to) {
         for (const target of this.ctx.getWebSockets(String(msg.to))) {
-          try {
-            target.send(envelope);
-          } catch {}
+          try { target.send(envelope); } catch {}
         }
       } else {
         const exclude = msg.exclude ? String(msg.exclude) : '';
         for (const g of this.ctx.getWebSockets('guest')) {
           const gAtt = g.deserializeAttachment() || {};
           if (exclude && gAtt.peerId === exclude) continue;
-          try {
-            g.send(envelope);
-          } catch {}
+          try { g.send(envelope); } catch {}
         }
       }
       return;
     }
 
-    // --- GUEST MESSAGE -> RELAY TO HOST ---
     if (att.role === 'guest') {
       if (msg._sys === 'LEAVE') {
         const hostWs = this._getActiveHostSocket();
-        const leaveNotice = JSON.stringify({ _sys: 'GUEST_LEAVE', peerId: att.peerId });
         if (hostWs) {
-          try { hostWs.send(leaveNotice); } catch {}
+          try { hostWs.send(JSON.stringify({ _sys: 'GUEST_LEAVE', peerId: att.peerId })); } catch {}
         }
         try { ws.close(4001, 'GUEST_LEFT'); } catch {}
         return;
@@ -284,30 +347,28 @@ export class RoomRelay extends DurableObject {
 
   async webSocketClose(ws, code) {
     const att = ws.deserializeAttachment() || {};
-    // Do NOT notify host if this socket was replaced by a reconnect (4002) or kicked (4003) or already left (4001)
+    if (att.role === 'host') {
+      try {
+        this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ? WHERE id = 1', Date.now());
+      } catch {}
+    }
     if (att.role === 'guest' && code !== 4002 && code !== 4003 && code !== 4001 && code !== 4000) {
+      this._msgRate.delete(att.peerId);
       const remaining = this.ctx.getWebSockets(att.peerId).filter((s) => s !== ws);
       if (remaining.length === 0) {
         const hostWs = this._getActiveHostSocket();
-        if (hostWs) {
-          this._safeSend(hostWs, { _sys: 'GUEST_LEAVE', peerId: att.peerId });
-        }
+        if (hostWs) this._safeSend(hostWs, { _sys: 'GUEST_LEAVE', peerId: att.peerId });
       }
     }
   }
 
   async webSocketError(ws) {
-    try {
-      ws.close(1011, 'WS_ERROR');
-    } catch {}
+    try { ws.close(1011, 'WS_ERROR'); } catch {}
   }
 
   async alarm() {
     const meta = this._getMeta();
-    if (this._isExpired(meta)) {
-      this._closeRoom('ROOM_EXPIRED');
-    } else {
-      await this.ctx.storage.setAlarm(Date.now() + 60 * 60 * 1000);
-    }
+    if (this._isExpired(meta)) this._closeRoom('ROOM_EXPIRED');
+    else await this.ctx.storage.setAlarm(Date.now() + 60 * 60 * 1000);
   }
 }

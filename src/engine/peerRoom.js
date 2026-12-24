@@ -28,6 +28,7 @@ export class PeerRoom {
     this.roomKey = '';
     this.roomCode = '';
     this.isVip = false;
+    this.vipHostToken = '';
     this.myPeerId = '';
     this.guests = new Set();
     this.handlers = {
@@ -114,6 +115,9 @@ export class PeerRoom {
       create: isCreate ? '1' : '0',
       isVip: this.isVip ? '1' : '0',
     });
+    if (this.isVip && this.role === 'host' && this.vipHostToken) {
+      params.set('hostToken', this.vipHostToken);
+    }
     return `${WS_BASE}?${params.toString()}`;
   }
 
@@ -206,6 +210,10 @@ export class PeerRoom {
             const err = new Error('CODE_IN_USE');
             err.code = 4009;
             reject(err);
+            return;
+          }
+          if (ev.code === 4010) {
+            reject(new Error('الغرفة ممتلئة حالياً بالحد الأقصى للأجهزة'));
             return;
           }
           if (ev.code === 4004) {
@@ -314,6 +322,7 @@ export class PeerRoom {
     this.roomKey = '';
     this.roomCode = '';
     this.isVip = false;
+    this.vipHostToken = '';
     this.myPeerId = '';
   }
 
@@ -364,7 +373,7 @@ export class PeerRoom {
     }
   }
 
-  async createVipRoomWithKey(inviteKey) {
+  async createVipRoomWithKey(inviteKey, hostToken = '') {
     const cleanKey = String(inviteKey || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
     if (!cleanKey) {
       throw new Error('مفتاح غرفة كبار الشخصيات غير صالح');
@@ -374,6 +383,7 @@ export class PeerRoom {
     this._intentionalClose = false;
     this.role = 'host';
     this.isVip = true;
+    this.vipHostToken = String(hostToken || '');
     this.roomCode = 'VIP';
     this.roomKey = `vip-${cleanKey}`;
     this.myPeerId = makePeerId('vhost');

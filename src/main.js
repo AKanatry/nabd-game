@@ -720,7 +720,7 @@ async function handleVipEnter(rawName, rawPass) {
   });
 
   try {
-    await peerRoom.createVipRoomWithKey(auth.inviteKey);
+    await peerRoom.createVipRoomWithKey(auth.inviteKey, auth.hostToken);
     gameStore.setState({
       screen: 'lobby',
       roomCode: 'VIP',

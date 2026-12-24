@@ -5,11 +5,83 @@ import { burstCelebration, showToast, spawnReaction } from '../ui/effects.js';
 
 const lastReactionAt = new Map(); // per-peer anti-spam throttle
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const ALLOWED_Q_TYPES = new Set(['trivia', 'who', 'poll', 'open']);
+const ALLOWED_ART_KEYS = new Set(['candle', 'key', 'rain', 'silhouettes', 'flame', 'mask']);
+
 function sanitizeText(str, maxLen) {
   return String(str ?? '')
     .replace(/[\u0000-\u001F\u007F]/g, '')
     .trim()
     .slice(0, maxLen);
+}
+
+function safeInt(val, fallback = 0, min = 0, max = 1000000) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function sanitizePlayers(list, fallback = []) {
+  if (!Array.isArray(list)) return fallback;
+  return list.slice(0, 12).map((p, idx) => ({
+    id: sanitizeText(p?.id || `p-${idx}`, 48),
+    name: sanitizeText(p?.name || `لاعب ${idx + 1}`, 18) || `لاعب ${idx + 1}`,
+    color: HEX_COLOR_RE.test(String(p?.color || '')) ? p.color : '#F43F5E',
+    isHost: Boolean(p?.isHost),
+    vipSlotId: p?.vipSlotId ? sanitizeText(p.vipSlotId, 24) : null,
+    vipLabel: p?.vipLabel ? sanitizeText(p.vipLabel, 28) : null,
+    score: safeInt(p?.score, 0, 0, 1000000),
+    streak: safeInt(p?.streak, 0, 0, 200),
+    bestStreak: safeInt(p?.bestStreak, 0, 0, 200),
+    correctCount: safeInt(p?.correctCount, 0, 0, 200),
+    totalSpeedMs: safeInt(p?.totalSpeedMs, 0, 0, 10000000),
+    speedSamples: safeInt(p?.speedSamples, 0, 0, 200),
+    spotlightCount: safeInt(p?.spotlightCount, 0, 0, 200),
+  }));
+}
+
+function sanitizeDeck(deck) {
+  if (!Array.isArray(deck)) return [];
+  return deck.slice(0, 30).map((q, idx) => ({
+    id: sanitizeText(q?.id || `q-${idx}`, 48),
+    cat: sanitizeText(q?.cat || 'general', 24),
+    kidsCat: q?.kidsCat ? sanitizeText(q.kidsCat, 24) : undefined,
+    engCat: q?.engCat ? sanitizeText(q.engCat, 24) : undefined,
+    vibe: q?.vibe ? sanitizeText(q.vibe, 24) : undefined,
+    type: ALLOWED_Q_TYPES.has(q?.type) ? q.type : 'trivia',
+    text: sanitizeText(q?.text || '', 260),
+    answer: q?.answer !== undefined ? sanitizeText(q.answer, 140) : undefined,
+    options: Array.isArray(q?.options) ? q.options.slice(0, 8).map((o) => sanitizeText(o, 140)) : undefined,
+    placeholder: q?.placeholder ? sanitizeText(q.placeholder, 80) : undefined,
+    author: q?.author ? sanitizeText(q.author, 24) : undefined,
+    art: ALLOWED_ART_KEYS.has(q?.art) ? q.art : undefined,
+    artDesc: q?.artDesc ? sanitizeText(q.artDesc, 160) : undefined,
+    wildcard: q?.wildcard === 'double' || q?.wildcard === 'lightning' ? q.wildcard : null,
+  }));
+}
+
+function sanitizeRoundResult(res) {
+  if (!res || typeof res !== 'object') return null;
+  const cleanPerPlayer = {};
+  if (res.perPlayer && typeof res.perPlayer === 'object') {
+    for (const [k, v] of Object.entries(res.perPlayer).slice(0, 16)) {
+      cleanPerPlayer[sanitizeText(k, 48)] = {
+        value: sanitizeText(v?.value ?? '', 140),
+        label: sanitizeText(v?.label ?? 'لم يجب', 140),
+        won: Boolean(v?.won),
+        earned: safeInt(v?.earned, 0, 0, 10000),
+      };
+    }
+  }
+  return {
+    question: sanitizeText(res.question || '', 260),
+    type: ALLOWED_Q_TYPES.has(res.type) ? res.type : 'trivia',
+    cat: sanitizeText(res.cat || '', 24),
+    wildcard: res.wildcard === 'double' || res.wildcard === 'lightning' ? res.wildcard : null,
+    headline: sanitizeText(res.headline || '', 180),
+    perPlayer: cleanPerPlayer,
+  };
 }
 
 export function syncLobbyToAllGuests() {
@@ -249,49 +321,51 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       if (type === 'LOBBY_SYNC') {
         gameStore.setState({
           screen: s.screen === 'summary' ? 'lobby' : s.screen,
-          players: Array.isArray(data.players) ? data.players : s.players,
-          selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats : s.selectedCats,
-          vipVibe: data.vipVibe || s.vipVibe,
+          players: sanitizePlayers(data.players, s.players),
+          selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats.slice(0, 15).map((c) => sanitizeText(c, 24)) : s.selectedCats,
+          vipVibe: sanitizeText(data.vipVibe || s.vipVibe, 24),
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
           isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
-          kidsCat: data.kidsCat || s.kidsCat,
+          kidsCat: sanitizeText(data.kidsCat || s.kidsCat, 24),
           isEnglish: typeof data.isEnglish === 'boolean' ? data.isEnglish : s.isEnglish,
-          engCat: data.engCat || s.engCat,
-          roundCount: Number(data.roundCount) || s.roundCount,
-          maxPlayers: Number(data.maxPlayers) || s.maxPlayers,
+          engCat: sanitizeText(data.engCat || s.engCat, 24),
+          roundCount: safeInt(data.roundCount, s.roundCount, 5, 25),
+          maxPlayers: safeInt(data.maxPlayers, s.maxPlayers, 2, 10),
           connected: true,
         });
         return;
       }
 
       if (type === 'REJOIN_SYNC') {
+        const cleanScreen = ['lobby', 'play', 'summary'].includes(data.screen) ? data.screen : 'play';
+        const cleanPhase = ['question', 'reveal'].includes(data.phase) ? data.phase : 'question';
         gameStore.setState({
-          screen: data.screen || 'play',
-          phase: data.phase || 'question',
+          screen: cleanScreen,
+          phase: cleanPhase,
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
           isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
-          kidsCat: data.kidsCat || s.kidsCat,
+          kidsCat: sanitizeText(data.kidsCat || s.kidsCat, 24),
           isEnglish: typeof data.isEnglish === 'boolean' ? data.isEnglish : s.isEnglish,
-          engCat: data.engCat || s.engCat,
-          players: Array.isArray(data.players) ? data.players : s.players,
-          deck: Array.isArray(data.deck) ? data.deck : s.deck,
-          currentIndex: typeof data.currentIndex === 'number' ? data.currentIndex : s.currentIndex,
-          answers: data.answers || {},
-          openVotes: data.openVotes || {},
-          lastRoundResult: data.lastRoundResult || null,
-          roundStartedAt: data.roundStartedAt || Date.now(),
-          roundDurationSec: data.roundDurationSec || 15,
+          engCat: sanitizeText(data.engCat || s.engCat, 24),
+          players: sanitizePlayers(data.players, s.players),
+          deck: Array.isArray(data.deck) ? sanitizeDeck(data.deck) : s.deck,
+          currentIndex: safeInt(data.currentIndex, s.currentIndex, 0, 30),
+          answers: data.answers && typeof data.answers === 'object' ? data.answers : {},
+          openVotes: data.openVotes && typeof data.openVotes === 'object' ? data.openVotes : {},
+          lastRoundResult: sanitizeRoundResult(data.lastRoundResult),
+          roundStartedAt: safeInt(data.roundStartedAt, Date.now(), 0, Number.MAX_SAFE_INTEGER),
+          roundDurationSec: safeInt(data.roundDurationSec, 15, 5, 60),
           connected: true,
         });
-        if (data.screen === 'play' && data.phase === 'question') startTimer();
+        if (cleanScreen === 'play' && cleanPhase === 'question') startTimer();
         else stopTimer();
         return;
       }
 
       if (type === 'START_MATCH') {
         soundFx.joined();
-        gameStore.setState({ players: data.players || s.players });
-        gameStore.startMatch(data.deck);
+        gameStore.setState({ players: sanitizePlayers(data.players, s.players) });
+        gameStore.startMatch(sanitizeDeck(data.deck));
         startTimer();
         return;
       }
@@ -299,8 +373,9 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       if (type === 'ANSWER_COUNT') {
         if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
         const stub = { ...s.answers };
-        for (const id of data.answeredIds || []) {
-          if (!stub[id]) stub[id] = { value: '__locked__', timeMs: 0 };
+        for (const id of (Array.isArray(data.answeredIds) ? data.answeredIds.slice(0, 12) : [])) {
+          const cleanId = sanitizeText(id, 48);
+          if (cleanId && !stub[cleanId]) stub[cleanId] = { value: '__locked__', timeMs: 0 };
         }
         // Patch HUD/waiting badges surgically without full innerHTML re-render (prevents typing wipe/freeze!)
         gameStore.state = { ...gameStore.state, answers: stub };
@@ -311,14 +386,15 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       if (type === 'REVEAL_SYNC') {
         if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
         stopTimer();
+        const cleanResult = sanitizeRoundResult(data.result);
         gameStore.setState({
           phase: 'reveal',
-          players: data.players,
-          answers: data.answers,
-          lastRoundResult: data.result,
-          history: [...s.history, data.result],
+          players: sanitizePlayers(data.players, s.players),
+          answers: data.answers && typeof data.answers === 'object' ? data.answers : {},
+          lastRoundResult: cleanResult,
+          history: cleanResult ? [...s.history, cleanResult] : s.history,
         });
-        const myRes = data.result?.perPlayer?.[s.myId];
+        const myRes = cleanResult?.perPlayer?.[s.myId];
         if (myRes?.won) {
           soundFx.match();
           burstCelebration(34);
@@ -330,7 +406,10 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
 
       if (type === 'OPEN_VOTE_SYNC') {
         soundFx.pop();
-        gameStore.setState({ openVotes: data.openVotes, players: data.players });
+        gameStore.setState({
+          openVotes: data.openVotes && typeof data.openVotes === 'object' ? data.openVotes : s.openVotes,
+          players: sanitizePlayers(data.players, s.players),
+        });
         return;
       }
 
