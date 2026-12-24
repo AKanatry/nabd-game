@@ -3,11 +3,30 @@ import { VIP_VIBES, getVipPoolStats } from '../data/qVip.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
-import { renderCategoryPicker, renderDifficultyPicker, renderTimerPicker } from './screenHome.js';
+import { renderCategoryPicker, renderDifficultyPicker, renderGameModePicker, renderTimerPicker } from './screenHome.js';
+import { renderSpyLobby } from './screenSpy.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
 
+function renderTeamPill(p, isHost) {
+  const isGold = p.team === 'gold';
+  const label = isGold ? 'ذهبي' : 'قرمزي';
+  if (isHost) {
+    return `
+      <button
+        type="button"
+        class="team-badge ${isGold ? 'is-gold-team' : 'is-red-team'}"
+        data-action="toggle-player-team"
+        data-player="${escapeHtml(p.id)}"
+        title="اضغط لتبديل الفريق"
+      >${label}</button>
+    `;
+  }
+  return `<span class="team-badge ${isGold ? 'is-gold-team' : 'is-red-team'}">${label}</span>`;
+}
+
 export function renderLobby(state) {
+  if (state.isSpy) return renderSpyLobby(state);
   if (state.isVip) return renderVipLobby(state);
   if (state.isKids) return renderKidsLobby(state);
   if (state.isEnglish) return renderEnglishLobby(state);
@@ -80,12 +99,15 @@ export function renderLobby(state) {
                     ${p.isHost ? 'قائد الغرفة' : (p.id === state.myId ? 'أنت — متصل' : 'متصل')}
                   </div>
                 </div>
+                ${state.gameMode === 'teams' ? renderTeamPill(p, isHost) : ''}
               </div>
             `).join('')}
           </div>
+          ${state.gameMode === 'teams' && isHost ? `<span style="font-size:0.72rem;color:var(--text-muted)">اضغط على شارة الفريق بجانب أي لاعب لنقله بين الفريق القرمزي والذهبي.</span>` : ''}
         </div>
 
         ${renderCategoryPicker(state.selectedCats, isHost)}
+        ${renderGameModePicker(state.gameMode, isHost, 'btn-primary')}
         ${renderDifficultyPicker(state.difficulty, isHost, 'btn-primary')}
         ${renderTimerPicker(state.customTimerSec, isHost, 'btn-primary')}
 
@@ -228,6 +250,7 @@ function renderEnglishLobby(state) {
           </div>
         </div>
 
+        ${renderGameModePicker(state.gameMode, isHost, 'btn-eng')}
         ${renderDifficultyPicker(state.difficulty, isHost, 'btn-eng')}
         ${renderTimerPicker(state.customTimerSec, isHost, 'btn-eng')}
 
@@ -354,6 +377,7 @@ function renderKidsLobby(state) {
           </div>
         </div>
 
+        ${renderGameModePicker(state.gameMode, isHost, 'btn-kids')}
         ${renderDifficultyPicker(state.difficulty, isHost, 'btn-kids')}
         ${renderTimerPicker(state.customTimerSec, isHost, 'btn-kids')}
 

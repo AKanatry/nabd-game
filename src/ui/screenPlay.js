@@ -2,22 +2,35 @@ import { CAT_MAP, DIFF_LABELS, MODE_BADGES, WILDCARDS } from '../data/categories
 import { VIP_ART_MAP } from '../data/qVip.js';
 import { KIDS_CAT_MAP } from '../data/qKids.js';
 import { ENG_CAT_MAP } from '../data/qEnglish.js';
+import { renderSpyPlay } from './screenSpy.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
 
+function renderHearts(hearts = 3) {
+  const n = Math.max(0, Math.min(3, hearts));
+  return `<span class="hearts-strip" aria-label="${n} قلوب">${Array.from({ length: 3 }, (_, i) =>
+    `<span class="heart-pip ${i < n ? 'is-full' : 'is-empty'}">${icon('heart', 12, 2.4)}</span>`
+  ).join('')}</span>`;
+}
+
 export function renderPlay(state, store) {
+  if (state.isSpy) return renderSpyPlay(state);
   const q = store.currentQuestion;
   if (!q) return '';
 
   const total = state.deck.length;
   const num = state.currentIndex + 1;
   const pct = Math.round((num / Math.max(1, total)) * 100);
+  const activePlayers = state.players.filter((p) => !p.eliminated);
   const answeredCount = Object.keys(state.answers).length;
-  const totalPlayers = state.players.length;
+  const totalPlayers = activePlayers.length || state.players.length;
   const myPlayer = state.playMode === 'local' && state.phase === 'reveal'
     ? store.getRankedPlayers()[0]
     : state.players.find((p) => p.id === store.activePlayerId);
   const wc = q.wildcard ? WILDCARDS[q.wildcard] : null;
+  const isTeams = state.gameMode === 'teams' && !state.isVip;
+  const isSurvival = state.gameMode === 'survival' && !state.isVip;
+  const teamScores = isTeams ? store.getTeamScores() : null;
 
   return `
     <section class="screen" aria-label="ساحة التحدي">
@@ -31,6 +44,7 @@ export function renderPlay(state, store) {
         </div>
 
         <div style="display:flex;align-items:center;gap:6px">
+          ${isSurvival && myPlayer ? renderHearts(myPlayer.hearts) : ''}
           ${myPlayer && myPlayer.streak >= 2 ? `
             <span class="pill is-gold tabular">${icon('flame', 13)} ${myPlayer.streak}×</span>
           ` : ''}
@@ -52,12 +66,31 @@ export function renderPlay(state, store) {
         <div class="progress-fill" style="width:${pct}%"></div>
       </div>
 
-      ${wc ? `
+      ${isTeams && teamScores ? `
+        <div class="team-scoreboard">
+          <div class="team-score-pill is-red-team">
+            <span>الفريق القرمزي</span>
+            <strong class="tabular">${teamScores.red}</strong>
+          </div>
+          <span style="font-size:0.74rem;color:var(--text-muted);font-weight:800">VS</span>
+          <div class="team-score-pill is-gold-team">
+            <span>الفريق الذهبي</span>
+            <strong class="tabular">${teamScores.gold}</strong>
+          </div>
+        </div>
+      ` : ''}
+
+      ${q.isTieBreaker ? `
+        <div class="wildcard-strip" style="background:linear-gradient(90deg,rgba(225,29,72,0.28),rgba(245,158,11,0.28));border-color:var(--accent-gold-bright)">
+          ${icon('crown', 17)}
+          <span>جولة فاصلة لحسم الصدارة — أسرع إجابة صحيحة تحسم اللقب!</span>
+        </div>
+      ` : (wc ? `
         <div class="wildcard-strip">
           ${icon(wc.id === 'double' ? 'crown' : 'zap', 17)}
           <span>${wc.label}</span>
         </div>
-      ` : ''}
+      ` : '')}
 
       ${state.phase === 'pass'
         ? renderPassShield(state)
@@ -151,7 +184,17 @@ function renderQuestionSection(state, store, q) {
 
 function renderAnswerArea(state, store, q) {
   const myId = store.activePlayerId;
+  const myPlayer = state.players.find((p) => p.id === myId);
   const alreadyLocked = state.playMode === 'online' && state.answers[myId] !== undefined;
+
+  if (myPlayer?.eliminated) {
+    return `
+      <div class="panel stack-sm" style="text-align:center;border-color:rgba(239,68,68,0.4)">
+        <span class="pill is-crimson" style="margin:0 auto">${icon('skull', 15)} <span>نفدت قلوبك — وضع المشاهدة</span></span>
+        <p class="hero-sub">شاهد بقية الشلة وهم يتنافسون على البقاء حتى إعلان البطل!</p>
+      </div>
+    `;
+  }
 
   if (alreadyLocked) {
     return `
@@ -184,8 +227,32 @@ function renderAnswerArea(state, store, q) {
     `;
   }
 
+  const lifelines = myPlayer?.lifelines || { fifty: false, time: false, double: false };
+  const canFifty = lifelines.fifty && q.type === 'trivia' && Array.isArray(q.options) && q.options.length >= 4 && state.fiftyEliminated.length === 0;
+  const canTime = lifelines.time;
+  const isDoubled = Boolean(state.personalDoubles?.[myId]);
+  const canDouble = lifelines.double && !isDoubled;
+
+  const lifelinesHtml = !state.isVip ? `
+    <div class="lifeline-bar" aria-label="بطاقات المساعدة">
+      <button type="button" class="lifeline-btn" data-action="use-lifeline" data-kind="fifty" ${!canFifty ? 'disabled' : ''}>
+        ${icon('scissors', 14)}
+        <span>50:50</span>
+      </button>
+      <button type="button" class="lifeline-btn" data-action="use-lifeline" data-kind="time" ${!canTime ? 'disabled' : ''}>
+        ${icon('clock', 14)}
+        <span>+10ث</span>
+      </button>
+      <button type="button" class="lifeline-btn ${isDoubled ? 'is-armed' : ''}" data-action="use-lifeline" data-kind="double" ${!canDouble ? 'disabled' : ''}>
+        ${icon('zap', 14)}
+        <span>${isDoubled ? '×2 مُفعّل' : '×2 نقاط'}</span>
+      </button>
+    </div>
+  ` : '';
+
   if (q.type === 'open') {
     return `
+      ${lifelinesHtml}
       <form class="panel stack-sm" data-form="open-answer" novalidate>
         <label class="field-label" for="open-answer-input">اكتب ردك السريع (حتى 90 حرف)</label>
         <input
@@ -210,17 +277,22 @@ function renderAnswerArea(state, store, q) {
   const isEng = q.cat === 'english' || state.isEnglish;
 
   return `
+    ${lifelinesHtml}
     <div class="options-grid ${singleCol ? 'is-single-col' : ''}" ${isEng ? 'dir="ltr"' : ''}>
-      ${options.map((opt) => `
-        <button
-          type="button"
-          class="option-btn"
-          data-action="pick-answer"
-          data-value="${escapeHtml(opt.id)}"
-        >
-          <span>${escapeHtml(opt.label)}</span>
-        </button>
-      `).join('')}
+      ${options.map((opt) => {
+        const eliminated = state.fiftyEliminated.includes(opt.id);
+        return `
+          <button
+            type="button"
+            class="option-btn ${eliminated ? 'is-eliminated' : ''}"
+            data-action="pick-answer"
+            data-value="${escapeHtml(opt.id)}"
+            ${eliminated ? 'disabled' : ''}
+          >
+            <span>${escapeHtml(opt.label)}</span>
+          </button>
+        `;
+      }).join('')}
     </div>
   `;
 }
@@ -249,7 +321,10 @@ function renderRevealArea(state, store, q) {
             <div class="reveal-player-card ${info.won ? 'is-win' : ''}">
               <div class="row-between">
                 <strong style="font-size:0.84rem;color:${safeColor(p.color)}">${escapeHtml(p.name)}</strong>
-                ${info.earned > 0 ? `<span class="pill is-gold tabular" style="padding:2px 7px;font-size:0.72rem">+${info.earned}</span>` : ''}
+                <div style="display:flex;align-items:center;gap:4px">
+                  ${info.lostHeart ? `<span class="pill is-crimson" style="padding:2px 6px;font-size:0.7rem">-1 قلب</span>` : ''}
+                  ${info.earned > 0 ? `<span class="pill is-gold tabular" style="padding:2px 7px;font-size:0.72rem">+${info.earned}${info.doubled ? ' (×2)' : ''}</span>` : ''}
+                </div>
               </div>
               <div style="font-weight:700;font-size:0.94rem;word-break:break-word">${escapeHtml(info.label)}</div>
               ${canVoteOpen ? `

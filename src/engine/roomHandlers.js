@@ -29,6 +29,14 @@ function sanitizePlayers(list, fallback = []) {
     name: sanitizeText(p?.name || `لاعب ${idx + 1}`, 18) || `لاعب ${idx + 1}`,
     color: HEX_COLOR_RE.test(String(p?.color || '')) ? p.color : '#F43F5E',
     isHost: Boolean(p?.isHost),
+    team: p?.team === 'gold' ? 'gold' : 'red',
+    hearts: safeInt(p?.hearts, 3, 0, 5),
+    eliminated: Boolean(p?.eliminated),
+    lifelines: {
+      fifty: p?.lifelines?.fifty !== false,
+      time: p?.lifelines?.time !== false,
+      double: p?.lifelines?.double !== false,
+    },
     vipSlotId: p?.vipSlotId ? sanitizeText(p.vipSlotId, 24) : null,
     vipLabel: p?.vipLabel ? sanitizeText(p.vipLabel, 28) : null,
     score: safeInt(p?.score, 0, 0, 1000000),
@@ -41,9 +49,8 @@ function sanitizePlayers(list, fallback = []) {
   }));
 }
 
-function sanitizeDeck(deck) {
-  if (!Array.isArray(deck)) return [];
-  return deck.slice(0, 30).map((q, idx) => ({
+function sanitizeQuestion(q, idx = 0) {
+  return {
     id: sanitizeText(q?.id || `q-${idx}`, 48),
     cat: sanitizeText(q?.cat || 'general', 24),
     kidsCat: q?.kidsCat ? sanitizeText(q.kidsCat, 24) : undefined,
@@ -59,7 +66,13 @@ function sanitizeDeck(deck) {
     art: ALLOWED_ART_KEYS.has(q?.art) ? q.art : undefined,
     artDesc: q?.artDesc ? sanitizeText(q.artDesc, 160) : undefined,
     wildcard: q?.wildcard === 'double' || q?.wildcard === 'lightning' ? q.wildcard : null,
-  }));
+    isTieBreaker: Boolean(q?.isTieBreaker),
+  };
+}
+
+function sanitizeDeck(deck) {
+  if (!Array.isArray(deck)) return [];
+  return deck.slice(0, 32).map((q, idx) => sanitizeQuestion(q, idx));
 }
 
 function sanitizeRoundResult(res) {
@@ -72,6 +85,9 @@ function sanitizeRoundResult(res) {
         label: sanitizeText(v?.label ?? 'لم يجب', 140),
         won: Boolean(v?.won),
         earned: safeInt(v?.earned, 0, 0, 10000),
+        doubled: Boolean(v?.doubled),
+        lostHeart: Boolean(v?.lostHeart),
+        eliminated: Boolean(v?.eliminated),
       };
     }
   }
@@ -90,6 +106,7 @@ export function syncLobbyToAllGuests() {
   peerRoom.broadcast('LOBBY_SYNC', {
     players: s.players,
     selectedCats: s.selectedCats,
+    gameMode: s.gameMode,
     difficulty: s.difficulty,
     customTimerSec: s.customTimerSec,
     vipVibe: s.vipVibe,
@@ -98,12 +115,15 @@ export function syncLobbyToAllGuests() {
     kidsCat: s.kidsCat,
     isEnglish: s.isEnglish,
     engCat: s.engCat,
+    isSpy: s.isSpy,
+    spyCat: s.spyCat,
+    spyDurationSec: s.spyDurationSec,
     roundCount: s.roundCount,
     maxPlayers: s.maxPlayers,
   });
 }
 
-export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, patchAnswerProgress }) {
+export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, patchAnswerProgress, onHostSpyVote, onHostSpyGuess, onGuestSpyTimerStart, onSpyTimerStop }) {
   peerRoom.setHandlers({
     onHostGuestJoin(peerId) {
       const s = gameStore.state;
@@ -189,11 +209,14 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
               peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
                 screen: s.screen,
                 phase: s.phase,
+                gameMode: s.gameMode,
                 isVip: s.isVip,
                 isKids: s.isKids,
                 kidsCat: s.kidsCat,
                 isEnglish: s.isEnglish,
                 engCat: s.engCat,
+                isSpy: s.isSpy,
+                spyCat: s.spyCat,
                 difficulty: s.difficulty,
                 customTimerSec: s.customTimerSec,
                 players: s.players,
@@ -298,6 +321,41 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           return;
         }
 
+        if (type === 'USE_LIFELINE' && s.screen === 'play' && s.phase === 'question') {
+          if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
+          const kind = data.kind;
+          if (!['fifty', 'time', 'double'].includes(kind)) return;
+          if (sender.eliminated || !sender.lifelines?.[kind]) return;
+          const nextPlayers = s.players.map((p) =>
+            p.id === fromPeerId ? { ...p, lifelines: { ...p.lifelines, [kind]: false } } : p
+          );
+          if (kind === 'double') {
+            gameStore.state = {
+              ...gameStore.state,
+              players: nextPlayers,
+              personalDoubles: { ...s.personalDoubles, [fromPeerId]: true },
+            };
+            showToast(`${sender.name} فعّل بطاقة التدبيل ×2!`, 'gold');
+          } else {
+            gameStore.state = { ...gameStore.state, players: nextPlayers };
+          }
+          return;
+        }
+
+        if (type === 'SPY_VOTE' && s.isSpy && s.screen === 'play') {
+          if (typeof onHostSpyVote === 'function') {
+            onHostSpyVote(fromPeerId, sanitizeText(data.targetId || '', 48));
+          }
+          return;
+        }
+
+        if (type === 'SPY_GUESS' && s.isSpy && s.screen === 'play') {
+          if (typeof onHostSpyGuess === 'function') {
+            onHostSpyGuess(fromPeerId, sanitizeText(data.word || '', 80));
+          }
+          return;
+        }
+
         if (type === 'REACTION') {
           const now = Date.now();
           if (now - (lastReactionAt.get(fromPeerId) || 0) < 700) return; // Anti-flood throttle
@@ -326,10 +384,12 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       }
 
       if (type === 'LOBBY_SYNC') {
+        if (typeof onSpyTimerStop === 'function') onSpyTimerStop();
         gameStore.setState({
           screen: s.screen === 'summary' ? 'lobby' : s.screen,
           players: sanitizePlayers(data.players, s.players),
           selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats.slice(0, 15).map((c) => sanitizeText(c, 24)) : s.selectedCats,
+          gameMode: ['classic', 'teams', 'survival'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           difficulty: ['all', 'easy', 'medium', 'hard'].includes(data.difficulty) ? data.difficulty : s.difficulty,
           customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
           vipVibe: sanitizeText(data.vipVibe || s.vipVibe, 24),
@@ -338,6 +398,9 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           kidsCat: sanitizeText(data.kidsCat || s.kidsCat, 24),
           isEnglish: typeof data.isEnglish === 'boolean' ? data.isEnglish : s.isEnglish,
           engCat: sanitizeText(data.engCat || s.engCat, 24),
+          isSpy: typeof data.isSpy === 'boolean' ? data.isSpy : s.isSpy,
+          spyCat: sanitizeText(data.spyCat || s.spyCat, 24),
+          spyDurationSec: safeInt(data.spyDurationSec, s.spyDurationSec, 60, 600),
           roundCount: safeInt(data.roundCount, s.roundCount, 5, 25),
           maxPlayers: safeInt(data.maxPlayers, s.maxPlayers, 2, 10),
           connected: true,
@@ -353,16 +416,19 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
         gameStore.setState({
           screen: cleanScreen,
           phase: cleanPhase,
+          gameMode: ['classic', 'teams', 'survival'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
           isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
           kidsCat: sanitizeText(data.kidsCat || s.kidsCat, 24),
           isEnglish: typeof data.isEnglish === 'boolean' ? data.isEnglish : s.isEnglish,
           engCat: sanitizeText(data.engCat || s.engCat, 24),
+          isSpy: typeof data.isSpy === 'boolean' ? data.isSpy : s.isSpy,
+          spyCat: sanitizeText(data.spyCat || s.spyCat, 24),
           difficulty: ['all', 'easy', 'medium', 'hard'].includes(data.difficulty) ? data.difficulty : s.difficulty,
           customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
           players: sanitizePlayers(data.players, s.players),
           deck: Array.isArray(data.deck) ? sanitizeDeck(data.deck) : s.deck,
-          currentIndex: safeInt(data.currentIndex, s.currentIndex, 0, 30),
+          currentIndex: safeInt(data.currentIndex, s.currentIndex, 0, 32),
           answers: data.answers && typeof data.answers === 'object' ? data.answers : {},
           openVotes: data.openVotes && typeof data.openVotes === 'object' ? data.openVotes : {},
           lastRoundResult: sanitizeRoundResult(data.lastRoundResult),
@@ -373,6 +439,66 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
         });
         if (cleanScreen === 'play' && cleanPhase === 'question') startTimer();
         else stopTimer();
+        return;
+      }
+
+      if (type === 'SPY_ROLE') {
+        soundFx.joined();
+        const dur = safeInt(data.durationSec, 180, 60, 600);
+        gameStore.setState({
+          screen: 'play',
+          isSpy: true,
+          players: sanitizePlayers(data.players, s.players),
+          spyState: {
+            phase: 'discuss',
+            categoryLabel: sanitizeText(data.categoryLabel || '', 40),
+            starterQuestion: sanitizeText(data.starterQuestion || '', 160),
+            myIsSpy: Boolean(data.isSpy),
+            myWord: data.isSpy ? '' : sanitizeText(data.word || '', 60),
+            cardVisible: false,
+            durationSec: dur,
+            startedAt: Date.now(),
+            timeLeft: dur,
+            votes: {},
+            spyIds: [],
+            guessOptions: [],
+            secretWord: '',
+            winner: null,
+            resultHeadline: '',
+          },
+        });
+        if (typeof onGuestSpyTimerStart === 'function') onGuestSpyTimerStart();
+        return;
+      }
+
+      if (type === 'SPY_STATE') {
+        const cur = s.spyState || {};
+        const nextPhase = ['discuss', 'vote', 'spy_guess', 'result'].includes(data.phase) ? data.phase : cur.phase;
+        if (nextPhase !== 'discuss' && typeof onSpyTimerStop === 'function') onSpyTimerStop();
+        const cleanVotes = {};
+        if (data.votes && typeof data.votes === 'object') {
+          for (const [k, v] of Object.entries(data.votes).slice(0, 14)) {
+            cleanVotes[sanitizeText(k, 48)] = sanitizeText(v, 48);
+          }
+        }
+        gameStore.setState({
+          spyState: {
+            ...cur,
+            phase: nextPhase,
+            votes: cleanVotes,
+            spyIds: Array.isArray(data.spyIds) ? data.spyIds.slice(0, 4).map((id) => sanitizeText(id, 48)) : (cur.spyIds || []),
+            guessOptions: Array.isArray(data.guessOptions) ? data.guessOptions.slice(0, 8).map((w) => sanitizeText(w, 60)) : (cur.guessOptions || []),
+            secretWord: nextPhase === 'result' ? sanitizeText(data.secretWord || '', 60) : '',
+            winner: ['crew', 'spy'].includes(data.winner) ? data.winner : null,
+            resultHeadline: sanitizeText(data.resultHeadline || '', 160),
+          },
+        });
+        if (nextPhase === 'result') {
+          soundFx.match();
+          burstCelebration(50);
+        } else if (nextPhase === 'vote' || nextPhase === 'spy_guess') {
+          soundFx.pop();
+        }
         return;
       }
 
@@ -428,9 +554,11 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       }
 
       if (type === 'NEXT_ROUND') {
-        const continued = gameStore.nextRound();
+        const tbQ = data.tieBreakerQuestion ? sanitizeQuestion(data.tieBreakerQuestion, s.deck.length) : null;
+        const { continued } = gameStore.nextRound(tbQ);
         if (continued) {
           soundFx.tap();
+          if (tbQ) showToast('تعادل مثير! جولة فاصلة لحسم الصدارة!', 'gold');
           startTimer();
         } else {
           stopTimer();

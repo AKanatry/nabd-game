@@ -29,6 +29,10 @@ export function makePlayer(id, name, idx, isHost = false, vipSlot = null) {
     name: (name || vipSlot?.label || `لاعب ${idx + 1}`).trim().slice(0, 18),
     color: vipSlot?.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
     isHost,
+    team: idx % 2 === 0 ? 'red' : 'gold',
+    hearts: 3,
+    eliminated: false,
+    lifelines: { fifty: true, time: true, double: true },
     vipSlotId: vipSlot?.id || null,
     vipLabel: vipSlot?.label || null,
     score: 0,
@@ -69,11 +73,21 @@ export function createInitialState() {
     localPlayerCount: 3, // Same-device players (2..8)
     localNames: loadDefaultLocalNames(8),
 
-    // Categories, Difficulty & Timer Settings
+    // Categories, Mode, Difficulty & Timer Settings
     selectedCats: ['all'],
+    gameMode: 'classic', // 'classic' | 'teams' | 'survival'
     difficulty: 'all', // 'all' | 'easy' | 'medium' | 'hard'
     customTimerSec: 0, // 0 = auto default per mode, or 10 | 15 | 20 | 30 | 45
     roundCount: 10,
+
+    // Spy / Imposter Game Mode
+    isSpy: false,
+    spyCat: 'spy_all',
+    spyDurationSec: 180,
+    spyPlayerCount: 4,
+    showSpyGate: false,
+    spyGateMode: 'local', // 'local' | 'online'
+    spyState: null,
 
     // Dedicated Kids Educational & Riddles Section
     isKids: false,
@@ -110,10 +124,14 @@ export function createInitialState() {
     answers: {}, // { [playerId]: { value, timeMs } }
     openVotes: {}, // { [voterId]: targetPlayerId }
     customCountByPlayer: {}, // anti-spam cap: max 3 custom Qs per player per match
+    fiftyEliminated: [], // option IDs eliminated by current player's 50:50 lifeline
+    personalDoubles: {}, // { [playerId]: true } for x2 personal lifeline this round
+    tieBreakersUsed: 0,
     lastRoundResult: null,
     history: [],
 
     showCustomModal: false,
+    canInstallPwa: false,
   };
 }
 
@@ -176,7 +194,83 @@ export class GameStore {
   }
 
   getRankedPlayers() {
-    return [...this.state.players].sort((a, b) => b.score - a.score || b.bestStreak - a.bestStreak);
+    const isSurvival = this.state.gameMode === 'survival' && !this.state.isVip;
+    return [...this.state.players].sort((a, b) => {
+      if (isSurvival && Boolean(a.eliminated) !== Boolean(b.eliminated)) {
+        return a.eliminated ? 1 : -1;
+      }
+      return b.score - a.score || (isSurvival ? (b.hearts || 0) - (a.hearts || 0) : 0) || b.bestStreak - a.bestStreak;
+    });
+  }
+
+  getTeamScores() {
+    let red = 0;
+    let gold = 0;
+    for (const p of this.state.players) {
+      if (p.team === 'gold') gold += p.score || 0;
+      else red += p.score || 0;
+    }
+    return { red, gold };
+  }
+
+  togglePlayerTeam(playerId) {
+    const nextPlayers = this.state.players.map((p) =>
+      p.id === playerId ? { ...p, team: p.team === 'gold' ? 'red' : 'gold' } : p
+    );
+    this.setState({ players: nextPlayers });
+    return nextPlayers;
+  }
+
+  getNextAliveLocalIndex(fromIdx = 0) {
+    for (let i = fromIdx; i < this.state.players.length; i++) {
+      if (!this.state.players[i]?.eliminated) return i;
+    }
+    return -1;
+  }
+
+  useLifeline(playerId, kind) {
+    const q = this.currentQuestion;
+    const player = this.state.players.find((p) => p.id === playerId);
+    if (!q || !player || player.eliminated || this.state.phase !== 'question') return null;
+    if (!player.lifelines || !player.lifelines[kind]) return null;
+
+    const markUsed = () =>
+      this.state.players.map((p) =>
+        p.id === playerId ? { ...p, lifelines: { ...p.lifelines, [kind]: false } } : p
+      );
+
+    if (kind === 'fifty') {
+      if (q.type !== 'trivia' || !Array.isArray(q.options) || q.options.length < 4) return null;
+      if (this.state.fiftyEliminated.length > 0) return null;
+      const wrong = q.options.filter((o) => o !== q.answer);
+      const shuffled = [...wrong].sort(() => Math.random() - 0.5);
+      const eliminated = shuffled.slice(0, 2);
+      this.setState({
+        players: markUsed(),
+        fiftyEliminated: eliminated,
+      });
+      return { kind: 'fifty', eliminated };
+    }
+
+    if (kind === 'time') {
+      this.setState({
+        players: markUsed(),
+        roundDurationSec: this.state.roundDurationSec + 10,
+        timeLeft: this.state.timeLeft + 10,
+      });
+      return { kind: 'time', addedSec: 10 };
+    }
+
+    if (kind === 'double') {
+      if (this.state.personalDoubles[playerId]) return null;
+      this.setState({
+        players: markUsed(),
+        personalDoubles: { ...this.state.personalDoubles, [playerId]: true },
+      });
+      return { kind: 'double' };
+    }
+
+    return null;
   }
 
   startMatch(customDeck = null) {
@@ -189,8 +283,12 @@ export class GameStore {
             ? buildEnglishDeck(this.state.engCat, this.state.roundCount, this.state.difficulty)
             : buildFreshDeck(this.state.selectedCats, this.state.roundCount, this.state.difficulty, this.state.players.length)
     );
-    const resetPlayers = this.state.players.map((p) => ({
+    const resetPlayers = this.state.players.map((p, idx) => ({
       ...p,
+      team: p.team || (idx % 2 === 0 ? 'red' : 'gold'),
+      hearts: 3,
+      eliminated: false,
+      lifelines: { fifty: true, time: true, double: true },
       score: 0,
       streak: 0,
       bestStreak: 0,
@@ -215,6 +313,9 @@ export class GameStore {
       answers: {},
       openVotes: {},
       customCountByPlayer: {},
+      fiftyEliminated: [],
+      personalDoubles: {},
+      tieBreakersUsed: 0,
       lastRoundResult: null,
       history: [],
       errorMsg: '',
@@ -241,8 +342,8 @@ export class GameStore {
   }
 
   allPlayersAnswered(answersObj = this.state.answers) {
-    return this.state.players.length > 0 &&
-      this.state.players.every((p) => answersObj[p.id] !== undefined);
+    const active = this.state.players.filter((p) => !p.eliminated);
+    return active.length > 0 && active.every((p) => answersObj[p.id] !== undefined);
   }
 
   evaluateRound() {
@@ -251,6 +352,7 @@ export class GameStore {
     const answers = this.state.answers;
     const mult = q.wildcard && WILDCARDS[q.wildcard] ? WILDCARDS[q.wildcard].multiplier : 1;
     const maxTimeMs = this.getQuestionTime(q) * 1000;
+    const isSurvival = this.state.gameMode === 'survival' && !this.state.isVip;
 
     let winningKey = null;
     let headline = '';
@@ -261,6 +363,7 @@ export class GameStore {
       headline = `الإجابة الصحيحة: ${q.answer}`;
     } else if (q.type === 'who' || q.type === 'poll') {
       for (const p of this.state.players) {
+        if (p.eliminated) continue;
         const val = answers[p.id]?.value;
         if (val) tally[val] = (tally[val] || 0) + 1;
       }
@@ -283,6 +386,18 @@ export class GameStore {
 
     const perPlayer = {};
     const updatedPlayers = this.state.players.map((p) => {
+      if (p.eliminated) {
+        perPlayer[p.id] = {
+          value: '',
+          label: 'مُقصى (مشاهد)',
+          won: false,
+          earned: 0,
+          lostHeart: false,
+          eliminated: true,
+        };
+        return p;
+      }
+
       const ans = answers[p.id];
       const val = ans?.value ?? '';
       let won = false;
@@ -309,16 +424,33 @@ export class GameStore {
         if (won) earned = 50;
       }
 
+      const personalMult = this.state.personalDoubles[p.id] ? 2 : 1;
+      if (earned > 0 && personalMult > 1) earned *= personalMult;
+
+      let nextHearts = p.hearts ?? 3;
+      let lostHeart = false;
+      let nowEliminated = false;
+      if (isSurvival && q.type === 'trivia' && !won) {
+        nextHearts = Math.max(0, nextHearts - 1);
+        lostHeart = true;
+        if (nextHearts === 0) nowEliminated = true;
+      }
+
       const nextStreak = won ? p.streak + 1 : 0;
       perPlayer[p.id] = {
         value: val,
         label: this.resolveLabel(q, val),
         won,
         earned,
+        doubled: personalMult > 1 && earned > 0,
+        lostHeart,
+        eliminated: nowEliminated,
       };
 
       return {
         ...p,
+        hearts: nextHearts,
+        eliminated: nowEliminated,
         score: p.score + earned,
         streak: nextStreak,
         bestStreak: Math.max(p.bestStreak, nextStreak),
@@ -380,26 +512,90 @@ export class GameStore {
     return q;
   }
 
-  nextRound() {
-    const nextIdx = this.state.currentIndex + 1;
-    if (nextIdx >= this.state.deck.length) {
-      this.setState({ screen: 'summary' });
-      return false;
+  needsTieBreaker() {
+    if (this.state.isVip || this.state.players.length < 2 || this.state.tieBreakersUsed >= 2) return false;
+    if (this.state.gameMode === 'teams') {
+      const { red, gold } = this.getTeamScores();
+      return red === gold;
     }
-    const q = this.state.deck[nextIdx];
+    const ranked = this.getRankedPlayers();
+    if (ranked.length < 2) return false;
+    if (this.state.gameMode === 'survival') {
+      const alive = ranked.filter((p) => !p.eliminated);
+      if (alive.length <= 1) return false;
+      return alive[0].score === alive[1].score && alive[0].hearts === alive[1].hearts;
+    }
+    return ranked[0].score === ranked[1].score;
+  }
+
+  buildTieBreakerQuestion() {
+    const pool = this.state.isKids
+      ? buildKidsDeck(this.state.kidsCat, 1, this.state.difficulty)
+      : this.state.isEnglish
+        ? buildEnglishDeck(this.state.engCat, 1, this.state.difficulty)
+        : buildFreshDeck(this.state.selectedCats, 1, this.state.difficulty, 1);
+    const base = pool[0];
+    if (!base) return null;
+    return {
+      ...base,
+      id: `tb-${Date.now()}-${base.id}`,
+      wildcard: 'lightning',
+      isTieBreaker: true,
+    };
+  }
+
+  nextRound(injectedTieBreaker = null) {
+    const isSurvival = this.state.gameMode === 'survival' && !this.state.isVip;
+    if (isSurvival && this.state.players.length >= 2) {
+      const alive = this.state.players.filter((p) => !p.eliminated);
+      if (alive.length <= 1) {
+        this.setState({ screen: 'summary', fiftyEliminated: [], personalDoubles: {} });
+        return { continued: false, tieBreaker: null };
+      }
+    }
+
+    let nextDeck = this.state.deck;
+    let nextTieCount = this.state.tieBreakersUsed;
+    let spawnedTieBreaker = null;
+    const nextIdx = this.state.currentIndex + 1;
+
+    if (injectedTieBreaker && nextIdx >= nextDeck.length) {
+      nextDeck = [...nextDeck, injectedTieBreaker];
+      nextTieCount += 1;
+      spawnedTieBreaker = injectedTieBreaker;
+    } else if (nextIdx >= nextDeck.length && this.needsTieBreaker()) {
+      const tb = this.buildTieBreakerQuestion();
+      if (tb) {
+        nextDeck = [...nextDeck, tb];
+        nextTieCount += 1;
+        spawnedTieBreaker = tb;
+      }
+    }
+
+    if (nextIdx >= nextDeck.length) {
+      this.setState({ screen: 'summary', fiftyEliminated: [], personalDoubles: {} });
+      return { continued: false, tieBreaker: null };
+    }
+
+    const q = nextDeck[nextIdx];
     const dur = this.getQuestionTime(q);
+    const firstAlive = this.getNextAliveLocalIndex(0);
     this.setState({
+      deck: nextDeck,
+      tieBreakersUsed: nextTieCount,
       currentIndex: nextIdx,
       phase: 'question',
-      localTurnIndex: 0,
+      localTurnIndex: firstAlive >= 0 ? firstAlive : 0,
       roundStartedAt: Date.now(),
       roundDurationSec: dur,
       timeLeft: dur,
       answers: {},
       openVotes: {},
+      fiftyEliminated: [],
+      personalDoubles: {},
       lastRoundResult: null,
     });
-    return true;
+    return { continued: true, tieBreaker: spawnedTieBreaker };
   }
 }
 

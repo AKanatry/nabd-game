@@ -17,6 +17,17 @@ import { renderHome } from './ui/screenHome.js';
 import { renderLobby } from './ui/screenLobby.js';
 import { renderPlay } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
+import { generateAndShareWinnerCard } from './ui/shareCard.js';
+import {
+  startSpyTimer,
+  stopSpyTimer,
+  startLocalSpyRound,
+  startOnlineSpyRound,
+  spyStartVote,
+  spyCastVote,
+  spyFinishVote,
+  spyGuessWord,
+} from './engine/spyController.js';
 
 const appEl = document.getElementById('app');
 const urlParams = new URLSearchParams(window.location.search);
@@ -24,6 +35,25 @@ let joinCodeDraft = (urlParams.get('room') || '').replace(/\D/g, '').slice(0, 4)
 let countdownId = null;
 let lastLocalReactionAt = 0;
 let actionLock = false;
+let deferredInstallPrompt = null;
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  gameStore.setState({ canInstallPwa: true });
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  gameStore.setState({ canInstallPwa: false });
+  showToast('تم تثبيت شلتنا كتطبيق على جهازك!', 'gold');
+});
 
 function stopTimer() {
   if (countdownId) {
@@ -72,7 +102,8 @@ function handleTimeExpired() {
     return;
   }
 
-  if (s.answers[s.myId] === undefined) {
+  const me = s.players.find((p) => p.id === s.myId);
+  if (me && !me.eliminated && s.answers[s.myId] === undefined) {
     gameStore.recordAnswer(s.myId, openDraft);
     if (s.role === 'guest') {
       peerRoom.sendToHost('SUBMIT_ANSWER', { value: openDraft, roundIndex: s.currentIndex });
@@ -145,7 +176,8 @@ function patchAnswerProgress() {
   const s = gameStore.state;
   const countEl = document.getElementById('hud-answered-count');
   if (countEl) {
-    countEl.textContent = `${Object.keys(s.answers).length}/${s.players.length}`;
+    const activeTotal = s.players.filter((p) => !p.eliminated).length || s.players.length;
+    countEl.textContent = `${Object.keys(s.answers).length}/${activeTotal}`;
   }
   const waitGrid = document.getElementById('waiting-roster');
   if (waitGrid) {
@@ -163,7 +195,17 @@ function patchAnswerProgress() {
   }
 }
 
-bindRoomHandlers({ startTimer, stopTimer, finalizeReveal, triggerHostReveal, patchAnswerProgress });
+bindRoomHandlers({
+  startTimer,
+  stopTimer,
+  finalizeReveal,
+  triggerHostReveal,
+  patchAnswerProgress,
+  onHostSpyVote: spyCastVote,
+  onHostSpyGuess: spyGuessWord,
+  onGuestSpyTimerStart: startSpyTimer,
+  onSpyTimerStop: stopSpyTimer,
+});
 
 function render() {
   // Preserve open-answer text input & focus if user is typing when a rare re-render happens (e.g. mute toggle)
@@ -188,7 +230,12 @@ function render() {
         <span>شلتنا</span>
       </button>
       <div class="topbar-actions">
-        ${s.isVip && s.screen !== 'home' ? `
+        ${s.isSpy && s.screen !== 'home' ? `
+          <span class="pill is-crimson tabular">
+            ${icon('eye', 13)}
+            <span>${s.playMode === 'online' && s.roomCode ? `الجاسوس #${s.roomCode}` : 'لعبة الجاسوس'}</span>
+          </span>
+        ` : s.isVip && s.screen !== 'home' ? `
           <span class="pill is-gold tabular">
             ${icon('crown', 13)}
             <span>VIP • ${s.players.length}/8</span>
@@ -209,6 +256,17 @@ function render() {
             <span>#${s.roomCode} • ${s.players.length}/${s.maxPlayers}</span>
           </span>
         ` : '')}
+        ${s.canInstallPwa && s.screen === 'home' ? `
+          <button
+            type="button"
+            class="btn btn-gold btn-sm"
+            style="min-height:36px;padding:6px 10px;font-size:0.78rem"
+            data-action="install-pwa"
+          >
+            ${icon('download', 14)}
+            <span>تثبيت</span>
+          </button>
+        ` : ''}
         <button
           type="button"
           class="icon-btn"
@@ -331,6 +389,13 @@ appEl.addEventListener('click', async (e) => {
   if (action === 'toggle-mute') {
     soundFx.toggleMute();
     render();
+  } else if (action === 'install-pwa') {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch {}
+      deferredInstallPrompt = null;
+      gameStore.setState({ canInstallPwa: false });
+    }
   } else if (action === 'brand-home' && s.screen !== 'home') {
     if (s.screen === 'play' && !window.confirm('هل تريد الخروج من الجولة الحالية؟')) return;
     leaveToHome();
@@ -359,6 +424,115 @@ appEl.addEventListener('click', async (e) => {
     }
     gameStore.setState({ selectedCats: next });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-game-mode') {
+    soundFx.tap();
+    const gm = ['classic', 'teams', 'survival'].includes(btn.dataset.mode) ? btn.dataset.mode : 'classic';
+    gameStore.setState({ gameMode: gm });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'toggle-player-team') {
+    if (s.role !== 'host') return;
+    soundFx.tap();
+    gameStore.togglePlayerTeam(btn.dataset.player);
+    if (s.screen === 'lobby') syncLobbyToAllGuests();
+  } else if (action === 'use-lifeline') {
+    const kind = btn.dataset.kind;
+    const activeId = gameStore.activePlayerId;
+    const res = gameStore.useLifeline(activeId, kind);
+    if (!res) return;
+    soundFx.pop();
+    if (s.playMode === 'online' && s.role === 'guest') {
+      peerRoom.sendToHost('USE_LIFELINE', { kind, roundIndex: s.currentIndex });
+    }
+    if (kind === 'fifty') showToast('50:50 — تم حذف إجابتين خاطئتين!', 'gold');
+    else if (kind === 'time') showToast('+10 ثوانٍ إضافية للتفكير!', 'gold');
+    else if (kind === 'double') showToast('بطاقة ×2 مُفعّلة — نقاطك مضاعفة لهذه الجولة!', 'gold');
+  } else if (action === 'share-winner-card') {
+    soundFx.pop();
+    const ranked = gameStore.getRankedPlayers();
+    const teamScores = s.gameMode === 'teams' && !s.isVip ? gameStore.getTeamScores() : null;
+    const outcome = await generateAndShareWinnerCard(s, ranked, teamScores);
+    if (outcome === 'downloaded') showToast('تم حفظ بطاقة الفوز كصورة — شاركها مع الشلة!', 'gold');
+    else if (outcome === 'shared') showToast('تمت مشاركة بطاقة الفوز بنجاح!', 'gold');
+  } else if (action === 'open-spy-gate') {
+    soundFx.tap();
+    gameStore.setState({ showSpyGate: true, errorMsg: '' });
+  } else if (action === 'close-spy-gate' || (action === 'close-spy-gate-bg' && e.target === btn)) {
+    gameStore.setState({ showSpyGate: false });
+  } else if (action === 'set-spy-gate-mode') {
+    soundFx.tap();
+    gameStore.setState({ spyGateMode: btn.dataset.mode });
+  } else if (action === 'select-spy-cat') {
+    soundFx.tap();
+    gameStore.setState({ spyCat: btn.dataset.cat });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-spy-duration') {
+    soundFx.tap();
+    gameStore.setState({ spyDurationSec: Number(btn.dataset.seconds) || 180 });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-spy-count') {
+    soundFx.tap();
+    gameStore.setState({ spyPlayerCount: Number(btn.dataset.count) || 4 });
+  } else if (action === 'start-spy-local') {
+    soundFx.joined();
+    const count = Math.min(8, Math.max(3, s.spyPlayerCount || 4));
+    const players = Array.from({ length: count }, (_, i) =>
+      makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
+    );
+    gameStore.setState({
+      isSpy: true,
+      isKids: false,
+      isEnglish: false,
+      isVip: false,
+      showSpyGate: false,
+      players,
+      playMode: 'local',
+      role: 'host',
+      myId: players[0].id,
+    });
+    startLocalSpyRound();
+  } else if (action === 'create-spy-room') {
+    await createOnlineRoom({ isSpy: true });
+  } else if (action === 'start-spy-online') {
+    soundFx.joined();
+    startOnlineSpyRound();
+  } else if (action === 'spy-show-card') {
+    soundFx.tap();
+    if (s.spyState) gameStore.setState({ spyState: { ...s.spyState, cardVisible: true } });
+  } else if (action === 'spy-next-card') {
+    soundFx.tap();
+    const spy = s.spyState;
+    if (!spy) return;
+    if (spy.revealIdx + 1 < s.players.length) {
+      gameStore.setState({ spyState: { ...spy, revealIdx: spy.revealIdx + 1, cardVisible: false } });
+    } else {
+      gameStore.setState({
+        spyState: {
+          ...spy,
+          phase: 'discuss',
+          cardVisible: false,
+          startedAt: Date.now(),
+          timeLeft: spy.durationSec || 180,
+        },
+      });
+      startSpyTimer();
+    }
+  } else if (action === 'spy-toggle-my-card') {
+    soundFx.tap();
+    if (s.spyState) gameStore.setState({ spyState: { ...s.spyState, cardVisible: !s.spyState.cardVisible } });
+  } else if (action === 'spy-start-vote') {
+    soundFx.pop();
+    spyStartVote();
+  } else if (action === 'spy-cast-vote') {
+    spyCastVote(s.myId, btn.dataset.target);
+  } else if (action === 'spy-finish-vote') {
+    soundFx.pop();
+    spyFinishVote();
+  } else if (action === 'spy-guess-word') {
+    spyGuessWord(s.myId, btn.dataset.word);
+  } else if (action === 'spy-rematch') {
+    soundFx.joined();
+    if (s.playMode === 'local') startLocalSpyRound();
+    else startOnlineSpyRound();
   } else if (action === 'select-difficulty') {
     soundFx.tap();
     const diff = ['all', 'easy', 'medium', 'hard'].includes(btn.dataset.difficulty) ? btn.dataset.difficulty : 'all';
@@ -391,11 +565,13 @@ appEl.addEventListener('click', async (e) => {
     await copyText(s.roomCode, `تم نسخ الكود ${s.roomCode}`);
   } else if (action === 'share-whatsapp') {
     soundFx.tap();
-    const msg = s.isKids
-      ? `تعالوا نلعب قسم الأطفال التعليمي وألغاز الذكاء في شلتنا! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
-      : s.isEnglish
-        ? `Join our English Trivia challenge on Shillatna! Room code: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
-        : `تعالوا نلعب تحدي شلتنا أونلاين! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`;
+    const msg = s.isSpy
+      ? `تعالوا نلعب لعبة الجاسوس (الدخيل بالشلة) أونلاين في شلتنا! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
+      : s.isKids
+        ? `تعالوا نلعب قسم الأطفال التعليمي وألغاز الذكاء في شلتنا! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
+        : s.isEnglish
+          ? `Join our English Trivia challenge on Shillatna! Room code: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`
+          : `تعالوا نلعب تحدي شلتنا أونلاين! كود الغرفة: ${s.roomCode}\n${getInviteUrl(s.roomCode)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'start-local') {
     soundFx.joined();
@@ -519,10 +695,14 @@ appEl.addEventListener('click', async (e) => {
     actionLock = true;
     setTimeout(() => { actionLock = false; }, 350);
     soundFx.tap();
-    if (s.playMode === 'online') peerRoom.broadcast('NEXT_ROUND', {});
-    const continued = gameStore.nextRound();
-    if (continued) startTimer();
-    else {
+    const { continued, tieBreaker } = gameStore.nextRound();
+    if (s.playMode === 'online') {
+      peerRoom.broadcast('NEXT_ROUND', { tieBreakerQuestion: tieBreaker || null });
+    }
+    if (continued) {
+      if (tieBreaker) showToast('تعادل مثير! جولة فاصلة لحسم الصدارة!', 'gold');
+      startTimer();
+    } else {
       stopTimer();
       soundFx.match();
       burstCelebration(60);
@@ -576,7 +756,7 @@ appEl.addEventListener('click', async (e) => {
   }
 });
 
-async function createOnlineRoom({ isKids = false, isEnglish = false } = {}) {
+async function createOnlineRoom({ isKids = false, isEnglish = false, isSpy = false } = {}) {
   if (gameStore.state.connecting) return;
   soundFx.tap();
   const name = (gameStore.state.myName || '').trim() || (isKids ? 'البطل' : isEnglish ? 'Host' : 'القائد');
@@ -588,9 +768,12 @@ async function createOnlineRoom({ isKids = false, isEnglish = false } = {}) {
     myName: name,
     isKids,
     isEnglish,
+    isSpy,
     isVip: false,
     showKidsGate: false,
     showEnglishGate: false,
+    showSpyGate: false,
+    spyState: null,
     players: [hostPlayer],
     connecting: true,
     errorMsg: '',
@@ -604,11 +787,11 @@ async function createOnlineRoom({ isKids = false, isEnglish = false } = {}) {
       connecting: false,
     });
     showToast(
-      isKids ? `غرفة الأطفال مفتوحة بالكود #${code}` : isEnglish ? `غرفة English Trivia مفتوحة بالكود #${code}` : `غرفة شلتنا مفتوحة بالكود #${code}`,
+      isSpy ? `غرفة الجاسوس مفتوحة بالكود #${code}` : isKids ? `غرفة الأطفال مفتوحة بالكود #${code}` : isEnglish ? `غرفة English Trivia مفتوحة بالكود #${code}` : `غرفة شلتنا مفتوحة بالكود #${code}`,
       'gold'
     );
   } catch (err) {
-    gameStore.setState({ isKids: false, isEnglish: false, connecting: false, errorMsg: err.message });
+    gameStore.setState({ isKids: false, isEnglish: false, isSpy: false, connecting: false, errorMsg: err.message });
   }
 }
 
@@ -621,6 +804,8 @@ async function joinOnlineRoom() {
     role: 'guest',
     isKids: false,
     isEnglish: false,
+    isSpy: false,
+    spyState: null,
     isVip: false,
     myName: name,
     connecting: true,
@@ -672,10 +857,10 @@ function handlePickAnswer(value) {
 
 function advanceLocalTurnOrReveal() {
   const s = gameStore.state;
-  const nextIdx = s.localTurnIndex + 1;
-  if (nextIdx < s.players.length) {
+  const nextIdx = gameStore.getNextAliveLocalIndex(s.localTurnIndex + 1);
+  if (nextIdx >= 0 && nextIdx < s.players.length) {
     stopTimer();
-    gameStore.setState({ phase: 'pass', localTurnIndex: nextIdx });
+    gameStore.setState({ phase: 'pass', localTurnIndex: nextIdx, fiftyEliminated: [] });
   } else {
     finalizeReveal();
   }
@@ -811,6 +996,7 @@ async function handleVipGuestJoin(rawName) {
 
 function leaveToHome() {
   stopTimer();
+  stopSpyTimer();
   const s = gameStore.state;
   if (s.isVip && s.role === 'host' && s.vipHostToken) {
     revokeVipInviteServer(s.vipHostToken);
@@ -825,8 +1011,13 @@ function leaveToHome() {
     isVip: false,
     isKids: false,
     isEnglish: false,
+    isSpy: false,
     showKidsGate: false,
     showEnglishGate: false,
+    showSpyGate: false,
+    spyState: null,
+    fiftyEliminated: [],
+    personalDoubles: {},
     vipSlot: null,
     vipHostToken: '',
     vipInviteKey: '',

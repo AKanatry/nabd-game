@@ -33,6 +33,10 @@ import {
   Smile,
   X,
   RefreshCw,
+  Heart,
+  Shield,
+  Download,
+  Scissors,
 } from 'lucide';
 
 const ICON_MAP = {
@@ -70,6 +74,10 @@ const ICON_MAP = {
   smile: Smile,
   close: X,
   refresh: RefreshCw,
+  heart: Heart,
+  shield: Shield,
+  download: Download,
+  scissors: Scissors,
 };
 
 export function icon(name, size = 18, strokeWidth = 2.1, cls = '') {

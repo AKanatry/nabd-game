@@ -5,11 +5,21 @@ export function renderSummary(state, store) {
   const ranked = store.getRankedPlayers();
   const winner = ranked[0];
   const canRestart = state.playMode === 'local' || state.role === 'host';
-  const titleBadge = state.isKids
-    ? 'بطل مغامرة الأطفال'
-    : state.isEnglish
-      ? 'English Trivia Champion'
-      : 'زعيم الشلة لهذه الجلسة';
+  const isTeams = state.gameMode === 'teams' && !state.isVip;
+  const isSurvival = state.gameMode === 'survival' && !state.isVip;
+  const teamScores = isTeams ? store.getTeamScores() : null;
+  const winningTeamText = isTeams
+    ? (teamScores.red > teamScores.gold ? 'الفريق القرمزي' : teamScores.gold > teamScores.red ? 'الفريق الذهبي' : 'تعادل الفريقين!')
+    : '';
+  const titleBadge = isTeams
+    ? 'بطل تحدي الفرق'
+    : isSurvival
+      ? 'الناجي الأخير في طور البقاء'
+      : state.isKids
+        ? 'بطل مغامرة الأطفال'
+        : state.isEnglish
+          ? 'English Trivia Champion'
+          : 'زعيم الشلة لهذه الجلسة';
 
   // Compute fun group awards
   const fastest = [...ranked]
@@ -25,12 +35,30 @@ export function renderSummary(state, store) {
       <div class="panel stack-md">
         <div class="hero-header">
           <span class="pill ${state.isKids ? 'is-kids' : state.isEnglish ? 'is-eng' : 'is-gold'}">
-            ${icon(state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
+            ${icon(isTeams ? 'shield' : isSurvival ? 'heart' : state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
             <span>${titleBadge}</span>
           </span>
-          <h1 class="hero-title"><span>${escapeHtml(winner?.name || 'بطل الشلة')}</span></h1>
-          <p class="hero-sub tabular">جمع ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!</p>
+          <h1 class="hero-title"><span>${escapeHtml(isTeams ? winningTeamText : (winner?.name || 'بطل الشلة'))}</span></h1>
+          <p class="hero-sub tabular">
+            ${isTeams
+              ? `القرمزي ${teamScores.red} نقطة — الذهبي ${teamScores.gold} نقطة`
+              : `جمع ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!`}
+          </p>
         </div>
+
+        ${isTeams && teamScores ? `
+          <div class="team-scoreboard">
+            <div class="team-score-pill is-red-team">
+              <span>الفريق القرمزي</span>
+              <strong class="tabular">${teamScores.red}</strong>
+            </div>
+            <span style="font-size:0.8rem;color:var(--text-muted);font-weight:900">VS</span>
+            <div class="team-score-pill is-gold-team">
+              <span>الفريق الذهبي</span>
+              <strong class="tabular">${teamScores.gold}</strong>
+            </div>
+          </div>
+        ` : ''}
 
         ${ranked.length >= 2 ? `
           <div class="podium-grid">
@@ -77,6 +105,8 @@ export function renderSummary(state, store) {
               <div style="display:flex;align-items:center;gap:9px">
                 <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <strong>${escapeHtml(p.name)}</strong>
+                ${isTeams ? `<span class="team-badge ${p.team === 'gold' ? 'is-gold-team' : 'is-red-team'}">${p.team === 'gold' ? 'ذهبي' : 'قرمزي'}</span>` : ''}
+                ${isSurvival ? `<span class="pill ${p.eliminated ? 'is-crimson' : 'is-live'}" style="padding:1px 6px;font-size:0.7rem">${p.eliminated ? 'مُقصى' : `❤ ${p.hearts}`}</span>` : ''}
               </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <span class="pill tabular" style="font-size:0.74rem">صح: ${p.correctCount}</span>
@@ -101,6 +131,10 @@ export function renderSummary(state, store) {
         </div>
 
         <div class="stack-sm">
+          <button type="button" class="btn btn-gold" data-action="share-winner-card">
+            ${icon('download', 18)}
+            <span>مشاركة / حفظ بطاقة الفوز (صورة)</span>
+          </button>
           ${canRestart ? `
             <button type="button" class="btn btn-primary" data-action="rematch">
               ${icon('replay', 18)}

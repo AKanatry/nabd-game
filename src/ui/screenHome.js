@@ -2,8 +2,36 @@ import { CATEGORIES, DIFFICULTIES, TIMER_OPTIONS } from '../data/categories.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { renderSpyGateModal } from './screenSpy.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
+
+export function renderGameModePicker(gameMode = 'classic', editable = true, activeBtnClass = 'btn-primary') {
+  const modes = [
+    { id: 'classic', label: 'فردي', ic: 'trophy' },
+    { id: 'teams', label: 'فرق', ic: 'shield' },
+    { id: 'survival', label: 'البقاء (3 قلوب)', ic: 'heart' },
+  ];
+  return `
+    <div class="row-between" style="flex-wrap:wrap;gap:8px">
+      <span class="field-label">نظام اللعب</span>
+      <div class="count-pills">
+        ${modes.map((m) => `
+          <button
+            type="button"
+            class="btn btn-sm ${gameMode === m.id ? activeBtnClass : 'btn-ghost'}"
+            data-action="select-game-mode"
+            data-mode="${m.id}"
+            ${!editable ? 'disabled' : ''}
+          >
+            ${icon(m.ic, 14)}
+            <span>${m.label}</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
 
 export function renderDifficultyPicker(difficulty = 'all', editable = true, activeBtnClass = 'btn-primary') {
   return `
@@ -96,6 +124,17 @@ export function renderHome(state, initialJoinCode = '') {
         ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, seenCount)}
       </div>
 
+      <button type="button" class="spy-entry-card" data-action="open-spy-gate">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="spy-badge-box">${icon('eye', 24, 2.2)}</span>
+          <div>
+            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#fda4af">لعبة الجاسوس — الدخيل بالشلة</strong>
+            <span style="font-size:0.78rem;color:var(--text-secondary)">الكل يعرف الكلمة السرية إلا الجاسوس — اكشفوه قبل ما يكشفها!</span>
+          </div>
+        </div>
+        <span style="color:#fda4af;flex-shrink:0">${icon('target', 20)}</span>
+      </button>
+
       <button type="button" class="kids-entry-card" data-action="open-kids-gate">
         <div style="display:flex;align-items:center;gap:12px">
           <span class="kids-badge-box">${icon('smile', 24, 2.2)}</span>
@@ -126,6 +165,7 @@ export function renderHome(state, initialJoinCode = '') {
         <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('lock', 20)}</span>
       </button>
 
+      ${state.showSpyGate ? renderSpyGateModal(state) : ''}
       ${state.showKidsGate ? renderKidsGateModal(state) : ''}
       ${state.showEnglishGate ? renderEnglishGateModal(state) : ''}
       ${state.pendingVipInvite ? renderVipGuestInviteModal(state) : ''}
@@ -654,6 +694,7 @@ function renderLocalHome(state, seenCount) {
       </div>
 
       ${renderCategoryPicker(state.selectedCats, true)}
+      ${renderGameModePicker(state.gameMode, true, 'btn-primary')}
       ${renderDifficultyPicker(state.difficulty, true, 'btn-primary')}
       ${renderTimerPicker(state.customTimerSec, true, 'btn-primary')}
 
