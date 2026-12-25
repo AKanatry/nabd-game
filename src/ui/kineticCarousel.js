@@ -121,24 +121,51 @@ export function renderKineticCarouselHtml() {
                 role="group"
                 aria-label="${escapeHtml(m.title)}"
               >
-                <div class="kc-card-inner">
-                  <div class="kc-card-top">
-                    <span class="kc-card-num tabular">${m.indexLabel}</span>
-                    <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
+                <div class="kc-card-scene">
+                  <div class="kc-card-inner">
+                    <!-- Layer 1 (Back): Matte dark recessed base + parallax geometric vector pattern -->
+                    <div class="kc-layer-back" aria-hidden="true">
+                      <div class="kc-back-pattern">${m.patternSvg}</div>
+                      <div class="kc-back-vignette"></div>
+                    </div>
+
+                    <!-- Layer 2 (Frame): Crisp matte dark hollow outer frame with thin 1px border -->
+                    <div class="kc-layer-frame" aria-hidden="true">
+                      <span class="kc-frame-corner tl"></span>
+                      <span class="kc-frame-corner tr"></span>
+                      <span class="kc-frame-corner bl"></span>
+                      <span class="kc-frame-corner br"></span>
+                      <div class="kc-frame-sheen"></div>
+                    </div>
+
+                    <!-- Layer 3 (Front): Floating icon, title & UI accents suspended above surface -->
+                    <div class="kc-layer-front">
+                      <div class="kc-card-top">
+                        <span class="kc-card-num tabular">${m.indexLabel}</span>
+                        <span class="kc-accent-rail kc-float-breathe-line" style="--float-delay:${(idx * 0.42).toFixed(2)}s" aria-hidden="true"></span>
+                        <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
+                      </div>
+                      <div class="kc-art-frame">
+                        <div class="kc-icon-parallax">
+                          <div class="kc-float-breathe" style="--float-delay:${(idx * 0.37).toFixed(2)}s">
+                            ${m.svg}
+                          </div>
+                        </div>
+                      </div>
+                      <div class="kc-card-body">
+                        <h3 class="kc-card-title">${escapeHtml(m.title)}</h3>
+                        <p class="kc-card-sub">${escapeHtml(sub)}</p>
+                      </div>
+                      <button
+                        type="button"
+                        class="kc-card-cta"
+                        data-action="${m.action}"
+                      >
+                        <span>${escapeHtml(m.cta)}</span>
+                        <span aria-hidden="true">←</span>
+                      </button>
+                    </div>
                   </div>
-                  <div class="kc-art-frame">${m.svg}</div>
-                  <div class="kc-card-body">
-                    <h3 class="kc-card-title">${escapeHtml(m.title)}</h3>
-                    <p class="kc-card-sub">${escapeHtml(sub)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    class="kc-card-cta"
-                    data-action="${m.action}"
-                  >
-                    <span>${escapeHtml(m.cta)}</span>
-                    <span aria-hidden="true">←</span>
-                  </button>
                 </div>
               </article>
             `;
@@ -279,6 +306,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     if (isVortexIntro) return;
     if (e.target.closest('button.kc-card-cta')) return;
     if (activeTween) activeTween.kill();
+    resetAllTilts();
     dragging = true;
     movedPx = 0;
     startX = e.clientX;
@@ -373,6 +401,95 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   });
 
   const onResize = () => layout();
+
+  // 3-Layer 3D Parallax Hover Tilt (max ±10deg, spring-damped return, opposite back-pattern & same-direction front-icon parallax)
+  const tiltCleanups = [];
+  const resetAllTilts = () => {
+    tiltCleanups.forEach(({ reset }) => reset());
+  };
+
+  if (!reducedMotion) {
+    cards.forEach((card) => {
+      const inner = card.querySelector('.kc-card-inner');
+      const backPattern = card.querySelector('.kc-back-pattern');
+      const iconParallax = card.querySelector('.kc-icon-parallax');
+      if (!inner) return;
+
+      const setRotX = gsap.quickTo(inner, 'rotationX', { duration: 0.42, ease: 'power3.out' });
+      const setRotY = gsap.quickTo(inner, 'rotationY', { duration: 0.42, ease: 'power3.out' });
+      const setBackX = backPattern ? gsap.quickTo(backPattern, 'x', { duration: 0.46, ease: 'power3.out' }) : null;
+      const setBackY = backPattern ? gsap.quickTo(backPattern, 'y', { duration: 0.46, ease: 'power3.out' }) : null;
+      const setIconX = iconParallax ? gsap.quickTo(iconParallax, 'x', { duration: 0.36, ease: 'power3.out' }) : null;
+      const setIconY = iconParallax ? gsap.quickTo(iconParallax, 'y', { duration: 0.36, ease: 'power3.out' }) : null;
+
+      let active = false;
+
+      const reset = (immediate = false) => {
+        if (!active && !immediate) return;
+        active = false;
+        card.classList.remove('is-tilting');
+        gsap.killTweensOf([inner, backPattern, iconParallax].filter(Boolean));
+        if (immediate) {
+          gsap.set(inner, { rotationX: 0, rotationY: 0 });
+          if (backPattern) gsap.set(backPattern, { x: 0, y: 0 });
+          if (iconParallax) gsap.set(iconParallax, { x: 0, y: 0 });
+          return;
+        }
+        gsap.to(inner, { rotationX: 0, rotationY: 0, duration: 0.72, ease: 'elastic.out(1, 0.58)' });
+        if (backPattern) gsap.to(backPattern, { x: 0, y: 0, duration: 0.72, ease: 'elastic.out(1, 0.58)' });
+        if (iconParallax) gsap.to(iconParallax, { x: 0, y: 0, duration: 0.72, ease: 'elastic.out(1, 0.58)' });
+      };
+
+      const onCardPointerMove = (e) => {
+        if (e.pointerType === 'touch' || dragging || isVortexIntro) return;
+        const rect = card.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        const nx = px * 2 - 1; // -1 (left) -> +1 (right)
+        const ny = py * 2 - 1; // -1 (top)  -> +1 (bottom)
+
+        if (!active) {
+          active = true;
+          card.classList.add('is-tilting');
+        }
+
+        // Dynamic 3D tilt (max ±10deg)
+        setRotX(-ny * 10);
+        setRotY(nx * 10);
+
+        // Specular sheen tracking on hollow frame
+        inner.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+        inner.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+
+        // Opposite-direction parallax on Layer 1 background pattern
+        if (setBackX && setBackY) {
+          setBackX(-nx * 13);
+          setBackY(-ny * 11);
+        }
+        // Same-direction parallax on Layer 3 floating icon
+        if (setIconX && setIconY) {
+          setIconX(nx * 10);
+          setIconY(ny * 8);
+        }
+      };
+
+      const onCardPointerLeave = () => reset(false);
+
+      card.addEventListener('pointermove', onCardPointerMove);
+      card.addEventListener('pointerleave', onCardPointerLeave);
+      card.addEventListener('pointercancel', onCardPointerLeave);
+      tiltCleanups.push({
+        reset,
+        destroy: () => {
+          card.removeEventListener('pointermove', onCardPointerMove);
+          card.removeEventListener('pointerleave', onCardPointerLeave);
+          card.removeEventListener('pointercancel', onCardPointerLeave);
+          gsap.killTweensOf([inner, backPattern, iconParallax].filter(Boolean));
+        },
+      });
+    });
+  }
 
   stage.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
@@ -602,5 +719,6 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     nextBtn?.removeEventListener('click', onNext);
     window.removeEventListener('resize', onResize);
     dotListeners.forEach(({ dot, fn }) => dot.removeEventListener('click', fn));
+    tiltCleanups.forEach(({ destroy }) => destroy());
   };
 }

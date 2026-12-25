@@ -1,4 +1,4 @@
-// Minimalist Broadcast Motion-Graphics Abstract SVG Artworks for the 7 Game Modes (Zero Emojis)
+// Minimalist Broadcast Motion-Graphics Abstract SVG Artworks & Back-Layer Geometric Patterns for the 7 Game Modes
 
 export const CAROUSEL_MODES = [
   {
@@ -10,6 +10,22 @@ export const CAROUSEL_MODES = [
     action: 'open-daily-modal',
     themeClass: 'kc-emerald',
     tag: 'يومي',
+    patternSvg: `
+      <svg class="kc-pattern-svg" viewBox="0 0 280 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="pat-daily" width="28" height="28" patternUnits="userSpaceOnUse">
+            <path d="M 28 0 L 0 0 0 28" fill="none" stroke="currentColor" stroke-width="0.65" opacity="0.34" />
+            <circle cx="0" cy="0" r="1.2" fill="currentColor" opacity="0.48" />
+          </pattern>
+        </defs>
+        <rect width="280" height="340" fill="url(#pat-daily)" />
+        <g fill="none" stroke="currentColor" opacity="0.28">
+          <circle cx="140" cy="128" r="68" stroke-width="0.9" stroke-dasharray="4 6" />
+          <circle cx="140" cy="128" r="108" stroke-width="0.7" />
+          <line x1="140" y1="0" x2="140" y2="340" stroke-width="0.6" stroke-dasharray="3 9" />
+        </g>
+      </svg>
+    `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g stroke="currentColor" stroke-linecap="square" fill="none">
@@ -37,6 +53,20 @@ export const CAROUSEL_MODES = [
     action: 'open-ml-gate',
     themeClass: 'kc-violet',
     tag: 'جماعي',
+    patternSvg: `
+      <svg class="kc-pattern-svg" viewBox="0 0 280 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="pat-ml" width="32" height="28" patternUnits="userSpaceOnUse">
+            <path d="M 0 28 L 16 0 L 32 28 Z" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.3" />
+          </pattern>
+        </defs>
+        <rect width="280" height="340" fill="url(#pat-ml)" />
+        <g fill="none" stroke="currentColor" opacity="0.26">
+          <line x1="20" y1="128" x2="260" y2="128" stroke-width="0.8" stroke-dasharray="6 6" />
+          <rect x="44" y="48" width="192" height="160" rx="4" stroke-width="0.7" />
+        </g>
+      </svg>
+    `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g fill="none" stroke="currentColor">
@@ -63,6 +93,21 @@ export const CAROUSEL_MODES = [
     action: 'open-taboo-gate',
     themeClass: 'kc-terracotta',
     tag: 'فريقين',
+    patternSvg: `
+      <svg class="kc-pattern-svg" viewBox="0 0 280 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="pat-taboo" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+            <line x1="0" y1="0" x2="0" y2="20" stroke="currentColor" stroke-width="0.7" opacity="0.3" />
+          </pattern>
+        </defs>
+        <rect width="280" height="340" fill="url(#pat-taboo)" />
+        <g fill="none" stroke="currentColor" opacity="0.26">
+          <line x1="0" y1="96" x2="280" y2="96" stroke-width="0.8" />
+          <line x1="0" y1="164" x2="280" y2="164" stroke-width="0.8" />
+          <line x1="24" y1="24" x2="256" y2="256" stroke-width="0.7" stroke-dasharray="5 8" />
+        </g>
+      </svg>
+    `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g fill="currentColor">
@@ -88,6 +133,22 @@ export const CAROUSEL_MODES = [
     action: 'open-spy-gate',
     themeClass: 'kc-crimson',
     tag: 'تحقيق',
+    patternSvg: `
+      <svg class="kc-pattern-svg" viewBox="0 0 280 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="pat-spy" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" stroke-width="0.55" opacity="0.28" />
+          </pattern>
+        </defs>
+        <rect width="280" height="340" fill="url(#pat-spy)" />
+        <g fill="none" stroke="currentColor" opacity="0.3">
+          <circle cx="140" cy="126" r="56" stroke-width="0.8" />
+          <circle cx="140" cy="126" r="96" stroke-width="0.8" stroke-dasharray="6 5" />
+          <line x1="0" y1="126" x2="280" y2="126" stroke-width="0.7" />
+          <line x1="140" y1="0" x2="140" y2="340" stroke-width="0.7" />
+        </g>
+      </svg>
+    `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g fill="none" stroke="currentColor">
@@ -113,6 +174,20 @@ export const CAROUSEL_MODES = [
     action: 'open-kids-gate',
     themeClass: 'kc-ochre',
     tag: 'تعليمي',
+    patternSvg: `
+      <svg class="kc-pattern-svg" viewBox="0 0 280 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="pat-kids" width="36" height="36" patternUnits="userSpaceOnUse">
+            <rect width="36" height="36" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.28" />
+            <path d="M 0 36 A 36 36 0 0 1 36 0" fill="none" stroke="currentColor" stroke-width="0.55" opacity="0.24" />
+          </pattern>
+        </defs>
+        <rect width="280" height="340" fill="url(#pat-kids)" />
+        <g fill="none" stroke="currentColor" opacity="0.26">
+          <rect x="36" y="36" width="208" height="180" stroke-width="0.8" />
+        </g>
+      </svg>
+    `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g stroke="currentColor" stroke-width="2.2" fill="none">
@@ -134,6 +209,21 @@ export const CAROUSEL_MODES = [
     action: 'open-eng-gate',
     themeClass: 'kc-royal',
     tag: 'GLOBAL',
+    patternSvg: `
+      <svg class="kc-pattern-svg" viewBox="0 0 280 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="pat-eng" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" stroke-width="0.6" opacity="0.32" />
+            <path d="M 12 0 L 12 24 M 0 12 L 24 12" fill="none" stroke="currentColor" stroke-width="0.3" opacity="0.16" />
+          </pattern>
+        </defs>
+        <rect width="280" height="340" fill="url(#pat-eng)" />
+        <g fill="none" stroke="currentColor" opacity="0.28">
+          <line x1="20" y1="310" x2="260" y2="30" stroke-width="0.8" stroke-dasharray="4 6" />
+          <rect x="28" y="32" width="224" height="276" stroke-width="0.7" />
+        </g>
+      </svg>
+    `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g stroke="currentColor" fill="none">
@@ -154,6 +244,21 @@ export const CAROUSEL_MODES = [
     action: 'open-vip-gate',
     themeClass: 'kc-vip',
     tag: 'خاص',
+    patternSvg: `
+      <svg class="kc-pattern-svg" viewBox="0 0 280 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <pattern id="pat-vip" width="32" height="32" patternUnits="userSpaceOnUse">
+            <path d="M 16 0 L 32 16 L 16 32 L 0 16 Z" fill="none" stroke="currentColor" stroke-width="0.65" opacity="0.34" />
+            <circle cx="16" cy="16" r="1.2" fill="currentColor" opacity="0.42" />
+          </pattern>
+        </defs>
+        <rect width="280" height="340" fill="url(#pat-vip)" />
+        <g fill="none" stroke="currentColor" opacity="0.3">
+          <polygon points="140,28 242,130 140,232 38,130" stroke-width="0.9" />
+          <polygon points="140,52 218,130 140,208 62,130" stroke-width="0.6" stroke-dasharray="4 6" />
+        </g>
+      </svg>
+    `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g fill="none" stroke="currentColor">

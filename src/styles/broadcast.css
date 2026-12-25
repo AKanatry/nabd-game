@@ -834,34 +834,213 @@
   will-change: transform, opacity;
 }
 
-.kc-card-inner {
+/* 3-Layer 3D Parallax Scene (Layer 2 perspective anchor) */
+.kc-card-scene {
   width: 100%;
   height: 100%;
-  padding: 15px 16px 14px;
+  perspective: 1000px;
+}
+
+/* Layer 2: 3D Tilt Container + Hollow Matte Dark Outer Frame */
+.kc-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
   border-radius: 16px;
-  border: 2px solid var(--kc-border, rgba(255, 255, 255, 0.25));
-  background: var(--kc-bg, #161f33);
-  color: var(--kc-ink, #ffffff);
-  box-shadow: 6px 10px 0 rgba(4, 7, 15, 0.75);
+  transform-style: preserve-3d;
+  transform-origin: center center;
+  color: var(--kc-ink, #f4f6fb);
+  will-change: transform;
+  --mx: 50%;
+  --my: 50%;
+}
+
+/* Layer 1 (Back): Recessed Matte Dark Base + Geometric Vector Pattern */
+.kc-layer-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--kc-base, #0d111a);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow:
+    inset 0 0 34px rgba(0, 0, 0, 0.88),
+    0 18px 36px -12px rgba(0, 0, 0, 0.82);
+  transform: translateZ(-20px) scale(1.03);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.kc-card.is-centered .kc-layer-back {
+  box-shadow:
+    inset 0 0 30px rgba(0, 0, 0, 0.82),
+    0 24px 44px -10px rgba(0, 0, 0, 0.92),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.kc-back-pattern {
+  position: absolute;
+  inset: -18px;
+  color: var(--kc-accent, #94a3b8);
+  opacity: 0.58;
+  will-change: transform;
+}
+
+.kc-pattern-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.kc-back-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 34%, var(--kc-glow, rgba(255, 255, 255, 0.08)) 0%, transparent 64%),
+    linear-gradient(180deg, rgba(5, 7, 12, 0.2) 0%, rgba(5, 7, 12, 0.62) 100%);
+  pointer-events: none;
+}
+
+/* Layer 2 (Frame): Crisp Matte Dark Hollow Bezel with Thin 1px Border */
+.kc-layer-frame {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  border: 1px solid var(--kc-border, rgba(255, 255, 255, 0.22));
+  background: transparent;
+  box-shadow:
+    inset 0 0 0 6px var(--kc-frame-mat, rgba(12, 14, 21, 0.94)),
+    inset 0 0 0 7px rgba(255, 255, 255, 0.07),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  transform: translateZ(0px);
+  pointer-events: none;
+  z-index: 2;
+  transition: border-color 180ms ease;
+}
+
+.kc-card.is-centered .kc-layer-frame {
+  border-color: var(--kc-border-active, var(--kc-border));
+}
+
+.kc-frame-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--mx) var(--my),
+    var(--kc-sheen, rgba(255, 255, 255, 0.14)),
+    transparent 65%
+  );
+  transition: opacity 220ms ease;
+  pointer-events: none;
+}
+
+.kc-card.is-tilting .kc-frame-sheen {
+  opacity: 1;
+}
+
+/* Precision Machined Corner Reticles on Hollow Frame */
+.kc-frame-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-color: var(--kc-accent, #f4b942);
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.72;
+}
+.kc-frame-corner.tl { top: 5px; left: 5px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 5px; }
+.kc-frame-corner.tr { top: 5px; right: 5px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 5px; }
+.kc-frame-corner.bl { bottom: 5px; left: 5px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 5px; }
+.kc-frame-corner.br { bottom: 5px; right: 5px; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 5px; }
+
+/* Layer 3 (Front): Floating Icon, Title & UI Accents Suspended Above Surface */
+.kc-layer-front {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  padding: 16px 17px 15px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
-  will-change: transform, opacity;
+  gap: 8px;
+  transform: translateZ(25px);
+  transform-style: preserve-3d;
 }
 
-.kc-card.is-centered .kc-card-inner {
-  box-shadow: 10px 14px 0 rgba(4, 7, 15, 0.88);
+/* Mature Matte Dark Architectural Card Palettes */
+.kc-emerald {
+  --kc-base: #0b1614;
+  --kc-frame-mat: rgba(10, 17, 16, 0.94);
+  --kc-border: rgba(52, 211, 153, 0.34);
+  --kc-border-active: rgba(52, 211, 153, 0.72);
+  --kc-ink: #ecfdf5;
+  --kc-accent: #34d399;
+  --kc-glow: rgba(16, 185, 129, 0.16);
+  --kc-sheen: rgba(110, 231, 183, 0.16);
 }
-
-/* Bespoke Rich Matte Card Palettes */
-.kc-emerald    { --kc-bg: #0f5642; --kc-border: #34d399; --kc-ink: #ecfdf5; --kc-accent: #a7f3d0; }
-.kc-violet     { --kc-bg: #46257d; --kc-border: #c084fc; --kc-ink: #f5f3ff; --kc-accent: #e9d5ff; }
-.kc-terracotta { --kc-bg: #8e361a; --kc-border: #fb923c; --kc-ink: #fff7ed; --kc-accent: #fed7aa; }
-.kc-crimson    { --kc-bg: #881730; --kc-border: #fb7185; --kc-ink: #fff1f2; --kc-accent: #fecdd3; }
-.kc-ochre      { --kc-bg: #8e6111; --kc-border: #facc15; --kc-ink: #fefce8; --kc-accent: #fef08a; }
-.kc-royal      { --kc-bg: #173878; --kc-border: #60a5fa; --kc-ink: #eff6ff; --kc-accent: #bfdbfe; }
-.kc-vip        { --kc-bg: #11141e; --kc-border: #d6a33e; --kc-ink: #fef3c7; --kc-accent: #f4b942; }
+.kc-violet {
+  --kc-base: #130f1e;
+  --kc-frame-mat: rgba(15, 12, 24, 0.94);
+  --kc-border: rgba(192, 132, 252, 0.34);
+  --kc-border-active: rgba(192, 132, 252, 0.72);
+  --kc-ink: #f5f3ff;
+  --kc-accent: #c084fc;
+  --kc-glow: rgba(168, 85, 247, 0.17);
+  --kc-sheen: rgba(216, 180, 254, 0.16);
+}
+.kc-terracotta {
+  --kc-base: #19110d;
+  --kc-frame-mat: rgba(21, 14, 11, 0.94);
+  --kc-border: rgba(251, 146, 60, 0.36);
+  --kc-border-active: rgba(251, 146, 60, 0.74);
+  --kc-ink: #fff7ed;
+  --kc-accent: #fb923c;
+  --kc-glow: rgba(234, 88, 12, 0.17);
+  --kc-sheen: rgba(253, 186, 116, 0.16);
+}
+.kc-crimson {
+  --kc-base: #190d12;
+  --kc-frame-mat: rgba(21, 11, 15, 0.94);
+  --kc-border: rgba(251, 113, 133, 0.36);
+  --kc-border-active: rgba(251, 113, 133, 0.74);
+  --kc-ink: #fff1f2;
+  --kc-accent: #fb7185;
+  --kc-glow: rgba(225, 29, 72, 0.18);
+  --kc-sheen: rgba(253, 164, 175, 0.16);
+}
+.kc-ochre {
+  --kc-base: #17140b;
+  --kc-frame-mat: rgba(20, 17, 10, 0.94);
+  --kc-border: rgba(250, 204, 21, 0.34);
+  --kc-border-active: rgba(250, 204, 21, 0.72);
+  --kc-ink: #fefce8;
+  --kc-accent: #facc15;
+  --kc-glow: rgba(202, 138, 4, 0.16);
+  --kc-sheen: rgba(254, 240, 138, 0.16);
+}
+.kc-royal {
+  --kc-base: #0d1422;
+  --kc-frame-mat: rgba(11, 16, 28, 0.94);
+  --kc-border: rgba(96, 165, 250, 0.34);
+  --kc-border-active: rgba(96, 165, 250, 0.74);
+  --kc-ink: #eff6ff;
+  --kc-accent: #60a5fa;
+  --kc-glow: rgba(37, 99, 235, 0.18);
+  --kc-sheen: rgba(147, 197, 253, 0.16);
+}
+.kc-vip {
+  --kc-base: #0c0d13;
+  --kc-frame-mat: rgba(11, 12, 18, 0.96);
+  --kc-border: rgba(214, 163, 62, 0.42);
+  --kc-border-active: rgba(244, 185, 66, 0.84);
+  --kc-ink: #fef3c7;
+  --kc-accent: #f4b942;
+  --kc-glow: rgba(214, 163, 62, 0.18);
+  --kc-sheen: rgba(253, 224, 132, 0.18);
+}
 
 .kc-card-top {
   display: flex;
@@ -870,34 +1049,85 @@
   gap: 8px;
 }
 
+.kc-accent-rail {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--kc-accent), transparent);
+  opacity: 0.48;
+  will-change: transform;
+}
+
 .kc-card-num {
   font-family: monospace;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   color: var(--kc-accent);
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .kc-card-tag {
   padding: 2px 8px;
   border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(0, 0, 0, 0.24);
-  font-size: 0.7rem;
+  border: 1px solid var(--kc-border);
+  background: rgba(8, 10, 16, 0.76);
+  font-size: 0.68rem;
   font-weight: 800;
   color: var(--kc-ink);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 
+/* Open Floating Viewport so Recessed Layer 1 Grid Shows Through */
 .kc-art-frame {
   height: 108px;
   border-radius: 10px;
-  background: rgba(6, 10, 18, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.11);
   display: grid;
   place-items: center;
-  overflow: hidden;
   color: var(--kc-accent);
+  transform-style: preserve-3d;
+}
+
+.kc-icon-parallax {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+
+.kc-float-breathe {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.72));
+  animation: kcMicroFloat 3.6s ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+  will-change: transform;
+}
+
+.kc-float-breathe-line {
+  animation: kcMicroFloatLine 3.6s ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+}
+
+@keyframes kcMicroFloat {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(2px); }
+}
+
+@keyframes kcMicroFloatLine {
+  0%, 100% { transform: translateY(1.8px); opacity: 0.36; }
+  50% { transform: translateY(-1.8px); opacity: 0.72; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kc-float-breathe,
+  .kc-float-breathe-line {
+    animation: none;
+  }
 }
 
 .kc-art-svg {
@@ -940,6 +1170,7 @@
   flex-direction: column;
   gap: 3px;
   text-align: right;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.72);
 }
 
 .kc-card-title {
@@ -953,10 +1184,10 @@
 
 .kc-card-sub {
   margin: 0;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   line-height: 1.38;
   color: var(--kc-ink);
-  opacity: 0.84;
+  opacity: 0.8;
 }
 
 .kc-card-cta {
@@ -964,8 +1195,8 @@
   min-height: 38px;
   padding: 7px 12px;
   border-radius: 9px;
-  background: rgba(6, 10, 18, 0.38);
-  border: 1.5px solid var(--kc-border);
+  background: rgba(8, 11, 18, 0.76);
+  border: 1px solid var(--kc-border);
   color: var(--kc-ink);
   font-family: var(--font-display);
   font-weight: 800;
@@ -973,13 +1204,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  transition: transform 95ms ease, background 130ms ease;
+  box-shadow: 0 8px 16px -6px rgba(0, 0, 0, 0.78);
+  transition: transform 95ms ease, background 130ms ease, border-color 140ms ease;
 }
 
 .kc-card.is-centered .kc-card-cta {
-  background: var(--kc-ink);
-  color: #0b101b;
-  border-color: var(--kc-ink);
+  background: var(--kc-accent);
+  color: #090c14;
+  border-color: var(--kc-accent);
 }
 
 .kc-vip.is-centered .kc-card-cta {
@@ -1082,7 +1314,7 @@
     height: 290px;
     margin-left: -110px;
   }
-  .kc-card-inner {
+  .kc-layer-front {
     padding: 13px 14px;
   }
   .kc-art-frame {
