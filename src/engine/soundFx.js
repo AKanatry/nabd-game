@@ -1,9 +1,12 @@
 // Synthesized cinematic tactile audio via Web Audio API (zero external files, 100% exception-safe)
+import { STORAGE_PREFIX } from '../config/env.js';
+
+const MUTE_KEY = `${STORAGE_PREFIX}muted`;
 
 class SoundEngine {
   constructor() {
     this.ctx = null;
-    this.muted = localStorage.getItem('nabd_muted') === '1';
+    this.muted = localStorage.getItem(MUTE_KEY) === '1';
   }
 
   ensureCtx() {
@@ -25,7 +28,7 @@ class SoundEngine {
 
   toggleMute() {
     this.muted = !this.muted;
-    try { localStorage.setItem('nabd_muted', this.muted ? '1' : '0'); } catch {}
+    try { localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0'); } catch {}
     if (!this.muted) this.tap();
     return this.muted;
   }

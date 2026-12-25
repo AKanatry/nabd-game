@@ -1,6 +1,7 @@
 import { createSpyRound } from '../data/qSpy.js';
 import { gameStore } from './gameStore.js';
 import { peerRoom } from './peerRoom.js';
+import { recordMatchStats } from './playerStats.js';
 import { soundFx } from './soundFx.js';
 import { burstCelebration, showToast } from '../ui/effects.js';
 
@@ -93,6 +94,17 @@ export function startOnlineSpyRound() {
       players: s.players,
     });
   }
+  for (const sp of (s.spectators || [])) {
+    peerRoom.sendToGuest(sp.id, 'SPY_ROLE', {
+      isSpy: false,
+      word: '',
+      isSpectator: true,
+      categoryLabel: round.categoryLabel,
+      starterQuestion: round.starterQuestion,
+      durationSec: dur,
+      players: s.players,
+    });
+  }
 
   const hostIsSpy = round.spyIds.includes(s.myId);
   gameStore.setState({
@@ -159,6 +171,7 @@ function resolveSpyAccused(accusedId) {
     resultHeadline: headline,
   };
   gameStore.setState({ spyState: nextSpy });
+  recordMatchStats({ won: false, isSpy: true });
   soundFx.match();
   burstCelebration(50);
   if (s.playMode === 'online' && s.role === 'host') {
@@ -300,6 +313,7 @@ export function spyGuessWord(guesserId, word) {
       resultHeadline,
     },
   });
+  recordMatchStats({ won: winner === 'crew', isSpy: true });
   soundFx.match();
   burstCelebration(60);
 

@@ -19,15 +19,17 @@ function renderWheelSvg(angle = 0) {
     const y1 = cy + r * Math.sin(rad(startDeg));
     const x2 = cx + r * Math.cos(rad(endDeg));
     const y2 = cy + r * Math.sin(rad(endDeg));
-    const tx = cx + (r * 0.64) * Math.cos(rad(midDeg));
-    const ty = cy + (r * 0.64) * Math.sin(rad(midDeg));
+    const tx = cx + (r * 0.61) * Math.cos(rad(midDeg));
+    const ty = cy + (r * 0.61) * Math.sin(rad(midDeg));
+    // Keep bottom-half slice labels upright and legible instead of rotated upside-down
+    const labelRot = midDeg > 0 && midDeg < 180 ? midDeg - 90 : midDeg + 90;
 
     return `
       <path d="M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z"
         fill="${s.color}" stroke="#08080b" stroke-width="2.2" />
-      <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="11.5" font-weight="800"
+      <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="10.8" font-weight="800"
         text-anchor="middle" dominant-baseline="middle"
-        transform="rotate(${(midDeg + 90).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">
+        transform="rotate(${labelRot.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">
         ${escapeHtml(s.short)}
       </text>
     `;

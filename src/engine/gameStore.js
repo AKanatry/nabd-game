@@ -486,7 +486,7 @@ export class GameStore {
     if (!q) return null;
     const answers = this.state.answers;
     const mult = q.wildcard && WILDCARDS[q.wildcard] ? WILDCARDS[q.wildcard].multiplier : 1;
-    const maxTimeMs = this.getQuestionTime(q) * 1000;
+    const maxTimeMs = Math.max(5000, (this.state.roundDurationSec || this.getQuestionTime(q)) * 1000);
     const isSurvival = this.state.gameMode === 'survival' && !this.state.isVip;
     const isBuzzer = this.state.gameMode === 'buzzer' && q.type === 'trivia';
     const isCompat = Boolean(q.isCompat || (this.state.isVip && this.state.vipMode === 'compat'));

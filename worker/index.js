@@ -323,8 +323,12 @@ export default {
           activeHostJti: verified.role === 'host' ? nextJti : invData.activeHostJti,
           revokedJtis: nextRevoked,
         };
+        const remainingInviteTtl = Math.max(
+          60,
+          Math.ceil((((Number(invData.createdAt) || Date.now()) + INVITE_TTL_SECONDS * 1000) - Date.now()) / 1000)
+        );
         await env.SHILLATNA_VIP_KV.put(`${invPrefix}${verified.inviteKey}`, JSON.stringify(nextInvData), {
-          expirationTtl: INVITE_TTL_SECONDS,
+          expirationTtl: Math.min(INVITE_TTL_SECONDS, remainingInviteTtl),
         });
 
         ctx.waitUntil(writeSecurityAudit(env, 'vip_token_rotated', verified.slotId || verified.role, `gen=${nextGen}`));

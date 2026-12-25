@@ -24,7 +24,7 @@ import { renderPlay } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
-import { mountKineticCarousel, playLobbyEntrance, resetHomeEntranceFlag } from './ui/kineticCarousel.js';
+import { mountKineticCarousel, unmountKineticCarousel, playLobbyEntrance } from './ui/kineticCarousel.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
 import {
   startTabooMatch,
@@ -33,6 +33,7 @@ import {
   nextTabooTurn,
   startTabooTimer,
   stopTabooTimer,
+  syncTabooToGuest,
 } from './engine/tabooController.js';
 import {
   startSpyTimer,
@@ -53,10 +54,37 @@ const urlParams = new URLSearchParams(window.location.search);
 let joinCodeDraft = (urlParams.get('room') || '').replace(/\D/g, '').slice(0, 4);
 let countdownId = null;
 let vipRotateTimerId = null;
+let vipWheelTickId = null;
+let vipWheelDoneId = null;
 let vipGuestToken = '';
 let lastLocalReactionAt = 0;
 let actionLock = false;
 let deferredInstallPrompt = null;
+
+const RESET_MODE_FLAGS = {
+  isVip: false,
+  isKids: false,
+  isEnglish: false,
+  isSpy: false,
+  isMostLikely: false,
+  isTaboo: false,
+  isDaily: false,
+  isSpectator: false,
+  spectators: [],
+  spyState: null,
+  tabooState: null,
+};
+
+function clearVipWheelTimers() {
+  if (vipWheelTickId) {
+    clearInterval(vipWheelTickId);
+    vipWheelTickId = null;
+  }
+  if (vipWheelDoneId) {
+    clearTimeout(vipWheelDoneId);
+    vipWheelDoneId = null;
+  }
+}
 
 function stopVipTokenRotation() {
   if (vipRotateTimerId) {
@@ -124,6 +152,24 @@ function startTimer() {
       return;
     }
 
+    // Buzzer 7-second answer deadline auto-timeout (checked every 250ms before main timer throttle!)
+    if (s.gameMode === 'buzzer' && s.buzzerHolder && s.buzzerDeadline) {
+      if (Date.now() >= s.buzzerDeadline) {
+        if (s.playMode === 'local') {
+          const res = gameStore.submitBuzzerLocal(s.buzzerHolder, '');
+          if (res.resolved) finalizeReveal();
+          else {
+            soundFx.mismatch();
+            showToast('انتهى وقت الجرس (-50)! الجرس مفتوح للبقية 🔔', 'error');
+          }
+        } else if (s.buzzerHolder === s.myId) {
+          peerRoom.sendToServer('BUZZ_ANSWER', { value: '', roundIndex: s.currentIndex });
+        }
+      }
+      // Pause main round countdown while active buzzer holder is answering within their 7s window
+      return;
+    }
+
     // Drift-free wall-clock countdown (prevents timer desync on mobile backgrounding)
     const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
     const nextTime = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
@@ -136,20 +182,6 @@ function startTimer() {
     if (pillEl) pillEl.classList.toggle('is-urgent', nextTime <= 4);
 
     if (nextTime > 0 && nextTime <= 5) soundFx.tick(true);
-    // Buzzer 7-second answer deadline auto-timeout
-    if (s.gameMode === 'buzzer' && s.buzzerHolder && s.buzzerDeadline && Date.now() >= s.buzzerDeadline) {
-      if (s.playMode === 'local') {
-        const res = gameStore.submitBuzzerLocal(s.buzzerHolder, '');
-        if (res.resolved) finalizeReveal();
-        else {
-          soundFx.mismatch();
-          showToast('انتهى وقت الجرس (-50)! الجرس مفتوح للبقية 🔔', 'error');
-        }
-      } else if (s.buzzerHolder === s.myId) {
-        peerRoom.sendToServer('BUZZ_ANSWER', { value: '', roundIndex: s.currentIndex });
-      }
-      return;
-    }
     if (nextTime === 0) {
       stopTimer();
       handleTimeExpired();
@@ -161,6 +193,10 @@ function handleTimeExpired() {
   const s = gameStore.state;
   const openDraft = (document.getElementById('open-answer-input')?.value || '').trim().slice(0, 90);
   if (s.playMode === 'local') {
+    if (s.gameMode === 'buzzer') {
+      finalizeReveal();
+      return;
+    }
     const activeId = gameStore.activePlayerId;
     if (activeId && s.answers[activeId] === undefined) {
       gameStore.recordAnswer(activeId, openDraft);
@@ -277,6 +313,7 @@ bindRoomHandlers({
   onGuestSpyTimerStart: startSpyTimer,
   onSpyTimerStop: stopSpyTimer,
   onHostTabooAction: recordTabooAction,
+  onHostTabooSyncGuest: syncTabooToGuest,
   onGuestTabooTimerStart: startTabooTimer,
   onTabooTimerStop: stopTabooTimer,
 });
@@ -352,6 +389,7 @@ function render() {
             <rect class="sw-bar sw-2" x="8.2" y="4" width="2.6" height="16" rx="1.3" />
             <rect class="sw-bar sw-3" x="13.4" y="6" width="2.6" height="12" rx="1.3" />
             <rect class="sw-bar sw-4" x="18.6" y="9" width="2.6" height="6" rx="1.3" />
+            ${muted ? `<line x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke="var(--accent-crimson-hover)" stroke-width="2.4" stroke-linecap="round" />` : ''}
           </svg>
         </button>
         <button
@@ -376,8 +414,11 @@ function render() {
         if (fakeBtn) fakeBtn.click();
       },
     });
-  } else if (s.screen === 'lobby' && lastRenderedScreen !== 'lobby') {
-    playLobbyEntrance();
+  } else {
+    unmountKineticCarousel();
+    if (s.screen === 'lobby' && lastRenderedScreen !== 'lobby') {
+      playLobbyEntrance();
+    }
   }
   lastRenderedScreen = s.screen;
 
@@ -770,7 +811,11 @@ appEl.addEventListener('click', async (e) => {
     soundFx.tap();
     gameStore.setState({ showVipWheel: true });
   } else if (action === 'close-vip-wheel' || (action === 'close-vip-wheel-bg' && e.target === btn)) {
-    gameStore.setState({ showVipWheel: false });
+    clearVipWheelTimers();
+    gameStore.setState({
+      showVipWheel: false,
+      vipWheelState: { ...(s.vipWheelState || {}), spinning: false },
+    });
   } else if (action === 'spin-vip-wheel') {
     handleSpinVipWheel();
   } else if (action === 'install-pwa') {
@@ -877,10 +922,9 @@ appEl.addEventListener('click', async (e) => {
       makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
     );
     gameStore.setState({
+      ...RESET_MODE_FLAGS,
       isSpy: true,
-      isKids: false,
-      isEnglish: false,
-      isVip: false,
+      gameMode: 'classic',
       showSpyGate: false,
       players,
       playMode: 'local',
@@ -1013,9 +1057,9 @@ appEl.addEventListener('click', async (e) => {
       makePlayer(`local-${i}`, s.localNames[i] || `بطل ${i + 1}`, i, i === 0)
     );
     gameStore.setState({
+      ...RESET_MODE_FLAGS,
       isKids: true,
-      isEnglish: false,
-      isVip: false,
+      gameMode: 'classic',
       showKidsGate: false,
       players,
       playMode: 'local',
@@ -1047,9 +1091,9 @@ appEl.addEventListener('click', async (e) => {
       makePlayer(`local-${i}`, s.localNames[i] || `Player ${i + 1}`, i, i === 0)
     );
     gameStore.setState({
+      ...RESET_MODE_FLAGS,
       isEnglish: true,
-      isKids: false,
-      isVip: false,
+      gameMode: 'classic',
       showEnglishGate: false,
       players,
       playMode: 'local',
@@ -1202,7 +1246,10 @@ appEl.addEventListener('click', async (e) => {
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'back-lobby') {
     stopTimer();
-    gameStore.setState({ screen: 'lobby' });
+    stopSpyTimer();
+    stopTabooTimer();
+    clearVipWheelTimers();
+    gameStore.setState({ screen: 'lobby', showVipWheel: false });
     syncLobbyToAllGuests();
   } else if (action === 'leave-room' || action === 'back-home') {
     leaveToHome();
@@ -1296,18 +1343,23 @@ function handleSpinVipWheel() {
     peerRoom.broadcast('VIP_WHEEL_SPIN', spinningState);
   }
 
+  clearVipWheelTimers();
   let ticks = 0;
-  const tickId = setInterval(() => {
+  vipWheelTickId = setInterval(() => {
     soundFx.wheelTick();
     ticks += 1;
-    if (ticks >= 12) clearInterval(tickId);
+    if (ticks >= 12) {
+      clearInterval(vipWheelTickId);
+      vipWheelTickId = null;
+    }
   }, 240);
 
-  setTimeout(() => {
-    clearInterval(tickId);
+  vipWheelDoneId = setTimeout(() => {
+    clearVipWheelTimers();
+    if (!gameStore.state.showVipWheel || !gameStore.state.isVip) return;
     const settled = { ...spinningState, spinning: false };
     gameStore.setState({ vipWheelState: settled });
-    if (s.playMode === 'online' && s.role === 'host') {
+    if (gameStore.state.playMode === 'online' && gameStore.state.role === 'host') {
       peerRoom.broadcast('VIP_WHEEL_SPIN', settled);
     }
     soundFx.match();
@@ -1321,13 +1373,10 @@ async function joinOnlineRoom() {
   soundFx.tap();
   const name = (gameStore.state.myName || '').trim() || 'صديق';
   gameStore.setState({
+    ...RESET_MODE_FLAGS,
     playMode: 'online',
     role: 'guest',
-    isKids: false,
-    isEnglish: false,
-    isSpy: false,
-    spyState: null,
-    isVip: false,
+    gameMode: 'classic',
     myName: name,
     connecting: true,
     errorMsg: '',
@@ -1427,7 +1476,9 @@ async function handleVipEnter(rawName, rawPass) {
     const p1 = makePlayer('local-0', displayName, 0, true, auth.slot);
     const p2 = makePlayer('local-1', gameStore.state.localNames[1] || 'الشريك', 1, false);
     gameStore.setState({
+      ...RESET_MODE_FLAGS,
       isVip: true,
+      gameMode: 'classic',
       vipSlot: auth.slot,
       vipHostToken: '',
       vipInviteKey: '',
@@ -1448,7 +1499,9 @@ async function handleVipEnter(rawName, rawPass) {
   // Dedicated Private VIP Room using server-issued 64-bit random invite key
   const hostPlayer = makePlayer('host', displayName, 0, true, auth.slot);
   gameStore.setState({
+    ...RESET_MODE_FLAGS,
     isVip: true,
+    gameMode: 'classic',
     vipSlot: auth.slot,
     vipHostToken: auth.hostToken,
     vipInviteKey: auth.inviteKey,
@@ -1533,7 +1586,7 @@ function leaveToHome() {
   stopSpyTimer();
   stopTabooTimer();
   stopVipTokenRotation();
-  resetHomeEntranceFlag();
+  clearVipWheelTimers();
   vipGuestToken = '';
   const s = gameStore.state;
   const shouldMigrate = s.playMode === 'online' && s.role === 'host' && !s.isVip && s.players.length > 1;
@@ -1589,10 +1642,7 @@ function leaveToHome() {
 }
 
 window.addEventListener('beforeunload', () => {
-  const s = gameStore.state;
-  if (s.isVip && s.role === 'host' && s.vipHostToken) {
-    revokeVipInviteServer(s.vipHostToken);
-  }
+  // Close socket cleanly without revoking VIP invite on simple browser refresh
   peerRoom.destroy(false);
 });
 

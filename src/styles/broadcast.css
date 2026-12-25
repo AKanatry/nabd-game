@@ -1,35 +1,220 @@
-/* ===== Broadcast Kinetic Motion Graphics System ===== */
+/* ===== Broadcast Studio Stage Backdrop & App Brand Splash ===== */
 
-/* Fixed Filmic Grain + Curved Orbital Guide Backdrop */
+/* Full-Screen Native-App Style Brand Splash ("شلتنا") */
+.sh-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(225, 29, 72, 0.24), transparent 54%),
+    radial-gradient(circle at 50% 62%, rgba(244, 185, 66, 0.16), transparent 58%),
+    linear-gradient(165deg, #06060b 0%, #110b16 55%, #07080e 100%);
+  overflow: hidden;
+  pointer-events: all;
+}
+
+.sh-splash.is-hidden {
+  display: none;
+  pointer-events: none;
+}
+
+.sh-splash-glow {
+  position: absolute;
+  width: min(76vw, 440px);
+  height: min(76vw, 440px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(244, 185, 66, 0.22) 0%, rgba(225, 29, 72, 0.14) 45%, transparent 72%);
+  filter: blur(28px);
+  pointer-events: none;
+}
+
+.sh-splash-core {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px;
+}
+
+.sh-splash-crest {
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 8px 24px rgba(244, 185, 66, 0.32));
+}
+
+.sh-splash-word {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(4.2rem, 15vw, 7.2rem);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #fffdf8 12%, #f4b942 82%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 12px 34px rgba(225, 29, 72, 0.35));
+}
+
+.sh-splash-sub {
+  font-family: var(--font-body);
+  font-size: clamp(0.9rem, 2.6vw, 1.08rem);
+  font-weight: 600;
+  color: rgba(243, 245, 250, 0.78);
+  letter-spacing: 0.02em;
+}
+
+.sh-splash-bar {
+  width: 148px;
+  height: 3.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.sh-splash-bar span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f43f5e, #f4b942);
+  transform-origin: right center;
+}
+
+/* Rich Obsidian Studio Backdrop (Replaces flat navy & cluttered dashed curves) */
 .broadcast-stage-bg {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  color: #cbd5e1;
   overflow: hidden;
 }
 
-[data-theme="daylight"] .broadcast-stage-bg {
-  color: #1e293b;
+.studio-spot {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  opacity: 0.65;
+  will-change: transform;
 }
 
-.orbital-guides {
-  width: 100%;
-  height: 100%;
-  display: block;
+.studio-spot-crimson {
+  width: min(62vw, 620px);
+  height: min(62vw, 620px);
+  top: -18%;
+  inset-inline-end: -12%;
+  background: radial-gradient(circle, rgba(225, 29, 72, 0.34) 0%, rgba(159, 18, 57, 0.12) 48%, transparent 74%);
+  animation: studioFloatA 16s ease-in-out infinite alternate;
 }
 
-/* Tactile Light Filmic Grain Overlay (removes flat digital surface look) */
+.studio-spot-gold {
+  width: min(58vw, 560px);
+  height: min(58vw, 560px);
+  bottom: -22%;
+  inset-inline-start: -10%;
+  background: radial-gradient(circle, rgba(244, 185, 66, 0.24) 0%, rgba(180, 83, 9, 0.1) 46%, transparent 74%);
+  animation: studioFloatB 19s ease-in-out infinite alternate;
+}
+
+.studio-spot-indigo {
+  width: min(50vw, 480px);
+  height: min(50vw, 480px);
+  top: 34%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.16) 0%, transparent 70%);
+}
+
+[data-theme="emerald"] .studio-spot-crimson {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.32) 0%, transparent 72%);
+}
+
+[data-theme="neon"] .studio-spot-crimson {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.32) 0%, transparent 72%);
+}
+
+[data-theme="neon"] .studio-spot-gold {
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.28) 0%, transparent 72%);
+}
+
+[data-theme="daylight"] .studio-spot-crimson {
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.16) 0%, transparent 70%);
+}
+
+[data-theme="daylight"] .studio-spot-gold {
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.18) 0%, transparent 70%);
+}
+
+[data-theme="daylight"] .studio-spot-indigo {
+  opacity: 0.22;
+}
+
+/* Architectural Studio Micro-Grid fading softly toward edges */
+.studio-horizon-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 18%, transparent 82%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 18%, transparent 82%);
+}
+
+[data-theme="daylight"] .studio-horizon-grid {
+  background-image:
+    linear-gradient(to right, rgba(17, 22, 34, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 22, 34, 0.045) 1px, transparent 1px);
+}
+
+.studio-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 85% 85% at 50% 45%, transparent 48%, rgba(3, 3, 7, 0.62) 100%);
+}
+
+[data-theme="daylight"] .studio-vignette {
+  background: radial-gradient(ellipse 85% 85% at 50% 45%, transparent 56%, rgba(15, 23, 42, 0.08) 100%);
+}
+
+@keyframes studioFloatA {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-28px, 24px) scale(1.08); }
+}
+
+@keyframes studioFloatB {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(26px, -22px) scale(1.07); }
+}
+
+/* Tactile Light Filmic Grain Overlay */
 .film-grain-overlay {
   position: absolute;
   inset: 0;
-  opacity: 0.045;
+  opacity: 0.038;
   mix-blend-mode: overlay;
   background-image:
     repeating-radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.25) 0 1px, transparent 1px 3px),
     repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 4px);
   background-size: 6px 6px, 8px 8px;
+}
+
+/* Spinning Vortex Ring Effect behind Cards during Intro */
+.kc-vortex-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240px;
+  height: 170px;
+  margin-left: -120px;
+  margin-top: -85px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
 }
 
 /* Minimalist Broadcast Topbar */
@@ -202,6 +387,7 @@
   width: 100%;
   max-width: 860px;
   margin: 6px auto 0;
+  perspective: 1200px;
 }
 
 .bc-ticket {
@@ -233,13 +419,19 @@
 }
 
 .bc-ticket .btn-ghost {
-  background: rgba(17, 22, 34, 0.05);
-  border: 1.5px solid rgba(17, 22, 34, 0.28);
+  background: #e7e0d2;
+  border: 1.5px solid #111622;
   color: #111622;
+  font-weight: 800;
 }
 
 .bc-ticket .btn-ghost:hover:not(:disabled) {
-  background: rgba(17, 22, 34, 0.12);
+  background: #d8cfbd;
+  color: #111622;
+}
+
+.bc-ticket .btn-ghost svg {
+  color: #111622;
 }
 
 .bc-ticket .cat-chip {
@@ -840,6 +1032,23 @@
 
 /* Responsive Mobile Stacking & Sizing */
 @media (max-width: 700px) {
+  .bc-ticket-bar {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+  .bc-ticket-tag {
+    font-size: 0.82rem;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .bc-ticket-tag small {
+    display: none;
+  }
+  .bc-mode-opt {
+    padding: 5px 9px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
   .bc-ticket {
     transform: rotate(-0.45deg);
     box-shadow: 6px 8px 0 rgba(3, 6, 14, 0.88);

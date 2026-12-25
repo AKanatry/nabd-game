@@ -265,6 +265,10 @@ export class PeerRoom {
           this._clearTimers();
           if (this.role === 'guest' && ev.code !== 4003) {
             this.handlers.onGuestDisconnected('أُغلقت الغرفة من قِبل قائد الغرفة');
+          } else if (this.role === 'host') {
+            this.handlers.onError(
+              new Error(ev.code === 4002 ? 'تم فتح الغرفة من جلسة أخرى' : 'انتهت جلسة الغرفة على الخادم')
+            );
           }
           return;
         }

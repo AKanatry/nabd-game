@@ -1,5 +1,4 @@
-import { getPoolStats } from '../data/categories.js';
-import { VIP_VIBES, getVipPoolStats } from '../data/qVip.js';
+import { VIP_VIBES } from '../data/qVip.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { MOST_LIKELY_CATS } from '../data/qMostLikely.js';
@@ -48,7 +47,6 @@ export function renderLobby(state) {
   if (state.isEnglish) return renderEnglishLobby(state);
   const isHost = state.role === 'host';
   const count = state.players.length;
-  const stats = getPoolStats(state.selectedCats);
   const seenCount = sessionMemory.getSeenCount();
 
   return `
@@ -185,9 +183,9 @@ export function renderLobby(state) {
             <span>${count >= 2 ? `ابدأ التحدي الآن (${count} أجهزة)` : 'ابدأ وحدك للتجربة (أو انتظر الشلة)'}</span>
           </button>
         ` : `
-          <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
-            ${icon('sparkles', 16)}
-            <span>أنت جاهز! بانتظار قائد الغرفة يضغط ابدأ</span>
+          <div class="pill ${state.isSpectator ? 'is-violet' : 'is-gold'}" style="justify-content:center;padding:13px;border-radius:14px">
+            ${icon(state.isSpectator ? 'eye' : 'sparkles', 16)}
+            <span>${state.isSpectator ? 'أنت في وضع الجمهور (مشاهدة وتفاعل حي)' : 'أنت جاهز! بانتظار قائد الغرفة يضغط ابدأ'}</span>
           </div>
         `}
       </div>
@@ -271,9 +269,13 @@ function renderEnglishLobby(state) {
                   </div>
                 </div>
                 ${state.gameMode === 'teams' ? renderTeamPill(p, isHost) : ''}
+                ${isHost && !p.isHost ? `
+                  <button type="button" class="icon-btn" style="width:30px;height:30px" data-action="transfer-host" data-player="${escapeHtml(p.id)}" title="نقل القيادة إلى ${escapeHtml(p.name)}" aria-label="نقل القيادة">${icon('crown', 14)}</button>
+                ` : ''}
               </div>
             `).join('')}
           </div>
+          ${renderSpectatorStrip(state.spectators)}
           ${state.gameMode === 'teams' && isHost ? `<span style="font-size:0.72rem;color:var(--text-muted)">اضغط على شارة الفريق بجانب أي لاعب لتبديل فريقه.</span>` : ''}
         </div>
 
@@ -331,9 +333,9 @@ function renderEnglishLobby(state) {
             <span>${count >= 2 ? `Start Match (${count} devices)` : 'Start English Trivia'}</span>
           </button>
         ` : `
-          <div class="pill is-eng" style="justify-content:center;padding:13px;border-radius:14px">
-            ${icon('globe', 16)}
-            <span>جاهز! بانتظار قائد الغرفة يضغط ابدأ</span>
+          <div class="pill ${state.isSpectator ? 'is-violet' : 'is-eng'}" style="justify-content:center;padding:13px;border-radius:14px">
+            ${icon(state.isSpectator ? 'eye' : 'globe', 16)}
+            <span>${state.isSpectator ? 'أنت في وضع الجمهور (مشاهدة وتفاعل حي)' : 'جاهز! بانتظار قائد الغرفة يضغط ابدأ'}</span>
           </div>
         `}
       </div>
@@ -400,9 +402,13 @@ function renderKidsLobby(state) {
                   </div>
                 </div>
                 ${state.gameMode === 'teams' ? renderTeamPill(p, isHost) : ''}
+                ${isHost && !p.isHost ? `
+                  <button type="button" class="icon-btn" style="width:30px;height:30px" data-action="transfer-host" data-player="${escapeHtml(p.id)}" title="نقل القيادة إلى ${escapeHtml(p.name)}" aria-label="نقل القيادة">${icon('crown', 14)}</button>
+                ` : ''}
               </div>
             `).join('')}
           </div>
+          ${renderSpectatorStrip(state.spectators)}
           ${state.gameMode === 'teams' && isHost ? `<span style="font-size:0.72rem;color:var(--text-muted)">اضغط على شارة الفريق بجانب أي بطل لتبديل فريقه.</span>` : ''}
         </div>
 
@@ -460,9 +466,9 @@ function renderKidsLobby(state) {
             <span>${count >= 2 ? `ابدأ تحدي الأطفال الآن (${count} أجهزة)` : 'ابدأ المغامرة الآن'}</span>
           </button>
         ` : `
-          <div class="pill is-kids" style="justify-content:center;padding:13px;border-radius:14px">
-            ${icon('sparkles', 16)}
-            <span>أنت جاهز! بانتظار قائد المغامرة يضغط ابدأ</span>
+          <div class="pill ${state.isSpectator ? 'is-violet' : 'is-kids'}" style="justify-content:center;padding:13px;border-radius:14px">
+            ${icon(state.isSpectator ? 'eye' : 'sparkles', 16)}
+            <span>${state.isSpectator ? 'أنت في وضع الجمهور (مشاهدة وتفاعل حي)' : 'أنت جاهز! بانتظار قائد المغامرة يضغط ابدأ'}</span>
           </div>
         `}
       </div>
@@ -473,7 +479,6 @@ function renderKidsLobby(state) {
 function renderVipLobby(state) {
   const isHost = state.role === 'host';
   const count = state.players.length;
-  const stats = getVipPoolStats(state.vipVibe);
   const seenCount = sessionMemory.getSeenCount();
 
   return `
@@ -619,9 +624,9 @@ function renderVipLobby(state) {
             <span>${count >= 2 ? `ابدأ جلسة VIP الآن (${count} أعضاء)` : 'ابدأ وحدك للتجربة (أو انتظر دخول VIP آخر)'}</span>
           </button>
         ` : `
-          <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
-            ${icon('crown', 16)}
-            <span>أنت داخل غرفة VIP — بانتظار بدء الجلسة</span>
+          <div class="pill ${state.isSpectator ? 'is-violet' : 'is-gold'}" style="justify-content:center;padding:13px;border-radius:14px">
+            ${icon(state.isSpectator ? 'eye' : 'crown', 16)}
+            <span>${state.isSpectator ? 'أنت في وضع الجمهور (مشاهدة وتفاعل حي)' : 'أنت داخل غرفة VIP — بانتظار بدء الجلسة'}</span>
           </div>
         `}
       </div>

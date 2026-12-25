@@ -47,17 +47,12 @@ export async function fetchAuditLogServer(hostToken, limit = 50) {
 export function revokeVipInviteServer(hostToken) {
   if (!hostToken) return;
   const payload = JSON.stringify({ hostToken });
-  try {
-    if (navigator.sendBeacon) {
-      const blob = new Blob([payload], { type: 'application/json' });
-      navigator.sendBeacon(`${API_BASE}/api/vip/revoke`, blob);
-      return;
-    }
-  } catch {}
+  // Use keepalive fetch with credentials: 'omit' (sendBeacon forces credentials: 'include' which breaks strict CORS preflight)
   fetch(`${API_BASE}/api/vip/revoke`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: payload,
     keepalive: true,
+    credentials: 'omit',
   }).catch(() => {});
 }

@@ -89,11 +89,6 @@ export function renderHome(state, initialJoinCode = '') {
   return `
     <section class="screen" aria-label="الصفحة الرئيسية">
       <div class="bc-hero bc-stagger">
-        <svg class="bc-hero-waves" viewBox="0 0 680 120" aria-hidden="true">
-          <path d="M 10 66 C 120 18, 220 106, 340 58 C 460 10, 560 98, 670 50" fill="none" stroke="rgba(244,185,66,0.22)" stroke-width="1.4" />
-          <path d="M 30 82 C 150 32, 240 112, 350 70 C 470 24, 550 104, 650 64" fill="none" stroke="rgba(244,63,94,0.2)" stroke-width="1.2" stroke-dasharray="6 8" />
-          <path d="M 70 104 Q 340 16 610 104" fill="none" stroke="rgba(242,237,228,0.16)" stroke-width="1.1" stroke-dasharray="4 7" />
-        </svg>
         <div class="bc-echo-wrap">
           <span class="bc-echo-layer bc-echo-2" aria-hidden="true">تحدي شلتنا</span>
           <span class="bc-echo-layer bc-echo-1" aria-hidden="true">تحدي شلتنا</span>
@@ -200,19 +195,20 @@ function renderEnglishGateModal(state) {
         </div>
 
         <div class="field">
-          <span class="field-label">Choose Category — اختر التصنيف</span>
-          <div class="grid-2">
+          <span class="field-label">اختر التصنيف — Choose Category</span>
+          <div class="cat-grid" style="grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px">
             ${ENG_CATEGORIES.map((c) => {
               const active = state.engCat === c.id;
               return `
                 <button
                   type="button"
                   class="cat-chip ${active ? 'is-selected is-eng-chip' : ''}"
+                  style="padding:7px 9px;min-height:38px"
                   data-action="select-eng-cat"
                   data-cat="${c.id}"
                 >
-                  <span style="color:${active ? '#a5b4fc' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 16)}</span>
-                  <span class="cat-title">${c.title}</span>
+                  <span style="color:${active ? '#a5b4fc' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 15)}</span>
+                  <span class="cat-title" style="font-size:0.78rem">${c.title}</span>
                 </button>
               `;
             }).join('')}
@@ -254,13 +250,14 @@ function renderEnglishGateModal(state) {
           <div class="grid-2">
             ${Array.from({ length: count }, (_, idx) => `
               <div class="field">
-                <label class="field-label" for="eng-p-${idx}">Player ${idx + 1}</label>
+                <label class="field-label" for="eng-p-${idx}">لاعب ${idx + 1}</label>
                 <input
                   id="eng-p-${idx}"
                   class="input"
+                  style="min-height:40px;padding:7px 10px"
                   type="text"
                   maxlength="16"
-                  value="${escapeHtml(state.localNames[idx] || `Player ${idx + 1}`)}"
+                  value="${escapeHtml(state.localNames[idx] || `لاعب ${idx + 1}`)}"
                   data-input="localName"
                   data-index="${idx}"
                 />
@@ -270,7 +267,7 @@ function renderEnglishGateModal(state) {
 
           <button type="button" class="btn btn-eng" data-action="start-eng-local">
             ${icon('zap', 19)}
-            <span>Start English Trivia — ابدأ التحدي</span>
+            <span>ابدأ تحدي English Trivia</span>
           </button>
         ` : `
           <div class="field">
@@ -630,7 +627,7 @@ function renderOnlineHome(state, initialJoinCode) {
           data-action="create-room"
           ${state.connecting ? 'disabled' : ''}
         >
-          <span>${state.connecting ? 'جاري فتح الغرفة...' : 'أنشئ غرفة شلتنا والعبوا! →'}</span>
+          <span>${state.connecting ? 'جاري فتح الغرفة...' : 'أنشئ غرفة شلتنا والعبوا! ←'}</span>
         </button>
       </div>
 

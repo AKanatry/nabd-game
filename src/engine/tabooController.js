@@ -43,39 +43,51 @@ export function startTabooTimer() {
   }, 250);
 }
 
-function broadcastTabooState() {
+export function syncTabooToGuest(peerId, isSpectator = false) {
   const s = gameStore.state;
   if (s.playMode !== 'online' || s.role !== 'host' || !s.tabooState) return;
   const tb = s.tabooState;
   const activeCard = tb.cards[tb.cardIndex] || null;
   const describerId = tb.describerId;
+  const p = s.players.find((pl) => pl.id === peerId);
+  const isDescriber = !isSpectator && peerId === describerId;
+  const isSameTeam = p ? p.team === tb.activeTeam : false;
+  const canSeeCard = isSpectator ? false : (isDescriber || !isSameTeam);
+  const elapsed = tb.phase === 'turn' ? Math.floor((Date.now() - (tb.turnStartedAt || Date.now())) / 1000) : 0;
+  const rem = tb.phase === 'turn' ? Math.max(0, (tb.turnDurationSec || 60) - elapsed) : tb.timeLeft;
 
+  peerRoom.sendToGuest(peerId, 'TABOO_SYNC', {
+    phase: tb.phase,
+    roundNum: tb.roundNum,
+    totalRounds: tb.totalRounds,
+    activeTeam: tb.activeTeam,
+    describerId,
+    describerName: tb.describerName,
+    redScore: tb.redScore,
+    goldScore: tb.goldScore,
+    turnHits: tb.turnHits,
+    turnFaults: tb.turnFaults,
+    turnSkips: tb.turnSkips,
+    turnDurationSec: tb.turnDurationSec,
+    turnStartedAt: tb.turnStartedAt,
+    timeLeft: rem,
+    card: canSeeCard ? activeCard : null,
+    canSeeCard,
+    isDescriber,
+    isSpectator,
+    players: s.players,
+  });
+}
+
+function broadcastTabooState() {
+  const s = gameStore.state;
+  if (s.playMode !== 'online' || s.role !== 'host' || !s.tabooState) return;
   for (const p of s.players) {
     if (p.id === s.myId) continue;
-    const isDescriber = p.id === describerId;
-    const isSameTeam = p.team === tb.activeTeam;
-    // Both the describer AND opposing team (as taboo monitors!) see the card; teammates guessing do NOT see the word!
-    const canSeeCard = isDescriber || !isSameTeam;
-    peerRoom.sendToGuest(p.id, 'TABOO_SYNC', {
-      phase: tb.phase,
-      roundNum: tb.roundNum,
-      totalRounds: tb.totalRounds,
-      activeTeam: tb.activeTeam,
-      describerId,
-      describerName: tb.describerName,
-      redScore: tb.redScore,
-      goldScore: tb.goldScore,
-      turnHits: tb.turnHits,
-      turnFaults: tb.turnFaults,
-      turnSkips: tb.turnSkips,
-      turnDurationSec: tb.turnDurationSec,
-      turnStartedAt: tb.turnStartedAt,
-      timeLeft: tb.timeLeft,
-      card: canSeeCard ? activeCard : null,
-      canSeeCard,
-      isDescriber,
-      players: s.players,
-    });
+    syncTabooToGuest(p.id, false);
+  }
+  for (const sp of (s.spectators || [])) {
+    syncTabooToGuest(sp.id, true);
   }
 }
 
@@ -166,7 +178,7 @@ export function recordTabooAction(kind) {
     soundFx.tap();
   }
 
-  cardIndex = (cardIndex + 1) % tb.cards.length;
+  cardIndex = tb.cards.length ? (cardIndex + 1) % tb.cards.length : 0;
   gameStore.setState({
     tabooState: { ...tb, redScore, goldScore, turnHits, turnFaults, turnSkips, cardIndex },
   });
@@ -225,7 +237,7 @@ export function nextTabooTurn() {
     describerName: nextDescriber?.name || 'لاعب',
     redIdx,
     goldIdx,
-    cardIndex: (tb.cardIndex + 1) % tb.cards.length,
+    cardIndex: tb.cards.length ? (tb.cardIndex + 1) % tb.cards.length : 0,
     timeLeft: tb.turnDurationSec,
   };
   gameStore.setState({ tabooState: next });

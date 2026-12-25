@@ -1,10 +1,10 @@
 :root {
-  /* Broadcast Midnight Navy & Matte Architectural Palette */
-  --bg-canvas: #0b101b;
-  --bg-elevated: #121928;
-  --bg-surface: #182133;
-  --bg-surface-hover: #202c42;
-  --bg-input: #0d1320;
+  /* Deep Obsidian Velvet Broadcast Studio Palette */
+  --bg-canvas: #07070c;
+  --bg-elevated: #111119;
+  --bg-surface: #181823;
+  --bg-surface-hover: #212130;
+  --bg-input: #0c0c13;
 
   --text-primary: #f3f5fa;
   --text-secondary: #b7c0d4;
@@ -32,11 +32,14 @@
   --border-subtle: rgba(226, 232, 240, 0.11);
   --border-strong: rgba(226, 232, 240, 0.24);
 
-  --panel-bg: #121928;
-  --question-bg: #131b2b;
-  --toast-bg: #0f1624;
+  --panel-bg: #111119;
+  --question-bg: #13131d;
+  --toast-bg: #101018;
 
-  --body-bg-grad: linear-gradient(180deg, #0b101b 0%, #090d16 100%);
+  --body-bg-grad:
+    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(225, 29, 72, 0.16), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 85% 95%, rgba(244, 185, 66, 0.11), transparent 62%),
+    linear-gradient(170deg, #07070c 0%, #0e0b14 52%, #07080e 100%);
 
   /* Typography */
   --font-display: 'Rubik', 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;

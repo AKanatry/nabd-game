@@ -56,6 +56,10 @@ export function renderPlay(state, store) {
     <section class="screen" aria-label="ساحة التحدي">
       <div class="hud-bar">
         <div style="display:flex;align-items:center;gap:7px">
+          <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من الجولة">
+            ${icon('arrowLeft', 13)}
+            <span>خروج</span>
+          </button>
           <span class="pill is-crimson tabular">${num} / ${total}</span>
           <span class="pill tabular">
             ${icon('users', 13)}

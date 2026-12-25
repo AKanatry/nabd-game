@@ -153,6 +153,7 @@ export function bindRoomHandlers({
   onGuestSpyTimerStart,
   onSpyTimerStop,
   onHostTabooAction,
+  onHostTabooSyncGuest,
   onGuestTabooTimerStart,
   onTabooTimerStop,
 }) {
@@ -275,6 +276,11 @@ export function bindRoomHandlers({
                 return;
               }
 
+              if (s.isTaboo && s.tabooState) {
+                if (typeof onHostTabooSyncGuest === 'function') onHostTabooSyncGuest(fromPeerId, false);
+                return;
+              }
+
               const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
               const remainingSec = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
               peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
@@ -282,10 +288,13 @@ export function bindRoomHandlers({
                 phase: s.phase,
                 gameMode: s.gameMode,
                 isVip: s.isVip,
+                vipMode: s.vipMode,
                 isKids: s.isKids,
                 kidsCat: s.kidsCat,
                 isEnglish: s.isEnglish,
                 engCat: s.engCat,
+                isMostLikely: s.isMostLikely,
+                mostLikelyCat: s.mostLikelyCat,
                 isSpy: s.isSpy,
                 spyCat: s.spyCat,
                 difficulty: s.difficulty,
@@ -297,6 +306,10 @@ export function bindRoomHandlers({
                   Object.keys(s.answers).map((id) => [id, { value: id === fromPeerId ? s.answers[id].value : '__locked__', timeMs: 0 }])
                 ),
                 openVotes: s.openVotes,
+                buzzerHolder: s.buzzerHolder,
+                buzzerLockedOut: s.buzzerLockedOut,
+                buzzerDeadline: s.buzzerDeadline,
+                buzzerPenalties: s.buzzerPenalties,
                 lastRoundResult: s.lastRoundResult,
                 remainingSec,
                 roundDurationSec: s.roundDurationSec,
@@ -314,6 +327,11 @@ export function bindRoomHandlers({
             const specName = sanitizeText(data.name || 'متفرّج', 18) || 'متفرّج';
             const nextSpecs = [...(s.spectators || []).filter((sp) => sp.id !== fromPeerId), { id: fromPeerId, name: specName }];
             gameStore.setState({ spectators: nextSpecs });
+            if (s.isTaboo && s.tabooState) {
+              if (typeof onHostTabooSyncGuest === 'function') onHostTabooSyncGuest(fromPeerId, true);
+              showToast(`انضم ${specName} كمتفرّج في الجمهور 👁️`, 'gold');
+              return;
+            }
             const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
             const remainingSec = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
             peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
@@ -339,6 +357,10 @@ export function bindRoomHandlers({
               currentIndex: s.currentIndex,
               answers: s.phase === 'reveal' ? s.answers : {},
               openVotes: s.openVotes,
+              buzzerHolder: s.buzzerHolder,
+              buzzerLockedOut: s.buzzerLockedOut,
+              buzzerDeadline: s.buzzerDeadline,
+              buzzerPenalties: s.buzzerPenalties,
               lastRoundResult: s.lastRoundResult,
               remainingSec,
               roundDurationSec: s.roundDurationSec,
@@ -392,9 +414,14 @@ export function bindRoomHandlers({
         const sender = s.players.find((p) => p.id === fromPeerId);
         if (!sender) return;
 
-        if (type === 'TABOO_ACTION' && s.isTaboo && s.screen === 'play') {
-          if (typeof onHostTabooAction === 'function') {
-            onHostTabooAction(sanitizeText(data.kind || '', 16));
+        if (type === 'TABOO_ACTION' && s.isTaboo && s.screen === 'play' && s.tabooState) {
+          const kind = sanitizeText(data.kind || '', 16);
+          const tb = s.tabooState;
+          const isDescriber = fromPeerId === tb.describerId;
+          const isMonitor = sender.team !== tb.activeTeam;
+          const allowed = (kind === 'fault' && (isDescriber || isMonitor)) || ((kind === 'correct' || kind === 'skip') && isDescriber);
+          if (allowed && typeof onHostTabooAction === 'function') {
+            onHostTabooAction(kind);
           }
           return;
         }
@@ -605,6 +632,7 @@ export function bindRoomHandlers({
         gameStore.setState({
           screen: 'play',
           isTaboo: true,
+          isSpectator: typeof data.isSpectator === 'boolean' ? data.isSpectator : s.isSpectator,
           players: sanitizePlayers(data.players, s.players),
           tabooState: {
             phase,
@@ -652,12 +680,13 @@ export function bindRoomHandlers({
       }
 
       if (type === 'LOBBY_SYNC') {
-        if (s.screen !== 'play' && typeof onSpyTimerStop === 'function') onSpyTimerStop();
-        if (s.screen !== 'play' && typeof onTabooTimerStop === 'function') onTabooTimerStop();
+        if (typeof onSpyTimerStop === 'function') onSpyTimerStop();
+        if (typeof onTabooTimerStop === 'function') onTabooTimerStop();
+        stopTimer();
         const nextPlayers = sanitizePlayers(data.players, s.players);
         const iAmActivePlayer = nextPlayers.some((p) => p.id === s.myId);
         gameStore.setState({
-          screen: s.screen === 'summary' ? 'lobby' : s.screen,
+          screen: s.screen === 'summary' || s.screen === 'play' ? 'lobby' : s.screen,
           players: nextPlayers,
           spectators: Array.isArray(data.spectators)
             ? data.spectators.slice(0, 15).map((sp) => ({ id: sanitizeText(sp?.id || '', 48), name: sanitizeText(sp?.name || 'متفرّج', 18) }))
@@ -719,6 +748,10 @@ export function bindRoomHandlers({
           currentIndex: safeInt(data.currentIndex, s.currentIndex, 0, 32),
           answers: data.answers && typeof data.answers === 'object' ? data.answers : {},
           openVotes: data.openVotes && typeof data.openVotes === 'object' ? data.openVotes : {},
+          buzzerHolder: data.buzzerHolder ? sanitizeText(data.buzzerHolder, 48) : null,
+          buzzerLockedOut: Array.isArray(data.buzzerLockedOut) ? data.buzzerLockedOut.map((id) => sanitizeText(id, 48)) : [],
+          buzzerDeadline: Number(data.buzzerDeadline) || 0,
+          buzzerPenalties: data.buzzerPenalties && typeof data.buzzerPenalties === 'object' ? data.buzzerPenalties : {},
           lastRoundResult: sanitizeRoundResult(data.lastRoundResult),
           roundStartedAt: Date.now() - (dur - rem) * 1000,
           roundDurationSec: dur,
@@ -733,10 +766,11 @@ export function bindRoomHandlers({
 
       if (type === 'SPY_ROLE') {
         soundFx.joined();
-        const dur = safeInt(data.durationSec, 180, 60, 600);
+        const dur = safeInt(data.durationSec, 180, 5, 600);
         gameStore.setState({
           screen: 'play',
           isSpy: true,
+          isSpectator: typeof data.isSpectator === 'boolean' ? data.isSpectator : s.isSpectator,
           players: sanitizePlayers(data.players, s.players),
           spyState: {
             phase: 'discuss',

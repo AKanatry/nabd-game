@@ -1353,15 +1353,24 @@
   padding: 12px 14px;
   border-radius: 14px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border-strong);
   display: flex;
   align-items: center;
   gap: 12px;
-  transition: border-color var(--dur-fast), transform var(--dur-fast);
+  transition: border-color var(--dur-fast), transform var(--dur-fast), background var(--dur-fast);
+}
+
+.theme-card strong {
+  color: var(--text-primary);
+}
+
+.theme-card span {
+  color: var(--text-secondary);
 }
 
 .theme-card:hover {
-  border-color: var(--border-strong);
+  border-color: var(--accent-gold-bright);
   transform: translateY(-1px);
 }
 
@@ -1370,11 +1379,31 @@
   background: var(--accent-gold-soft);
 }
 
+[data-theme="daylight"] .theme-card {
+  background: #ffffff;
+  color: #111622;
+  border-color: rgba(17, 22, 34, 0.2);
+}
+
+[data-theme="daylight"] .theme-card strong {
+  color: #111622;
+}
+
+[data-theme="daylight"] .theme-card span {
+  color: #475569;
+}
+
+[data-theme="daylight"] .theme-card.is-selected {
+  background: #fef3c7;
+  border-color: #d97706;
+}
+
 .theme-swatch {
   width: 38px;
   height: 38px;
   border-radius: 11px;
   border: 2px solid;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
   display: grid;
   place-items: center;
   flex-shrink: 0;

@@ -100,6 +100,7 @@ export function initServerMatch(data) {
     roundDurationSec: 15,
     answers: {},
     openVotes: {},
+    customCountByPlayer: {},
     personalDoubles: {},
     buzzerHolder: null,
     buzzerLockedOut: [],
@@ -112,12 +113,28 @@ export function initServerMatch(data) {
   return match;
 }
 
+export function releaseExpiredServerBuzzer(match, now = Date.now()) {
+  if (!match || !match.active || match.phase !== 'question' || match.gameMode !== 'buzzer') return null;
+  if (!match.buzzerHolder || !match.buzzerDeadline || now <= match.buzzerDeadline + 800) return null;
+  const timedOutId = match.buzzerHolder;
+  match.buzzerPenalties = match.buzzerPenalties || {};
+  match.buzzerPenalties[timedOutId] = (match.buzzerPenalties[timedOutId] || 0) + 50;
+  match.buzzerLockedOut = [...new Set([...(match.buzzerLockedOut || []), timedOutId])];
+  match.buzzerHolder = null;
+  match.buzzerDeadline = 0;
+  const activeIds = match.players.filter((p) => !p.eliminated).map((p) => p.id);
+  const allLocked = activeIds.length > 0 && activeIds.every((id) => match.buzzerLockedOut.includes(id));
+  return { timedOut: true, failedId: timedOutId, lockedOut: match.buzzerLockedOut, resolved: allLocked };
+}
+
 export function claimServerBuzzer(match, actorId) {
   if (!match || !match.active || match.phase !== 'question' || match.gameMode !== 'buzzer') return null;
   const q = match.deck[match.currentIndex];
   if (!q || q.type !== 'trivia') return null;
   const player = match.players.find((p) => p.id === actorId);
   if (!player || player.eliminated) return null;
+  // Auto-release stale/disconnected holder if their 7-second deadline already elapsed
+  releaseExpiredServerBuzzer(match);
   if (match.buzzerHolder || (match.buzzerLockedOut || []).includes(actorId)) return null;
 
   match.buzzerHolder = actorId;
@@ -136,7 +153,8 @@ export function submitServerBuzzerAnswer(match, actorId, rawValue) {
   const q = match.deck[match.currentIndex];
   if (!q || q.type !== 'trivia') return null;
 
-  const val = String(rawValue ?? '');
+  const expired = Boolean(match.buzzerDeadline && Date.now() > match.buzzerDeadline + 1200);
+  const val = expired ? '' : String(rawValue ?? '');
   const validOpts = new Set(q.options || []);
   const cleanVal = validOpts.has(val) ? val : '';
   const elapsedMs = Math.max(250, Date.now() - (match.roundStartedAt || Date.now()));

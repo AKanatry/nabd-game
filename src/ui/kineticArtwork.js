@@ -84,7 +84,7 @@ export const CAROUSEL_MODES = [
     indexLabel: '04',
     title: 'لعبة الجاسوس - الدخيل بالشلة',
     subtitle: 'اكشفوا الجاسوس قبل أن يكشف الكلمة السرية',
-    cta: 'ادخل المهمة',
+    cta: 'ابدأ الجاسوس',
     action: 'open-spy-gate',
     themeClass: 'kc-crimson',
     tag: 'تحقيق',
