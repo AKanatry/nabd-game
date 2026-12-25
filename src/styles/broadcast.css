@@ -977,7 +977,7 @@
   opacity: 0.95;
 }
 
-/* Layer 1 (Back): Recessed Matte Dark Cover Base */
+/* Layer 1 (Back): Recessed Matte Dark Cover Base with Notched Console Cutouts */
 .kc-layer-back {
   position: absolute;
   inset: 0;
@@ -989,6 +989,16 @@
   transform: translateZ(-12px) scale(1.015);
   pointer-events: none;
   z-index: 1;
+  --notch-y: 82%;
+  --notch-r: 7px;
+  -webkit-mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
+  mask-composite: intersect;
 }
 
 .kc-card.is-centered .kc-layer-back {
@@ -1049,7 +1059,7 @@
   z-index: 3;
 }
 
-/* Layer 2 (Frame): Crisp Matte Dark Outer Frame on Front Cover Plate */
+/* Layer 2 (Frame): Crisp Matte Dark Outer Frame with Subtle Notched Console Cutouts */
 .kc-layer-frame {
   position: absolute;
   inset: 0;
@@ -1064,6 +1074,69 @@
   pointer-events: none;
   z-index: 2;
   transition: border-color 180ms ease;
+  --notch-y: 82%;
+  --notch-r: 7px;
+  -webkit-mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
+  mask-composite: intersect;
+}
+
+/* VIP Slow Diagonal Metallic Gold Foil Shimmer Sweep on Hover */
+.kc-vip-foil {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.kc-vip-foil::before {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  background: linear-gradient(
+    122deg,
+    transparent 38%,
+    rgba(244, 185, 66, 0.16) 46%,
+    rgba(255, 241, 194, 0.34) 50%,
+    rgba(214, 163, 62, 0.14) 54%,
+    transparent 62%
+  );
+  transform: translate3d(-120%, -120%, 0);
+  opacity: 0;
+}
+
+.kc-vip:hover .kc-vip-foil::before,
+.kc-vip.is-tilting .kc-vip-foil::before {
+  animation: kcVipFoilSweep 1.35s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@keyframes kcVipFoilSweep {
+  0%   { transform: translate3d(-115%, -115%, 0); opacity: 0; }
+  18%  { opacity: 1; }
+  82%  { opacity: 0.92; }
+  100% { transform: translate3d(115%, 115%, 0); opacity: 0; }
+}
+
+/* VIP Subtle Glowing Gold Corner Ticks (opacity-only 60fps) */
+.kc-vip .kc-frame-corner {
+  border-color: #f4b942;
+  filter: drop-shadow(0 0 4px rgba(244, 185, 66, 0.65));
+  animation: kcVipCornerGlow 2.8s ease-in-out infinite;
+}
+.kc-vip .kc-frame-corner.tr { animation-delay: 0.7s; }
+.kc-vip .kc-frame-corner.br { animation-delay: 1.4s; }
+.kc-vip .kc-frame-corner.bl { animation-delay: 2.1s; }
+
+@keyframes kcVipCornerGlow {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
 }
 
 .kc-card.is-centered .kc-layer-frame {
@@ -1508,6 +1581,130 @@
   50%      { opacity: 1;    transform: scale(1.28); }
 }
 
+/* 4) Most Likely ("مين فينا؟"): Live Voting Highlight Cycling Smoothly Between 3 Figures */
+.kc-vote-cursor {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kcVoteCursorCycle 5.4s cubic-bezier(0.34, 1.25, 0.64, 1) infinite;
+}
+
+@keyframes kcVoteCursorCycle {
+  0%, 24%   { transform: translateX(-38px); opacity: 0.95; }
+  33%, 57%  { transform: translateX(0px);   opacity: 1; }
+  66%, 90%  { transform: translateX(38px);  opacity: 0.95; }
+  100%      { transform: translateX(-38px); opacity: 0.95; }
+}
+
+.kc-vote-fig {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.kc-vote-fig.v1 { animation: kcVoteFig1 5.4s ease-in-out infinite; }
+.kc-vote-fig.v2 { animation: kcVoteFig2 5.4s ease-in-out infinite; }
+.kc-vote-fig.v3 { animation: kcVoteFig3 5.4s ease-in-out infinite; }
+
+@keyframes kcVoteFig1 {
+  0%, 26%   { opacity: 1;   transform: scale(1.06); }
+  34%, 94%  { opacity: 0.5; transform: scale(0.96); }
+  100%      { opacity: 1;   transform: scale(1.06); }
+}
+@keyframes kcVoteFig2 {
+  0%, 28%   { opacity: 0.5; transform: scale(0.96); }
+  35%, 59%  { opacity: 1;   transform: scale(1.06); }
+  67%, 100% { opacity: 0.5; transform: scale(0.96); }
+}
+@keyframes kcVoteFig3 {
+  0%, 60%   { opacity: 0.5; transform: scale(0.96); }
+  68%, 92%  { opacity: 1;   transform: scale(1.06); }
+  100%      { opacity: 0.5; transform: scale(0.96); }
+}
+
+.kc-vote-bar {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.kc-vote-bar.v1 { animation: kcVoteBar1 5.4s ease-in-out infinite; }
+.kc-vote-bar.v2 { animation: kcVoteBar2 5.4s ease-in-out infinite; }
+.kc-vote-bar.v3 { animation: kcVoteBar3 5.4s ease-in-out infinite; }
+
+@keyframes kcVoteBar1 {
+  0%, 26%   { transform: scaleY(1.25); opacity: 1; }
+  34%, 94%  { transform: scaleY(0.5);  opacity: 0.42; }
+  100%      { transform: scaleY(1.25); opacity: 1; }
+}
+@keyframes kcVoteBar2 {
+  0%, 28%   { transform: scaleY(0.5);  opacity: 0.42; }
+  35%, 59%  { transform: scaleY(1.25); opacity: 1; }
+  67%, 100% { transform: scaleY(0.5);  opacity: 0.42; }
+}
+@keyframes kcVoteBar3 {
+  0%, 60%   { transform: scaleY(0.5);  opacity: 0.42; }
+  68%, 92%  { transform: scaleY(1.25); opacity: 1; }
+  100%      { transform: scaleY(0.5);  opacity: 0.42; }
+}
+
+/* 5) Kids ("قسم الأطفال"): Refined Geometric Bauhaus Mechanical Spring Orbit & Pivot */
+.kc-bauhaus-circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kcBauhausOrbit 4.2s cubic-bezier(0.34, 1.45, 0.64, 1) infinite;
+}
+
+@keyframes kcBauhausOrbit {
+  0%, 100% { transform: translate3d(0px, -4px, 0); }
+  50%      { transform: translate3d(3px, 4px, 0); }
+}
+
+.kc-bauhaus-tri {
+  transform-origin: 92px 58px;
+  animation: kcBauhausPivot 4.8s cubic-bezier(0.34, 1.52, 0.64, 1) infinite;
+}
+
+@keyframes kcBauhausPivot {
+  0%, 100% { transform: rotate(-9deg); }
+  50%      { transform: rotate(9deg); }
+}
+
+.kc-bauhaus-sq {
+  transform-origin: 133px 52px;
+  animation: kcBauhausSnap 6.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+@keyframes kcBauhausSnap {
+  0%, 18%   { transform: rotate(0deg); }
+  25%, 43%  { transform: rotate(90deg); }
+  50%, 68%  { transform: rotate(180deg); }
+  75%, 93%  { transform: rotate(270deg); }
+  100%      { transform: rotate(360deg); }
+}
+
+/* 6) English Trivia ("E / T"): Horizontal Telemetry Ticker & Parallax Typography */
+.kc-et-back {
+  will-change: transform;
+}
+
+.kc-et-ticker {
+  animation: kcEtTicker 7s linear infinite;
+  will-change: transform;
+}
+
+@keyframes kcEtTicker {
+  from { transform: translateX(0px); }
+  to   { transform: translateX(-118px); }
+}
+
+/* 7) VIP Crest Subtle Breathing Micro-Motion */
+.kc-vip-crown {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kcVipCrownPulse 3.4s ease-in-out infinite;
+}
+
+@keyframes kcVipCrownPulse {
+  0%, 100% { transform: translateY(0px) scale(1);    opacity: 0.92; }
+  50%      { transform: translateY(-2px) scale(1.04); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kc-wave-bar,
   .kc-radar-pulse,
@@ -1515,7 +1712,17 @@
   .kc-radar-blip,
   .kc-orbit-outer,
   .kc-orbit-inner,
-  .kc-orbit-spark {
+  .kc-orbit-spark,
+  .kc-vote-cursor,
+  .kc-vote-fig,
+  .kc-vote-bar,
+  .kc-bauhaus-circle,
+  .kc-bauhaus-tri,
+  .kc-bauhaus-sq,
+  .kc-et-ticker,
+  .kc-vip-crown,
+  .kc-vip .kc-frame-corner,
+  .kc-vip-foil::before {
     animation: none !important;
   }
 }

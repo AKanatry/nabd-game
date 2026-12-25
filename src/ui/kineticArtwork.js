@@ -85,16 +85,31 @@ export const CAROUSEL_MODES = [
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g fill="none" stroke="currentColor">
-          <circle cx="54" cy="34" r="10" stroke-width="2" />
-          <path d="M 38 68 C 38 54 70 54 70 68" stroke-width="2" />
-          <circle cx="90" cy="28" r="12" fill="currentColor" fill-opacity="0.2" stroke-width="2.3" />
-          <path d="M 70 68 C 70 50 110 50 110 68" stroke-width="2.3" />
-          <circle cx="126" cy="34" r="10" stroke-width="2" />
-          <path d="M 110 68 C 110 54 142 54 142 68" stroke-width="2" />
-          <rect x="34" y="80" width="32" height="6" rx="2" fill="currentColor" opacity="0.4" stroke="none" />
-          <rect x="74" y="76" width="32" height="10" rx="2" fill="currentColor" opacity="0.92" stroke="none" />
-          <rect x="114" y="82" width="32" height="4" rx="2" fill="currentColor" opacity="0.4" stroke="none" />
-          <line x1="26" y1="94" x2="154" y2="94" stroke-width="1.2" stroke-dasharray="4 6" opacity="0.45" />
+          <!-- Cycling live-voting highlight bracket & top chevron cursor -->
+          <g class="kc-vote-cursor">
+            <rect x="68" y="10" width="44" height="62" rx="6" stroke-width="1.4" stroke-dasharray="4 4" fill="currentColor" fill-opacity="0.1" />
+            <polygon points="90,5 85,11 95,11" fill="currentColor" stroke="none" />
+          </g>
+          <!-- Figure 1 (Left) -->
+          <g class="kc-vote-fig v1">
+            <circle cx="52" cy="34" r="9.5" stroke-width="2" fill="currentColor" fill-opacity="0.12" />
+            <path d="M 37 66 C 37 52 67 52 67 66" stroke-width="2" />
+          </g>
+          <!-- Figure 2 (Center) -->
+          <g class="kc-vote-fig v2">
+            <circle cx="90" cy="30" r="11" stroke-width="2.2" fill="currentColor" fill-opacity="0.18" />
+            <path d="M 72 66 C 72 49 108 49 108 66" stroke-width="2.2" />
+          </g>
+          <!-- Figure 3 (Right) -->
+          <g class="kc-vote-fig v3">
+            <circle cx="128" cy="34" r="9.5" stroke-width="2" fill="currentColor" fill-opacity="0.12" />
+            <path d="M 113 66 C 113 52 143 52 143 66" stroke-width="2" />
+          </g>
+          <!-- Live voting tally meter bars synced with highlight cycle -->
+          <rect class="kc-vote-bar v1" x="38" y="76" width="28" height="9" rx="2" fill="currentColor" stroke="none" />
+          <rect class="kc-vote-bar v2" x="76" y="76" width="28" height="9" rx="2" fill="currentColor" stroke="none" />
+          <rect class="kc-vote-bar v3" x="114" y="76" width="28" height="9" rx="2" fill="currentColor" stroke="none" />
+          <line x1="24" y1="94" x2="156" y2="94" stroke-width="1.2" stroke-dasharray="4 6" opacity="0.45" />
         </g>
       </svg>
     `,
@@ -229,12 +244,25 @@ export const CAROUSEL_MODES = [
     `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
-        <g stroke="currentColor" stroke-width="2.2" fill="none">
-          <circle cx="58" cy="56" r="22" fill="currentColor" fill-opacity="0.2" />
-          <polygon points="96,26 124,80 68,80" fill="currentColor" fill-opacity="0.14" />
-          <rect x="114" y="34" width="32" height="32" rx="2" />
-          <line x1="34" y1="92" x2="148" y2="92" stroke-width="2.6" />
-          <circle cx="130" cy="50" r="5" fill="currentColor" stroke="none" />
+        <g stroke="currentColor" stroke-width="2.1" fill="none">
+          <!-- Bauhaus architectural drafting track & fulcrum baseline -->
+          <line x1="28" y1="92" x2="152" y2="92" stroke-width="2.2" opacity="0.88" />
+          <line x1="36" y1="54" x2="144" y2="54" stroke-width="1" stroke-dasharray="4 6" opacity="0.34" />
+          <!-- Refined Bauhaus Circle with gentle mechanical orbital arc -->
+          <g class="kc-bauhaus-circle">
+            <circle cx="52" cy="54" r="19" fill="currentColor" fill-opacity="0.16" />
+            <circle cx="52" cy="54" r="5" fill="currentColor" stroke="none" />
+          </g>
+          <!-- Refined Bauhaus Triangle pivoting smoothly around its centroid -->
+          <g class="kc-bauhaus-tri">
+            <polygon points="92,24 118,76 66,76" fill="currentColor" fill-opacity="0.14" stroke-linejoin="miter" />
+            <circle cx="92" cy="58" r="2.6" fill="currentColor" stroke="none" />
+          </g>
+          <!-- Refined Bauhaus Square with crisp mechanical quarter-turn spring snaps -->
+          <g class="kc-bauhaus-sq">
+            <rect x="118" y="37" width="30" height="30" rx="2" fill="currentColor" fill-opacity="0.12" />
+            <line x1="125" y1="52" x2="141" y2="52" stroke-width="1.6" opacity="0.8" />
+          </g>
         </g>
       </svg>
     `,
@@ -267,12 +295,41 @@ export const CAROUSEL_MODES = [
     `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
-        <g stroke="currentColor" fill="none">
-          <rect x="24" y="16" width="132" height="80" rx="6" stroke-width="1.4" stroke-dasharray="5 5" opacity="0.5" />
-          <line x1="100" y1="22" x2="78" y2="90" stroke-width="2.6" opacity="0.85" />
+        <defs>
+          <clipPath id="kcEtTickerClip">
+            <rect x="22" y="86" width="136" height="14" />
+          </clipPath>
+        </defs>
+        <!-- Parallax Back Typography Layer (moves slightly against cursor tilt) -->
+        <g class="kc-et-back" stroke="currentColor" fill="none">
+          <rect x="22" y="12" width="136" height="68" rx="5" stroke-width="1.2" stroke-dasharray="5 5" opacity="0.46" />
+          <text x="58" y="65" stroke="currentColor" stroke-width="1.2" fill="none" opacity="0.34" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
+          <text x="124" y="65" stroke="currentColor" stroke-width="1.2" fill="none" opacity="0.34" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
         </g>
-        <text x="56" y="72" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
-        <text x="122" y="72" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
+        <!-- Bold Kinetic Front Typography Layer -->
+        <g class="kc-et-front">
+          <line x1="99" y1="18" x2="79" y2="74" stroke="currentColor" stroke-width="2.8" stroke-linecap="square" opacity="0.92" />
+          <text x="54" y="62" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
+          <text x="120" y="62" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
+        </g>
+        <!-- Subtle Horizontal Broadcast Ticker / Grid Line Accent -->
+        <line x1="22" y1="86" x2="158" y2="86" stroke="currentColor" stroke-width="1" opacity="0.45" />
+        <g clip-path="url(#kcEtTickerClip)">
+          <g class="kc-et-ticker" fill="currentColor" opacity="0.72">
+            <rect x="22"  y="91" width="16" height="3" rx="1" />
+            <rect x="44"  y="91" width="6"  height="3" rx="1" opacity="0.55" />
+            <rect x="56"  y="91" width="22" height="3" rx="1" />
+            <rect x="84"  y="91" width="8"  height="3" rx="1" opacity="0.55" />
+            <rect x="98"  y="91" width="18" height="3" rx="1" />
+            <rect x="122" y="91" width="12" height="3" rx="1" opacity="0.6" />
+            <rect x="140" y="91" width="16" height="3" rx="1" />
+            <rect x="162" y="91" width="6"  height="3" rx="1" opacity="0.55" />
+            <rect x="174" y="91" width="22" height="3" rx="1" />
+            <rect x="202" y="91" width="8"  height="3" rx="1" opacity="0.55" />
+            <rect x="216" y="91" width="18" height="3" rx="1" />
+          </g>
+        </g>
+        <line x1="22" y1="99" x2="158" y2="99" stroke="currentColor" stroke-width="0.9" stroke-dasharray="3 5" opacity="0.38" />
       </svg>
     `,
   },
@@ -305,12 +362,20 @@ export const CAROUSEL_MODES = [
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g fill="none" stroke="currentColor">
-          <polygon points="90,14 134,56 90,98 46,56" stroke-width="2.2" fill="currentColor" fill-opacity="0.1" />
-          <polygon points="90,26 122,56 90,86 58,56" stroke-width="1.3" opacity="0.65" />
-          <path d="M 70 62 L 75 44 L 84 54 L 90 40 L 96 54 L 105 44 L 110 62 Z" stroke-width="2" fill="currentColor" fill-opacity="0.28" stroke-linejoin="miter" />
-          <line x1="70" y1="68" x2="110" y2="68" stroke-width="2.2" />
-          <line x1="22" y1="56" x2="40" y2="56" stroke-width="1.4" opacity="0.6" />
-          <line x1="140" y1="56" x2="158" y2="56" stroke-width="1.4" opacity="0.6" />
+          <!-- Minimalist Geometric Crest Diamond Frame -->
+          <polygon class="kc-vip-diamond" points="90,12 136,56 90,100 44,56" stroke-width="2.1" fill="currentColor" fill-opacity="0.1" />
+          <polygon points="90,23 125,56 90,89 55,56" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.72" />
+          <!-- Geometric Crown Emblem -->
+          <g class="kc-vip-crown">
+            <path d="M 69 62 L 74 43 L 84 53 L 90 38 L 96 53 L 106 43 L 111 62 Z" stroke-width="2" fill="currentColor" fill-opacity="0.28" stroke-linejoin="miter" />
+            <circle cx="90" cy="34" r="2.2" fill="currentColor" stroke="none" />
+            <line x1="69" y1="68" x2="111" y2="68" stroke-width="2.2" stroke-linecap="square" />
+          </g>
+          <!-- Precision Crest Side Ticks -->
+          <line x1="20" y1="56" x2="38" y2="56" stroke-width="1.5" opacity="0.65" />
+          <line x1="142" y1="56" x2="160" y2="56" stroke-width="1.5" opacity="0.65" />
+          <circle cx="38" cy="56" r="1.8" fill="currentColor" stroke="none" />
+          <circle cx="142" cy="56" r="1.8" fill="currentColor" stroke="none" />
         </g>
       </svg>
     `,

@@ -152,6 +152,7 @@ export function renderKineticCarouselHtml() {
 
                       <div class="kc-layer-frame" aria-hidden="true">
                         <span class="kc-border-shimmer"></span>
+                        ${m.id === 'vip' ? '<span class="kc-vip-foil"></span>' : ''}
                         <span class="kc-frame-corner tl"></span>
                         <span class="kc-frame-corner tr"></span>
                         <span class="kc-frame-corner bl"></span>
@@ -435,6 +436,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       const inner = card.querySelector('.kc-card-inner');
       const backPattern = card.querySelector('.kc-back-pattern');
       const iconParallax = card.querySelector('.kc-icon-parallax');
+      const etBack = card.querySelector('.kc-et-back');
       if (!inner) return;
 
       const setRotX = gsap.quickTo(inner, 'rotationX', { duration: 0.42, ease: 'power3.out' });
@@ -443,6 +445,8 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       const setBackY = backPattern ? gsap.quickTo(backPattern, 'y', { duration: 0.46, ease: 'power3.out' }) : null;
       const setIconX = iconParallax ? gsap.quickTo(iconParallax, 'x', { duration: 0.36, ease: 'power3.out' }) : null;
       const setIconY = iconParallax ? gsap.quickTo(iconParallax, 'y', { duration: 0.36, ease: 'power3.out' }) : null;
+      const setEtBackX = etBack ? gsap.quickTo(etBack, 'x', { duration: 0.42, ease: 'power3.out' }) : null;
+      const setEtBackY = etBack ? gsap.quickTo(etBack, 'y', { duration: 0.42, ease: 'power3.out' }) : null;
 
       let active = false;
 
@@ -450,16 +454,18 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         if (!active && !immediate) return;
         active = false;
         card.classList.remove('is-tilting');
-        gsap.killTweensOf([inner, backPattern, iconParallax].filter(Boolean));
+        gsap.killTweensOf([inner, backPattern, iconParallax, etBack].filter(Boolean));
         if (immediate) {
           gsap.set(inner, { rotationX: 0, rotationY: 0 });
           if (backPattern) gsap.set(backPattern, { x: 0, y: 0 });
           if (iconParallax) gsap.set(iconParallax, { x: 0, y: 0 });
+          if (etBack) gsap.set(etBack, { x: 0, y: 0 });
           return;
         }
         gsap.to(inner, { rotationX: 0, rotationY: 0, duration: 0.72, ease: 'elastic.out(1, 0.58)' });
         if (backPattern) gsap.to(backPattern, { x: 0, y: 0, duration: 0.72, ease: 'elastic.out(1, 0.58)' });
         if (iconParallax) gsap.to(iconParallax, { x: 0, y: 0, duration: 0.72, ease: 'elastic.out(1, 0.58)' });
+        if (etBack) gsap.to(etBack, { x: 0, y: 0, duration: 0.72, ease: 'elastic.out(1, 0.58)' });
       };
 
       const onCardPointerMove = (e) => {
@@ -494,6 +500,11 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
           setIconX(nx * 10);
           setIconY(ny * 8);
         }
+        // Counter-parallax on English Trivia "E / T" echo layer for typographic depth
+        if (setEtBackX && setEtBackY) {
+          setEtBackX(-nx * 9);
+          setEtBackY(-ny * 7);
+        }
       };
 
       const onCardPointerLeave = () => reset(false);
@@ -507,7 +518,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
           card.removeEventListener('pointermove', onCardPointerMove);
           card.removeEventListener('pointerleave', onCardPointerLeave);
           card.removeEventListener('pointercancel', onCardPointerLeave);
-          gsap.killTweensOf([inner, backPattern, iconParallax].filter(Boolean));
+          gsap.killTweensOf([inner, backPattern, iconParallax, etBack].filter(Boolean));
         },
       });
     });
