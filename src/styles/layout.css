@@ -85,7 +85,7 @@
 }
 
 .panel {
-  background: linear-gradient(180deg, rgba(22, 24, 32, 0.94), rgba(14, 15, 20, 0.98));
+  background: var(--panel-bg);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   padding: 20px;
@@ -257,6 +257,31 @@
 @media (max-width: 440px) {
   .app-shell {
     padding-inline: 12px;
+  }
+  .topbar {
+    gap: 6px;
+  }
+  .topbar-actions {
+    gap: 5px;
+    min-width: 0;
+  }
+  .topbar .icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+  .topbar .pill {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .brand-mark {
+    font-size: 1.15rem;
+    gap: 7px;
+  }
+  .brand-emblem {
+    width: 34px;
+    height: 34px;
   }
   .panel {
     padding: 16px;

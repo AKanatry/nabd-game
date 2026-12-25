@@ -32,6 +32,10 @@
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
 
+  --panel-bg: linear-gradient(180deg, rgba(22, 24, 32, 0.94), rgba(14, 15, 20, 0.98));
+  --question-bg: linear-gradient(165deg, rgba(26, 28, 38, 0.96) 0%, rgba(13, 14, 20, 0.99) 100%);
+  --toast-bg: rgba(18, 20, 28, 0.97);
+
   --body-bg-grad:
     radial-gradient(circle at 16% 8%, rgba(225, 29, 72, 0.14), transparent 38%),
     radial-gradient(circle at 86% 14%, rgba(245, 158, 11, 0.07), transparent 36%),
@@ -119,8 +123,11 @@
   --accent-gold-bright: #b45309;
   --accent-gold-soft: rgba(217, 119, 6, 0.12);
   --accent-gold-border: rgba(217, 119, 6, 0.38);
-  --border-subtle: rgba(24, 24, 27, 0.1);
-  --border-strong: rgba(24, 24, 27, 0.2);
+  --border-subtle: rgba(24, 24, 27, 0.12);
+  --border-strong: rgba(24, 24, 27, 0.24);
+  --panel-bg: linear-gradient(180deg, #ffffff 0%, #faf8f3 100%);
+  --question-bg: linear-gradient(165deg, #ffffff 0%, #f7f4ec 100%);
+  --toast-bg: rgba(24, 24, 27, 0.95);
   --shadow-card: 0 14px 34px rgba(15, 23, 42, 0.1), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
   --body-bg-grad:
     radial-gradient(circle at 15% 10%, rgba(251, 191, 36, 0.18), transparent 42%),

@@ -17,6 +17,6 @@ export const WS_BASE = `${API_BASE.replace(/^http/i, 'ws')}/ws/room`;
 export const STORAGE_PREFIX = IS_PROD ? 'shillatna_' : 'shillatna_dev_';
 
 export const ENV_BADGE_LABEL =
-  APP_ENV === 'staging' ? 'بيئة تجريبية (STAGING)' : APP_ENV === 'development' ? 'تطوير (DEV)' : '';
+  APP_ENV === 'staging' ? 'تجريبي' : APP_ENV === 'development' ? 'تطوير' : '';
 
 export const DATA_VERSION = '2026.12.25.2';

@@ -1416,3 +1416,27 @@
   width: 38px;
   height: 38px;
 }
+
+
+/* Daylight Theme High-Contrast Overrides */
+[data-theme="daylight"] .question-card {
+  background: var(--question-bg);
+}
+[data-theme="daylight"] .btn-ghost {
+  background: rgba(24, 24, 27, 0.04);
+  border-color: rgba(24, 24, 27, 0.16);
+  color: var(--text-primary);
+}
+[data-theme="daylight"] .btn-ghost:hover:not(:disabled) {
+  background: rgba(24, 24, 27, 0.09);
+}
+[data-theme="daylight"] .pill.is-crimson {
+  color: #be123c;
+}
+[data-theme="daylight"] .pill.is-violet {
+  color: #6d28d9;
+}
+[data-theme="daylight"] .toast {
+  background: var(--toast-bg);
+  color: #f8fafc;
+}
