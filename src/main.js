@@ -473,7 +473,10 @@ appEl.addEventListener('input', (e) => {
       boxes[focusIdx]?.focus();
     } else {
       e.target.value = digits.slice(0, 1);
-      if (e.target.value && boxes[idx + 1]) boxes[idx + 1].focus();
+      if (e.target.value) {
+        soundFx.tap(1);
+        if (boxes[idx + 1]) boxes[idx + 1].focus();
+      }
     }
     syncOtpFromDom();
     return;
@@ -513,6 +516,7 @@ appEl.addEventListener('keydown', (e) => {
     const idx = Number(e.target.dataset.otpIdx);
     const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
     if (e.key === 'Backspace' && !e.target.value && boxes[idx - 1]) {
+      soundFx.tap(-1);
       boxes[idx - 1].value = '';
       boxes[idx - 1].focus();
       syncOtpFromDom();
@@ -688,7 +692,7 @@ appEl.addEventListener('click', async (e) => {
     gameStore.startMatch();
     startTimer();
   } else if (action === 'share-daily-result') {
-    soundFx.pop();
+    soundFx.stamp();
     const entry = s.dailyResult || getTodayDailyResult();
     if (entry) {
       const ds = loadDailyState();
@@ -854,8 +858,9 @@ appEl.addEventListener('click', async (e) => {
     soundFx.tap();
     gameStore.setState({ localPlayerCount: Number(btn.dataset.count) });
   } else if (action === 'toggle-cat') {
-    soundFx.tap();
     const cat = btn.dataset.cat;
+    const wasSelected = s.selectedCats.includes(cat);
+    soundFx.tap(cat === 'all' ? 1 : (wasSelected ? -1 : 1));
     let next = [...s.selectedCats];
     if (cat === 'all') {
       next = ['all'];
@@ -1014,11 +1019,11 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'join-room') {
     await joinOnlineRoom();
   } else if (action === 'copy-link') {
-    soundFx.tap();
+    soundFx.stamp();
     popBoardingPassCodeTiles();
     await copyText(getInviteUrl(s.roomCode), 'تم نسخ رابط دعوة شلتنا!');
   } else if (action === 'copy-code') {
-    soundFx.tap();
+    soundFx.stamp();
     popBoardingPassCodeTiles();
     await copyText(s.roomCode, `تم نسخ الكود ${s.roomCode}`);
   } else if (action === 'share-whatsapp') {
@@ -1259,7 +1264,7 @@ appEl.addEventListener('click', async (e) => {
     gameStore.setState({ vipVibe: btn.dataset.vibe });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'copy-vip-link') {
-    soundFx.tap();
+    soundFx.stamp();
     await copyText(getVipGuestInviteUrl(s.vipInviteKey), 'تم نسخ رابط دعوة الضيف — يدخل غرفتك مباشرة بدون كلمة سر!');
   } else if (action === 'share-vip-whatsapp') {
     soundFx.tap();

@@ -254,7 +254,7 @@ export function handleSpyPlayerLeave(peerId) {
         resultHeadline: headline,
       },
     });
-    soundFx.match();
+    soundFx.fanfare();
     burstCelebration(50);
     if (s.playMode === 'online' && s.role === 'host') {
       peerRoom.broadcast('SPY_STATE', {
@@ -314,7 +314,7 @@ export function spyGuessWord(guesserId, word) {
     },
   });
   recordMatchStats({ won: winner === 'crew', isSpy: true });
-  soundFx.match();
+  soundFx.fanfare();
   burstCelebration(60);
 
   if (s.playMode === 'online' && s.role === 'host') {

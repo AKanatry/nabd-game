@@ -3,6 +3,7 @@
 import gsap from 'gsap';
 import { CAROUSEL_MODES } from './kineticArtwork.js';
 import { loadDailyState, getTodayDailyResult } from '../engine/dailyChallenge.js';
+import { soundFx } from '../engine/soundFx.js';
 import { escapeHtml } from './effects.js';
 
 let savedIndex = 0;
@@ -234,6 +235,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   const ctrl = { pos: savedIndex };
   let activeTween = null;
   let isVortexIntro = false;
+  let lastTickIdx = savedIndex;
 
   function modIndex(p) {
     return ((Math.round(p) % count) + count) % count;
@@ -269,6 +271,10 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   function layout() {
     if (isVortexIntro) return;
     const centeredIdx = modIndex(ctrl.pos);
+    if (centeredIdx !== lastTickIdx) {
+      lastTickIdx = centeredIdx;
+      soundFx.carouselTick();
+    }
     savedIndex = centeredIdx;
 
     cards.forEach((card, idx) => {
