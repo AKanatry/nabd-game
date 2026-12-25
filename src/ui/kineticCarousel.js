@@ -113,9 +113,12 @@ export function renderKineticCarouselHtml() {
             const sub = m.id === 'daily' && todayDone
               ? `مكتمل اليوم — سلسلتك ${dailyState.currentStreak} يوم`
               : m.subtitle;
+            const iconMotionClass = (m.id === 'daily' || m.id === 'spy' || m.id === 'vip')
+              ? 'is-icon-spin'
+              : 'is-icon-slide';
             return `
               <article
-                class="kc-card ${m.themeClass}"
+                class="kc-card ${m.themeClass} ${iconMotionClass}"
                 data-kc-index="${idx}"
                 data-kc-action="${m.action}"
                 role="group"
@@ -123,59 +126,65 @@ export function renderKineticCarouselHtml() {
               >
                 <div class="kc-card-scene">
                   <div class="kc-card-inner">
-                    <!-- Layer 1 (Back): Matte dark recessed base + parallax geometric vector pattern -->
-                    <div class="kc-layer-back" aria-hidden="true">
-                      <div class="kc-back-pattern">${m.patternSvg}</div>
-                      <div class="kc-back-vignette"></div>
-                    </div>
-
-                    <!-- Layer 2 (Frame): Crisp matte dark hollow punch-card frame with 1px border & tear-line -->
-                    <div class="kc-layer-frame" aria-hidden="true">
-                      <span class="kc-border-shimmer"></span>
-                      <span class="kc-ticket-tear"></span>
-                      <span class="kc-frame-corner tl"></span>
-                      <span class="kc-frame-corner tr"></span>
-                      <span class="kc-frame-corner bl"></span>
-                      <span class="kc-frame-corner br"></span>
-                      <div class="kc-frame-sheen"></div>
-                    </div>
-
-                    <!-- Layer 3 (Front): Floating icon, title & UI accents suspended above surface -->
-                    <div class="kc-layer-front">
-                      <div class="kc-card-top">
-                        <span class="kc-status-badge tabular">
-                          <span class="kc-status-dot" aria-hidden="true"></span>
-                          <span>${escapeHtml(m.statusBadge)}</span>
-                        </span>
-                        <span class="kc-accent-rail kc-float-breathe-line" style="--float-delay:${(idx * 0.42).toFixed(2)}s" aria-hidden="true"></span>
-                        <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
+                    <!-- Bottom / Back Plate: Contrasting Rich Colored Mechanical Sliding Drawer -->
+                    <div class="kc-mech-drawer">
+                      <div class="kc-drawer-rail" aria-hidden="true">
+                        <span class="kc-drawer-grip"></span>
+                        <span class="kc-drawer-meta">${escapeHtml(m.metaStrip)}</span>
                       </div>
-                      <div class="kc-art-frame">
-                        <div class="kc-icon-parallax">
-                          <div class="kc-icon-bounce">
-                            <div class="kc-float-breathe" style="--float-delay:${(idx * 0.37).toFixed(2)}s">
-                              ${m.svg}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="kc-card-body">
-                        <h3 class="kc-card-title">${escapeHtml(m.title)}</h3>
-                        <p class="kc-card-sub">${escapeHtml(sub)}</p>
-                      </div>
+                      <p class="kc-card-sub">${escapeHtml(sub)}</p>
                       <button
                         type="button"
                         class="kc-card-cta"
                         data-action="${m.action}"
                       >
-                        <span>${escapeHtml(m.cta)}</span>
+                        <span>ابدأ التحدي</span>
                         <span aria-hidden="true">←</span>
                       </button>
+                    </div>
 
-                      <!-- Hover-Revealed Compact Ticket Metadata Stub Strip (zero layout shift) -->
-                      <div class="kc-ticket-meta" aria-hidden="true">
-                        <span class="kc-meta-code">${m.indexLabel}</span>
-                        <span class="kc-meta-text">${escapeHtml(m.metaStrip)}</span>
+                    <!-- Top / Front Plate: Clean Matte Dark Architectural Cover (Title + Icon) -->
+                    <div class="kc-mech-cover">
+                      <div class="kc-layer-back" aria-hidden="true">
+                        <div class="kc-back-pattern">${m.patternSvg}</div>
+                        <div class="kc-back-vignette"></div>
+                      </div>
+
+                      <div class="kc-layer-frame" aria-hidden="true">
+                        <span class="kc-border-shimmer"></span>
+                        <span class="kc-frame-corner tl"></span>
+                        <span class="kc-frame-corner tr"></span>
+                        <span class="kc-frame-corner bl"></span>
+                        <span class="kc-frame-corner br"></span>
+                        <div class="kc-frame-sheen"></div>
+                      </div>
+
+                      <div class="kc-layer-front">
+                        <div class="kc-card-top">
+                          <span class="kc-status-badge tabular">
+                            <span class="kc-status-dot" aria-hidden="true"></span>
+                            <span>${escapeHtml(m.statusBadge)}</span>
+                          </span>
+                          <span class="kc-accent-rail kc-float-breathe-line" style="--float-delay:${(idx * 0.42).toFixed(2)}s" aria-hidden="true"></span>
+                          <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
+                        </div>
+
+                        <div class="kc-art-frame">
+                          <div class="kc-icon-parallax">
+                            <div class="kc-icon-mech">
+                              <div class="kc-float-breathe" style="--float-delay:${(idx * 0.37).toFixed(2)}s">
+                                ${m.svg}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="kc-card-body">
+                          <h3 class="kc-card-title">${escapeHtml(m.title)}</h3>
+                          <div class="kc-cover-latch" aria-hidden="true">
+                            <span></span>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -467,9 +476,9 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
           card.classList.add('is-tilting');
         }
 
-        // Dynamic 3D tilt (max ±10deg)
-        setRotX(-ny * 10);
-        setRotY(nx * 10);
+        // Dynamic 3D tilt (refined ±7.5deg to keep mechanical drawer interaction crisp)
+        setRotX(-ny * 7.5);
+        setRotY(nx * 7.5);
 
         // Specular sheen tracking on hollow frame
         inner.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);

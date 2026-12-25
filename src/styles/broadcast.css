@@ -788,7 +788,7 @@
 .kc-stage {
   position: relative;
   width: 100%;
-  height: 405px;
+  height: 432px;
   perspective: 1150px;
   overflow: hidden;
   cursor: grab;
@@ -825,23 +825,23 @@
 
 .kc-card {
   position: absolute;
-  top: 34px;
+  top: 30px;
   left: 50%;
   width: 248px;
-  height: 306px;
+  height: 244px;
   margin-left: -124px;
   transform-origin: center center;
   will-change: transform, opacity;
 }
 
-/* 3-Layer 3D Parallax Scene (Layer 2 perspective anchor) */
+/* 3-Layer 3D Mechanical Scene */
 .kc-card-scene {
   width: 100%;
   height: 100%;
   perspective: 1000px;
 }
 
-/* Layer 2: 3D Tilt Container + Hollow Matte Dark Outer Frame */
+/* 3D Tilt & Two-Part Mechanical Assembly Container */
 .kc-card-inner {
   position: relative;
   width: 100%;
@@ -855,30 +855,140 @@
   --my: 50%;
 }
 
-/* Layer 1 (Back): Recessed Matte Dark Punch-Card Base + Semicircular Side Notches */
+/* ===== PART 1: Top / Front Matte Mechanical Cover Plate ===== */
+.kc-mech-cover {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  transform-style: preserve-3d;
+  box-shadow:
+    0 14px 28px -10px rgba(0, 0, 0, 0.78),
+    0 4px 10px -2px rgba(0, 0, 0, 0.55);
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, box-shadow;
+}
+
+.kc-card:hover .kc-mech-cover,
+.kc-card.is-tilting .kc-mech-cover,
+.kc-card:focus-within .kc-mech-cover {
+  transform: translateY(-6px) translateZ(16px);
+  box-shadow:
+    0 30px 54px -12px rgba(0, 0, 0, 0.88),
+    0 14px 24px -8px rgba(0, 0, 0, 0.72),
+    0 0 0 1px var(--kc-border-active, rgba(255, 255, 255, 0.25));
+}
+
+/* ===== PART 2: Bottom / Back Contrasting Rich Colored Mechanical Drawer ===== */
+.kc-mech-drawer {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 0;
+  z-index: 1;
+  padding: 20px 14px 12px;
+  border-radius: 0 0 15px 15px;
+  background: var(--kc-drawer-bg, #0f6b51);
+  border: 1px solid var(--kc-border-active, rgba(255, 255, 255, 0.32));
+  border-top: none;
+  color: var(--kc-drawer-ink, #f8fafc);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow:
+    inset 0 12px 18px -10px rgba(0, 0, 0, 0.58),
+    0 18px 34px -8px rgba(0, 0, 0, 0.8);
+  /* Tucked slightly behind/below the cover so contrasting colored lip peeks out */
+  transform: translateY(13px) translateZ(-6px);
+  opacity: 0.94;
+  transition:
+    transform 490ms cubic-bezier(0.34, 1.48, 0.64, 1),
+    box-shadow 420ms ease,
+    opacity 240ms ease;
+  will-change: transform;
+}
+
+/* Mechanical Slide-Out Drawer on Hover / Focus */
+.kc-card:hover .kc-mech-drawer,
+.kc-card.is-tilting .kc-mech-drawer,
+.kc-card:focus-within .kc-mech-drawer {
+  transform: translateY(108px) translateZ(6px);
+  opacity: 1;
+  box-shadow:
+    inset 0 10px 16px -10px rgba(0, 0, 0, 0.45),
+    0 24px 44px -10px rgba(0, 0, 0, 0.88);
+}
+
+.kc-drawer-rail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kc-drawer-grip {
+  width: 28px;
+  height: 3px;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.kc-drawer-meta {
+  font-size: 0.66rem;
+  font-weight: 800;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kc-mech-drawer .kc-card-sub {
+  text-align: right;
+  opacity: 0.96;
+  font-weight: 600;
+  color: var(--kc-drawer-ink, #ffffff);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Subtle mechanical latch bar at bottom edge of the front matte cover */
+.kc-cover-latch {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.kc-cover-latch span {
+  width: 34px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--kc-accent, #f4b942);
+  opacity: 0.52;
+  transition: width 300ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 240ms ease;
+}
+
+.kc-card:hover .kc-cover-latch span,
+.kc-card.is-tilting .kc-cover-latch span {
+  width: 56px;
+  opacity: 0.95;
+}
+
+/* Layer 1 (Back): Recessed Matte Dark Cover Base */
 .kc-layer-back {
   position: absolute;
   inset: 0;
   border-radius: 16px;
   overflow: hidden;
   background: var(--kc-base, #0d111a);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  box-shadow:
-    inset 0 0 34px rgba(0, 0, 0, 0.88),
-    0 18px 36px -12px rgba(0, 0, 0, 0.82);
-  transform: translateZ(-20px) scale(1.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.86);
+  transform: translateZ(-12px) scale(1.015);
   pointer-events: none;
   z-index: 1;
-  --notch-y: 78%;
-  --notch-r: 9px;
-  -webkit-mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
-  mask-composite: intersect;
 }
 
 .kc-card.is-centered .kc-layer-back {
@@ -939,7 +1049,7 @@
   z-index: 3;
 }
 
-/* Layer 2 (Frame): Crisp Matte Dark Hollow Punch-Card Frame with 1px Border & Side Notches */
+/* Layer 2 (Frame): Crisp Matte Dark Outer Frame on Front Cover Plate */
 .kc-layer-frame {
   position: absolute;
   inset: 0;
@@ -954,16 +1064,6 @@
   pointer-events: none;
   z-index: 2;
   transition: border-color 180ms ease;
-  --notch-y: 78%;
-  --notch-r: 9px;
-  -webkit-mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
-  mask-composite: intersect;
 }
 
 .kc-card.is-centered .kc-layer-frame {
@@ -1073,76 +1173,90 @@
   transform-style: preserve-3d;
 }
 
-/* Rich Matte Broadcast Dark Palettes (Emerald, Violet, Terracotta, Crimson, Ochre, Royal, Obsidian Gold) */
+/* Rich Matte Dark Covers + Contrasting Colored Mechanical Drawers */
 .kc-emerald {
-  --kc-base: #0e2a22;
-  --kc-frame-mat: rgba(11, 25, 21, 0.94);
+  --kc-base: #0d1f1b;
+  --kc-frame-mat: rgba(11, 22, 19, 0.95);
   --kc-border: rgba(52, 211, 153, 0.38);
-  --kc-border-active: rgba(52, 211, 153, 0.78);
+  --kc-border-active: rgba(52, 211, 153, 0.82);
   --kc-ink: #ecfdf5;
   --kc-accent: #34d399;
-  --kc-glow: rgba(16, 185, 129, 0.22);
+  --kc-glow: rgba(16, 185, 129, 0.2);
   --kc-sheen: rgba(110, 231, 183, 0.16);
+  --kc-drawer-bg: #0f6a50;
+  --kc-drawer-ink: #ecfdf5;
 }
 .kc-violet {
-  --kc-base: #1c1330;
-  --kc-frame-mat: rgba(20, 14, 34, 0.94);
+  --kc-base: #161026;
+  --kc-frame-mat: rgba(18, 13, 30, 0.95);
   --kc-border: rgba(192, 132, 252, 0.38);
-  --kc-border-active: rgba(192, 132, 252, 0.76);
+  --kc-border-active: rgba(192, 132, 252, 0.82);
   --kc-ink: #f5f3ff;
   --kc-accent: #c084fc;
-  --kc-glow: rgba(168, 85, 247, 0.22);
+  --kc-glow: rgba(168, 85, 247, 0.2);
   --kc-sheen: rgba(216, 180, 254, 0.16);
+  --kc-drawer-bg: #582b9c;
+  --kc-drawer-ink: #f5f3ff;
 }
 .kc-terracotta {
-  --kc-base: #30170f;
-  --kc-frame-mat: rgba(34, 17, 12, 0.94);
+  --kc-base: #23130d;
+  --kc-frame-mat: rgba(27, 15, 11, 0.95);
   --kc-border: rgba(251, 146, 60, 0.42);
-  --kc-border-active: rgba(251, 146, 60, 0.8);
+  --kc-border-active: rgba(251, 146, 60, 0.85);
   --kc-ink: #fff7ed;
   --kc-accent: #fb923c;
-  --kc-glow: rgba(234, 88, 12, 0.24);
+  --kc-glow: rgba(234, 88, 12, 0.22);
   --kc-sheen: rgba(253, 186, 116, 0.16);
+  --kc-drawer-bg: #a43e1b;
+  --kc-drawer-ink: #fff7ed;
 }
 .kc-crimson {
-  --kc-base: #2d0f17;
-  --kc-frame-mat: rgba(31, 11, 17, 0.94);
+  --kc-base: #220d13;
+  --kc-frame-mat: rgba(26, 11, 15, 0.95);
   --kc-border: rgba(251, 113, 133, 0.42);
-  --kc-border-active: rgba(251, 113, 133, 0.8);
+  --kc-border-active: rgba(251, 113, 133, 0.85);
   --kc-ink: #fff1f2;
   --kc-accent: #fb7185;
-  --kc-glow: rgba(225, 29, 72, 0.24);
+  --kc-glow: rgba(225, 29, 72, 0.22);
   --kc-sheen: rgba(253, 164, 175, 0.16);
+  --kc-drawer-bg: #9b1a38;
+  --kc-drawer-ink: #fff1f2;
 }
 .kc-ochre {
-  --kc-base: #291f0c;
-  --kc-frame-mat: rgba(28, 22, 10, 0.94);
+  --kc-base: #1f180b;
+  --kc-frame-mat: rgba(24, 19, 10, 0.95);
   --kc-border: rgba(250, 204, 21, 0.38);
-  --kc-border-active: rgba(250, 204, 21, 0.76);
+  --kc-border-active: rgba(250, 204, 21, 0.82);
   --kc-ink: #fefce8;
   --kc-accent: #facc15;
-  --kc-glow: rgba(202, 138, 4, 0.22);
+  --kc-glow: rgba(202, 138, 4, 0.2);
   --kc-sheen: rgba(254, 240, 138, 0.16);
+  --kc-drawer-bg: #9b6a10;
+  --kc-drawer-ink: #fefce8;
 }
 .kc-royal {
-  --kc-base: #10203c;
-  --kc-frame-mat: rgba(12, 22, 40, 0.94);
+  --kc-base: #0e192e;
+  --kc-frame-mat: rgba(11, 20, 36, 0.95);
   --kc-border: rgba(96, 165, 250, 0.38);
-  --kc-border-active: rgba(96, 165, 250, 0.78);
+  --kc-border-active: rgba(96, 165, 250, 0.82);
   --kc-ink: #eff6ff;
   --kc-accent: #60a5fa;
-  --kc-glow: rgba(37, 99, 235, 0.22);
+  --kc-glow: rgba(37, 99, 235, 0.2);
   --kc-sheen: rgba(147, 197, 253, 0.16);
+  --kc-drawer-bg: #1b438f;
+  --kc-drawer-ink: #eff6ff;
 }
 .kc-vip {
-  --kc-base: #101118;
-  --kc-frame-mat: rgba(13, 14, 21, 0.96);
+  --kc-base: #0f1017;
+  --kc-frame-mat: rgba(12, 13, 20, 0.96);
   --kc-border: rgba(214, 163, 62, 0.46);
-  --kc-border-active: rgba(244, 185, 66, 0.86);
+  --kc-border-active: rgba(244, 185, 66, 0.88);
   --kc-ink: #fef3c7;
   --kc-accent: #f4b942;
-  --kc-glow: rgba(214, 163, 62, 0.22);
+  --kc-glow: rgba(214, 163, 62, 0.2);
   --kc-sheen: rgba(253, 224, 132, 0.18);
+  --kc-drawer-bg: #8c661c;
+  --kc-drawer-ink: #fef3c7;
 }
 
 .kc-card-top {
@@ -1234,19 +1348,24 @@
   will-change: transform;
 }
 
-/* Quick Springy Micro-Bounce (y: -4px) on Hover without conflicting with parallax or breathing */
-.kc-icon-bounce {
+/* Mechanical Icon Motion on Hover: smooth 360deg rotation (radial icons) or crisp sideways slide (clearing space) */
+.kc-icon-mech {
   width: 100%;
   height: 100%;
   display: grid;
   place-items: center;
-  transition: transform 340ms cubic-bezier(0.34, 1.72, 0.64, 1);
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
-.kc-card:hover .kc-icon-bounce,
-.kc-card.is-tilting .kc-icon-bounce {
-  transform: translateY(-4px);
+.kc-card.is-icon-spin:hover .kc-icon-mech,
+.kc-card.is-icon-spin.is-tilting .kc-icon-mech {
+  transform: rotate(360deg) scale(1.05);
+}
+
+.kc-card.is-icon-slide:hover .kc-icon-mech,
+.kc-card.is-icon-slide.is-tilting .kc-icon-mech {
+  transform: translateX(-12px) scale(1.04);
 }
 
 .kc-float-breathe {
@@ -1428,92 +1547,36 @@
 
 .kc-card-cta {
   width: 100%;
-  min-height: 38px;
+  min-height: 36px;
   padding: 7px 12px;
   border-radius: 9px;
-  background: rgba(8, 11, 18, 0.76);
-  border: 1px solid var(--kc-border);
-  color: var(--kc-ink);
+  background: #0b0f19;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  color: #f8fafc;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 900;
   font-size: 0.84rem;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 8px 16px -6px rgba(0, 0, 0, 0.78);
-  transition: transform 95ms ease, background 130ms ease, border-color 140ms ease;
+  box-shadow: 0 8px 16px -6px rgba(0, 0, 0, 0.65);
+  transition: transform 95ms ease, background 130ms ease, color 130ms ease;
 }
 
-.kc-card.is-centered .kc-card-cta {
-  background: var(--kc-accent);
-  color: #090c14;
-  border-color: var(--kc-accent);
-}
-
-.kc-vip.is-centered .kc-card-cta {
-  background: #d6a33e;
-  color: #0b101b;
-  border-color: #f4b942;
+.kc-card-cta:hover {
+  background: #f8fafc;
+  color: #0b0f19;
+  border-color: #f8fafc;
 }
 
 .kc-card-cta:active {
   transform: scale(0.96);
 }
 
-/* Hover-Revealed Compact Bottom Ticket Metadata Strip (zero layout shift) */
-.kc-ticket-meta {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  top: calc(100% + 4px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: rgba(9, 12, 19, 0.94);
-  border: 1px dashed var(--kc-border);
-  color: var(--kc-ink);
-  font-size: 0.69rem;
-  font-weight: 700;
-  box-shadow: 0 10px 22px -6px rgba(0, 0, 0, 0.85);
-  opacity: 0;
-  transform: translateY(-10px) scaleY(0.84);
-  transform-origin: top center;
-  pointer-events: none;
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 200ms ease;
-  z-index: 4;
-}
-
-.kc-card:hover .kc-ticket-meta,
-.kc-card.is-tilting .kc-ticket-meta,
-.kc-card:focus-within .kc-ticket-meta {
-  opacity: 1;
-  transform: translateY(0) scaleY(1);
-}
-
-.kc-meta-code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 0.64rem;
-  font-weight: 800;
-  color: var(--kc-accent);
-  letter-spacing: 0.08em;
-}
-
-.kc-meta-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  opacity: 0.92;
-}
-
 @media (hover: none) {
-  .kc-card.is-centered .kc-ticket-meta {
-    opacity: 0.95;
-    transform: translateY(0) scaleY(1);
+  .kc-card.is-centered .kc-mech-drawer {
+    transform: translateY(104px) translateZ(6px);
+    opacity: 1;
   }
 }
 
@@ -1522,8 +1585,10 @@
   .kc-border-shimmer::before {
     animation: none !important;
   }
-  .kc-icon-bounce,
-  .kc-ticket-meta {
+  .kc-mech-cover,
+  .kc-mech-drawer,
+  .kc-icon-mech,
+  .kc-cover-latch span {
     transition: none !important;
   }
 }
@@ -1610,19 +1675,19 @@
     bottom: auto;
   }
   .kc-stage {
-    height: 374px;
+    height: 404px;
   }
   .kc-card {
-    top: 30px;
-    width: 220px;
-    height: 290px;
-    margin-left: -110px;
+    top: 26px;
+    width: 224px;
+    height: 234px;
+    margin-left: -112px;
   }
   .kc-layer-front {
     padding: 13px 14px;
   }
   .kc-art-frame {
-    height: 96px;
+    height: 98px;
   }
 }
 
