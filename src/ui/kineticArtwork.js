@@ -4,6 +4,8 @@ export const CAROUSEL_MODES = [
   {
     id: 'daily',
     indexLabel: '01',
+    statusBadge: '01 // LIVE',
+    metaStrip: '10 أسئلة يومية • 1+ لاعب',
     title: 'تحدي اليوم العالمي',
     subtitle: '10 أسئلة يومية موحّدة لكل اللاعبين',
     cta: 'ابدأ تحدي اليوم',
@@ -58,6 +60,8 @@ export const CAROUSEL_MODES = [
   {
     id: 'mostLikely',
     indexLabel: '02',
+    statusBadge: '02 // VOTE',
+    metaStrip: '100 موقف شلة • 3–12 لاعب',
     title: 'مين فينا؟ - التصويت الجماعي',
     subtitle: '100 موقف شلة — صوّتوا على الشخص الأنسب',
     cta: 'افتح التصويت',
@@ -98,6 +102,8 @@ export const CAROUSEL_MODES = [
   {
     id: 'taboo',
     indexLabel: '03',
+    statusBadge: '03 // AUDIO',
+    metaStrip: '100 بطاقة • فريقين (2–8)',
     title: 'الكلمة الممنوعة - بدون كلام',
     subtitle: '100 بطاقة — اشرح بدون الكلمات الممنوعة',
     cta: 'ابدأ الشرح',
@@ -145,6 +151,8 @@ export const CAROUSEL_MODES = [
   {
     id: 'spy',
     indexLabel: '04',
+    statusBadge: '04 // SPY',
+    metaStrip: '60+ كلمة سرية • 3–10 لاعبين',
     title: 'لعبة الجاسوس - الدخيل بالشلة',
     subtitle: 'اكشفوا الجاسوس قبل أن يكشف الكلمة السرية',
     cta: 'ابدأ الجاسوس',
@@ -197,6 +205,8 @@ export const CAROUSEL_MODES = [
   {
     id: 'kids',
     indexLabel: '05',
+    statusBadge: '05 // KIDS',
+    metaStrip: '120+ لغز تعليمي • 1–4 أبطال',
     title: 'قسم الأطفال',
     subtitle: 'أسئلة تعليمية ممتعة وألغاز ذكاء للصغار',
     cta: 'ابدأ المغامرة',
@@ -232,6 +242,8 @@ export const CAROUSEL_MODES = [
   {
     id: 'english',
     indexLabel: '06',
+    statusBadge: '06 // EN',
+    metaStrip: '15,000+ Qs • 1–8 Players',
     title: 'English Trivia - تحدي الإنجليزي',
     subtitle: '15,000+ Movies, Sports, Music & Science',
     cta: 'Play Trivia',
@@ -267,6 +279,8 @@ export const CAROUSEL_MODES = [
   {
     id: 'vip',
     indexLabel: '07',
+    statusBadge: 'VIP ACCESS',
+    metaStrip: 'غرفة مشفّرة • كلمة سر خاصة',
     title: 'غرفة كبار الشخصيات VIP',
     subtitle: 'غرفة خاصة بكلمة مرور • توافق وعجلة أحكام',
     cta: 'دخول VIP',

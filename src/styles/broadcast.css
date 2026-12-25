@@ -855,7 +855,7 @@
   --my: 50%;
 }
 
-/* Layer 1 (Back): Recessed Matte Dark Base + Geometric Vector Pattern */
+/* Layer 1 (Back): Recessed Matte Dark Punch-Card Base + Semicircular Side Notches */
 .kc-layer-back {
   position: absolute;
   inset: 0;
@@ -869,6 +869,16 @@
   transform: translateZ(-20px) scale(1.03);
   pointer-events: none;
   z-index: 1;
+  --notch-y: 78%;
+  --notch-r: 9px;
+  -webkit-mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
+  mask-composite: intersect;
 }
 
 .kc-card.is-centered .kc-layer-back {
@@ -929,7 +939,7 @@
   z-index: 3;
 }
 
-/* Layer 2 (Frame): Crisp Matte Dark Hollow Bezel with Thin 1px Border */
+/* Layer 2 (Frame): Crisp Matte Dark Hollow Punch-Card Frame with 1px Border & Side Notches */
 .kc-layer-frame {
   position: absolute;
   inset: 0;
@@ -944,10 +954,75 @@
   pointer-events: none;
   z-index: 2;
   transition: border-color 180ms ease;
+  --notch-y: 78%;
+  --notch-r: 9px;
+  -webkit-mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 96%, #000 100%),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 96%, #000 100%);
+  mask-composite: intersect;
 }
 
 .kc-card.is-centered .kc-layer-frame {
   border-color: var(--kc-border-active, var(--kc-border));
+}
+
+/* Perforated Dashed Ticket Tear-Line between the Left & Right Punch Notches */
+.kc-ticket-tear {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  top: 78%;
+  height: 0;
+  border-top: 1.5px dashed var(--kc-border, rgba(255, 255, 255, 0.3));
+  opacity: 0.62;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Diagonal Metallic Edge-Shimmer Sweep Strictly Along the Card Border on Hover */
+.kc-border-shimmer {
+  position: absolute;
+  inset: -1px;
+  border-radius: 16px;
+  padding: 1.5px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.kc-border-shimmer::before {
+  content: '';
+  position: absolute;
+  inset: -65%;
+  background: linear-gradient(
+    125deg,
+    transparent 36%,
+    rgba(255, 255, 255, 0.92) 48%,
+    var(--kc-accent, #f4b942) 52%,
+    transparent 64%
+  );
+  transform: translate3d(-120%, -120%, 0);
+  opacity: 0;
+}
+
+.kc-card:hover .kc-border-shimmer::before,
+.kc-card.is-tilting .kc-border-shimmer::before {
+  animation: kcEdgeShimmer 0.92s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@keyframes kcEdgeShimmer {
+  0%   { transform: translate3d(-115%, -115%, 0); opacity: 0; }
+  14%  { opacity: 1; }
+  84%  { opacity: 0.95; }
+  100% { transform: translate3d(115%, 115%, 0); opacity: 0; }
 }
 
 .kc-frame-sheen {
@@ -1085,6 +1160,40 @@
   will-change: transform;
 }
 
+/* Blinking Monospaced Status Badge on Top Corner (01 // LIVE, 04 // SPY, VIP ACCESS) */
+.kc-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(7, 9, 15, 0.84);
+  border: 1px solid var(--kc-border);
+  font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--kc-accent);
+  direction: ltr;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.kc-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--kc-accent);
+  box-shadow: 0 0 6px var(--kc-accent);
+  animation: kcStatusBlink 1.5s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes kcStatusBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.22; transform: scale(0.72); }
+}
+
 .kc-card-num {
   font-family: monospace;
   font-size: 0.76rem;
@@ -1123,6 +1232,21 @@
   display: grid;
   place-items: center;
   will-change: transform;
+}
+
+/* Quick Springy Micro-Bounce (y: -4px) on Hover without conflicting with parallax or breathing */
+.kc-icon-bounce {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transition: transform 340ms cubic-bezier(0.34, 1.72, 0.64, 1);
+  will-change: transform;
+}
+
+.kc-card:hover .kc-icon-bounce,
+.kc-card.is-tilting .kc-icon-bounce {
+  transform: translateY(-4px);
 }
 
 .kc-float-breathe {
@@ -1334,6 +1458,74 @@
 
 .kc-card-cta:active {
   transform: scale(0.96);
+}
+
+/* Hover-Revealed Compact Bottom Ticket Metadata Strip (zero layout shift) */
+.kc-ticket-meta {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: calc(100% + 4px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(9, 12, 19, 0.94);
+  border: 1px dashed var(--kc-border);
+  color: var(--kc-ink);
+  font-size: 0.69rem;
+  font-weight: 700;
+  box-shadow: 0 10px 22px -6px rgba(0, 0, 0, 0.85);
+  opacity: 0;
+  transform: translateY(-10px) scaleY(0.84);
+  transform-origin: top center;
+  pointer-events: none;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease;
+  z-index: 4;
+}
+
+.kc-card:hover .kc-ticket-meta,
+.kc-card.is-tilting .kc-ticket-meta,
+.kc-card:focus-within .kc-ticket-meta {
+  opacity: 1;
+  transform: translateY(0) scaleY(1);
+}
+
+.kc-meta-code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--kc-accent);
+  letter-spacing: 0.08em;
+}
+
+.kc-meta-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.92;
+}
+
+@media (hover: none) {
+  .kc-card.is-centered .kc-ticket-meta {
+    opacity: 0.95;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kc-status-dot,
+  .kc-border-shimmer::before {
+    animation: none !important;
+  }
+  .kc-icon-bounce,
+  .kc-ticket-meta {
+    transition: none !important;
+  }
 }
 
 /* Pagination Orbital Dots */

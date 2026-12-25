@@ -129,8 +129,10 @@ export function renderKineticCarouselHtml() {
                       <div class="kc-back-vignette"></div>
                     </div>
 
-                    <!-- Layer 2 (Frame): Crisp matte dark hollow outer frame with thin 1px border -->
+                    <!-- Layer 2 (Frame): Crisp matte dark hollow punch-card frame with 1px border & tear-line -->
                     <div class="kc-layer-frame" aria-hidden="true">
+                      <span class="kc-border-shimmer"></span>
+                      <span class="kc-ticket-tear"></span>
                       <span class="kc-frame-corner tl"></span>
                       <span class="kc-frame-corner tr"></span>
                       <span class="kc-frame-corner bl"></span>
@@ -141,14 +143,19 @@ export function renderKineticCarouselHtml() {
                     <!-- Layer 3 (Front): Floating icon, title & UI accents suspended above surface -->
                     <div class="kc-layer-front">
                       <div class="kc-card-top">
-                        <span class="kc-card-num tabular">${m.indexLabel}</span>
+                        <span class="kc-status-badge tabular">
+                          <span class="kc-status-dot" aria-hidden="true"></span>
+                          <span>${escapeHtml(m.statusBadge)}</span>
+                        </span>
                         <span class="kc-accent-rail kc-float-breathe-line" style="--float-delay:${(idx * 0.42).toFixed(2)}s" aria-hidden="true"></span>
                         <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
                       </div>
                       <div class="kc-art-frame">
                         <div class="kc-icon-parallax">
-                          <div class="kc-float-breathe" style="--float-delay:${(idx * 0.37).toFixed(2)}s">
-                            ${m.svg}
+                          <div class="kc-icon-bounce">
+                            <div class="kc-float-breathe" style="--float-delay:${(idx * 0.37).toFixed(2)}s">
+                              ${m.svg}
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -164,6 +171,12 @@ export function renderKineticCarouselHtml() {
                         <span>${escapeHtml(m.cta)}</span>
                         <span aria-hidden="true">←</span>
                       </button>
+
+                      <!-- Hover-Revealed Compact Ticket Metadata Stub Strip (zero layout shift) -->
+                      <div class="kc-ticket-meta" aria-hidden="true">
+                        <span class="kc-meta-code">${m.indexLabel}</span>
+                        <span class="kc-meta-text">${escapeHtml(m.metaStrip)}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
