@@ -1,4 +1,11 @@
 import { SPY_CATEGORIES } from '../data/qSpy.js';
+import {
+  renderBoardingPassTicket,
+  renderConsoleTopBar,
+  renderRosterCapacityCard,
+  renderSegmentedControl,
+  renderStickyFooter,
+} from './consoleUi.js';
 import { icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
 
@@ -7,15 +14,15 @@ export function renderSpyGateModal(state) {
   const count = Math.min(8, Math.max(3, state.spyPlayerCount || 4));
   return `
     <div class="modal-backdrop" data-action="close-spy-gate-bg">
-      <div class="modal-card" style="border-color:rgba(244, 63, 94, 0.5)" role="dialog" aria-modal="true" aria-labelledby="spy-gate-title">
+      <div class="modal-card mode-spy" role="dialog" aria-modal="true" aria-labelledby="spy-gate-title">
         <div class="row-between">
           <div style="display:flex;align-items:center;gap:10px">
             <span class="spy-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('eye', 20, 2.2)}</span>
             <div>
-              <h3 id="spy-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.14rem;color:#fda4af">
+              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 04 • SPY</span>
+              <h3 id="spy-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#fda4af">
                 لعبة الجاسوس — الدخيل بالشلة
               </h3>
-              <span style="font-size:0.76rem;color:var(--text-muted)">الكل يعرف الكلمة السرية إلا الجاسوس — اكشفوه قبل ما يكشفها!</span>
             </div>
           </div>
           <button type="button" class="icon-btn" data-action="close-spy-gate" aria-label="إغلاق">
@@ -46,7 +53,7 @@ export function renderSpyGateModal(state) {
 
         <div class="field">
           <span class="field-label">اختر مجال الكلمة السرية</span>
-          <div class="grid-2">
+          <div class="bc-cat-grid is-compact-3">
             ${SPY_CATEGORIES.map((c) => {
               const active = state.spyCat === c.id;
               return `
@@ -56,7 +63,8 @@ export function renderSpyGateModal(state) {
                   data-action="select-spy-cat"
                   data-cat="${c.id}"
                 >
-                  <span style="color:${active ? '#fda4af' : 'var(--text-muted)'}">${icon(c.icon, 16)}</span>
+                  <span class="bc-cat-check" aria-hidden="true"></span>
+                  <span style="color:${active ? '#fda4af' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -64,33 +72,25 @@ export function renderSpyGateModal(state) {
           </div>
         </div>
 
-        <div class="row-between">
-          <span class="field-label">مدة النقاش والأسئلة</span>
-          <div class="count-pills">
-            ${[120, 180, 300].map((sec) => `
-              <button
-                type="button"
-                class="btn btn-sm ${state.spyDurationSec === sec ? 'btn-primary' : 'btn-ghost'} tabular"
-                data-action="select-spy-duration"
-                data-seconds="${sec}"
-              >${sec / 60} د</button>
-            `).join('')}
-          </div>
-        </div>
-
         ${isLocal ? `
-          <div class="row-between">
-            <span class="field-label">عدد اللاعبين (3 إلى 8)</span>
-            <div class="count-pills">
-              ${[3, 4, 5, 6, 8].map((n) => `
-                <button
-                  type="button"
-                  class="btn btn-sm ${count === n ? 'btn-primary' : 'btn-ghost'} tabular"
-                  data-action="select-spy-count"
-                  data-count="${n}"
-                >${n}</button>
-              `).join('')}
-            </div>
+          <div class="bc-settings-pair">
+            ${renderSegmentedControl({
+              id: 'spy-duration',
+              label: 'مدة النقاش',
+              activeValue: state.spyDurationSec,
+              action: 'select-spy-duration',
+              dataAttr: 'seconds',
+              options: [120, 180, 300].map((sec) => ({ value: sec, label: `${sec / 60} د` })),
+            })}
+            ${renderSegmentedControl({
+              id: 'spy-player-count',
+              label: 'اللاعبون (3–8)',
+              activeValue: count,
+              action: 'select-spy-count',
+              dataAttr: 'count',
+              sandThumb: true,
+              options: [3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n}` })),
+            })}
           </div>
 
           <div class="grid-2">
@@ -100,6 +100,7 @@ export function renderSpyGateModal(state) {
                 <input
                   id="spy-p-${idx}"
                   class="input"
+                  style="min-height:40px;padding:7px 10px"
                   type="text"
                   maxlength="16"
                   value="${escapeHtml(state.localNames[idx] || `لاعب ${idx + 1}`)}"
@@ -110,11 +111,19 @@ export function renderSpyGateModal(state) {
             `).join('')}
           </div>
 
-          <button type="button" class="btn btn-primary" data-action="start-spy-local">
-            ${icon('eye', 19)}
-            <span>وزّع البطاقات السرية الآن (${count} لاعبين)</span>
+          <button type="button" class="btn btn-primary bc-sticky-cta" data-action="start-spy-local">
+            ${icon('eye', 18)}
+            <span>وزّع البطاقات (${count}) ←</span>
           </button>
         ` : `
+          ${renderSegmentedControl({
+            id: 'spy-duration',
+            label: 'مدة النقاش والأسئلة',
+            activeValue: state.spyDurationSec,
+            action: 'select-spy-duration',
+            dataAttr: 'seconds',
+            options: [120, 180, 300].map((sec) => ({ value: sec, label: `${sec / 60} د` })),
+          })}
           <div class="field">
             <label class="field-label" for="spy-host-name">اسمك داخل غرفة الجاسوس</label>
             <input
@@ -127,9 +136,9 @@ export function renderSpyGateModal(state) {
               data-input="myName"
             />
           </div>
-          <button type="button" class="btn btn-primary" data-action="create-spy-room" ${state.connecting ? 'disabled' : ''}>
+          <button type="button" class="btn btn-primary bc-sticky-cta" data-action="create-spy-room" ${state.connecting ? 'disabled' : ''}>
             ${icon('wifi', 18)}
-            <span>${state.connecting ? 'جاري فتح غرفة الجاسوس...' : 'افتح غرفة الجاسوس أونلاين'}</span>
+            <span>${state.connecting ? 'جاري فتح الغرفة...' : 'افتح غرفة الجاسوس ←'}</span>
           </button>
         `}
       </div>
@@ -142,62 +151,41 @@ export function renderSpyLobby(state) {
   const count = state.players.length;
 
   return `
-    <section class="screen" aria-label="غرفة لعبة الجاسوس">
-      <div class="panel stack-md" style="border-color:var(--accent-crimson-border)">
-        <div class="row-between">
-          <div style="display:flex;align-items:center;gap:7px">
-            <span class="pill is-crimson">
-              ${icon('eye', 14)}
-              <span>لعبة الجاسوس</span>
-            </span>
-            <span class="pill is-live tabular">
-              <span class="live-dot"></span>
-              <span>${count} / ${state.maxPlayers}</span>
-            </span>
-          </div>
-          <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room">
-            ${icon('arrowLeft', 15)}
-            <span>خروج</span>
-          </button>
-        </div>
+    <section class="screen mode-spy" aria-label="غرفة لعبة الجاسوس">
+      <div class="panel bc-console-panel stack-md">
+        ${renderConsoleTopBar({
+          modeCode: 'MODE // 04',
+          modeLabel: 'لعبة الجاسوس',
+          modeIcon: 'eye',
+          pillClass: 'is-crimson',
+          countText: `${count} / ${state.maxPlayers}`,
+          isHost,
+        })}
 
-        <div class="room-code-box">
-          <span class="field-label">كود غرفة الجاسوس — يلزم 3 لاعبين على الأقل</span>
-          <div class="room-code-digits tabular">${escapeHtml(state.roomCode)}</div>
-          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%">
-            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-link">
-              ${icon('copy', 15)}
-              <span>نسخ الرابط</span>
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="copy-code">
-              ${icon('check', 15)}
-              <span>نسخ الكود</span>
-            </button>
-            <button type="button" class="btn btn-gold btn-sm" data-action="share-whatsapp">
-              ${icon('share', 15)}
-              <span>إرسال واتساب</span>
-            </button>
-          </div>
-        </div>
+        ${renderBoardingPassTicket({
+          code: state.roomCode,
+          techLabel: 'LOBBY // ACCESS CODE',
+          caption: 'يلزم 3 لاعبين على الأقل للبدء',
+        })}
+
+        ${renderRosterCapacityCard({
+          players: state.players,
+          maxPlayers: state.maxPlayers,
+          myId: state.myId,
+          isHost,
+          showCapacity: true,
+          capacityValues: [4, 6, 8, 10],
+          title: 'المتواجدون الآن',
+          emptyText: 'بانتظار محقق...',
+          allowTransferHost: false,
+        })}
 
         <div class="field">
-          <span class="field-label">المتواجدون الآن (${count})</span>
-          <div class="roster-grid">
-            ${state.players.map((p, idx) => `
-              <div class="roster-card ${p.isHost ? 'is-host' : ''}">
-                <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
-                <div style="min-width:0;flex:1">
-                  <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(p.name)}</div>
-                  <div style="font-size:0.72rem;color:${p.isHost ? 'var(--accent-gold-bright)' : 'var(--status-success)'}">${p.isHost ? 'قائد الغرفة' : 'متصل'}</div>
-                </div>
-              </div>
-            `).join('')}
+          <div class="bc-cat-head">
+            <span class="field-label">مجال الكلمة السرية ${!isHost ? '— يتحكم به القائد' : ''}</span>
+            <span class="bc-tech-label" style="font-size:0.6rem">SPY DECK</span>
           </div>
-        </div>
-
-        <div class="field">
-          <span class="field-label">مجال الكلمة السرية ${!isHost ? '— يتحكم به القائد' : ''}</span>
-          <div class="grid-2">
+          <div class="bc-cat-grid is-compact-3">
             ${SPY_CATEGORIES.map((c) => {
               const active = state.spyCat === c.id;
               return `
@@ -208,7 +196,8 @@ export function renderSpyLobby(state) {
                   data-cat="${c.id}"
                   ${!isHost ? 'disabled' : ''}
                 >
-                  <span style="color:${active ? '#fda4af' : 'var(--text-muted)'}">${icon(c.icon, 16)}</span>
+                  <span class="bc-cat-check" aria-hidden="true"></span>
+                  <span style="color:${active ? '#fda4af' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -216,17 +205,22 @@ export function renderSpyLobby(state) {
           </div>
         </div>
 
-        ${isHost ? `
-          <button type="button" class="btn btn-primary" data-action="start-spy-online" ${count < 3 ? 'disabled' : ''}>
-            ${icon('eye', 19)}
-            <span>${count >= 3 ? `توزيع البطاقات السرية (${count} لاعبين)` : `بانتظار ${3 - count} لاعبين إضافيين (الحد الأدنى 3)`}</span>
-          </button>
-        ` : `
-          <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
-            ${icon('eye', 16)}
-            <span>بانتظار قائد الغرفة يوزّع البطاقات السرية...</span>
-          </div>
-        `}
+        ${isHost ? renderStickyFooter({
+          ctaHtml: `
+            <button type="button" class="btn btn-primary bc-sticky-cta" data-action="start-spy-online" ${count < 3 ? 'disabled' : ''}>
+              ${icon('eye', 18)}
+              <span>${count >= 3 ? `توزيع البطاقات (${count}) ←` : `بانتظار ${3 - count} لاعبين إضافيين`}</span>
+            </button>
+          `,
+          helperText: count < 3 ? 'الحد الأدنى لبدء الجاسوس 3 لاعبين' : '',
+        }) : renderStickyFooter({
+          ctaHtml: `
+            <div class="pill is-gold" style="width:100%;justify-content:center;padding:12px;border-radius:12px">
+              ${icon('eye', 16)}
+              <span>بانتظار قائد الغرفة يوزّع البطاقات السرية...</span>
+            </div>
+          `,
+        })}
       </div>
     </section>
   `;
@@ -297,8 +291,8 @@ export function renderSpyPlay(state) {
     const myRoleIsSpy = state.playMode === 'online' ? spy.myIsSpy : false;
 
     return `
-      <section class="screen" aria-label="مرحلة النقاش">
-        <div class="panel stack-md">
+      <section class="screen mode-spy" aria-label="مرحلة النقاش">
+        <div class="panel bc-console-panel stack-md">
           <div class="row-between">
             <div style="display:flex;align-items:center;gap:7px">
               <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
@@ -362,8 +356,8 @@ export function renderSpyPlay(state) {
     const isLocal = state.playMode === 'local';
 
     return `
-      <section class="screen" aria-label="التصويت لكشف الجاسوس">
-        <div class="panel stack-md">
+      <section class="screen mode-spy" aria-label="التصويت لكشف الجاسوس">
+        <div class="panel bc-console-panel stack-md">
           <div class="row-between">
             <div style="display:flex;align-items:center;gap:7px">
               <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
@@ -414,8 +408,8 @@ export function renderSpyPlay(state) {
     const canGuess = state.playMode === 'local' || spy.myIsSpy;
 
     return `
-      <section class="screen" aria-label="فرصة الجاسوس الأخيرة">
-        <div class="panel stack-md" style="border-color:var(--accent-gold-border)">
+      <section class="screen mode-spy" aria-label="فرصة الجاسوس الأخيرة">
+        <div class="panel bc-console-panel stack-md">
           <span class="pill is-gold" style="margin:0 auto">
             ${icon('crown', 15)}
             <span>تم كشف الجاسوس: ${escapeHtml(spyNames)}!</span>
@@ -447,34 +441,28 @@ export function renderSpyPlay(state) {
   const crewWon = spy.winner === 'crew';
 
   return `
-    <section class="screen" aria-label="نتيجة لعبة الجاسوس">
-      <div class="panel stack-md" style="text-align:center;border-color:${crewWon ? 'var(--status-success-border)' : 'var(--accent-crimson-border)'}">
+    <section class="screen mode-spy" aria-label="نتيجة لعبة الجاسوس">
+      <div class="panel bc-console-panel stack-md" style="text-align:center">
+        <span class="bc-tech-label" style="margin:0 auto">SCOREBOARD // SPY RESULT</span>
         <span class="pill ${crewWon ? 'is-live' : 'is-crimson'}" style="margin:0 auto">
           ${icon(crewWon ? 'trophy' : 'skull', 16)}
           <span>${crewWon ? 'فازت الشلة!' : 'انتصر الجاسوس!'}</span>
         </span>
-        <h2 class="hero-title" style="font-size:1.6rem">${escapeHtml(spy.resultHeadline || '')}</h2>
-        <div class="room-code-box">
+        <h2 class="hero-title" style="font-size:1.55rem">${escapeHtml(spy.resultHeadline || '')}</h2>
+        <div class="bc-ticket-card stack-xs" style="align-items:center">
+          <span class="bc-tech-label">SECRET // REVEAL</span>
           <span class="field-label">الكلمة السرية كانت</span>
-          <strong style="font-size:1.65rem;color:#6ee7b7">${escapeHtml(spy.secretWord)}</strong>
+          <strong style="font-size:1.7rem;color:#6ee7b7">${escapeHtml(spy.secretWord)}</strong>
           <span style="font-size:0.86rem;color:var(--accent-gold-bright)">الجاسوس: ${escapeHtml(spyNames)}</span>
         </div>
 
-        <div class="stack-sm">
-          ${canControl ? `
-            <button type="button" class="btn btn-primary" data-action="spy-rematch">
-              ${icon('replay', 18)}
-              <span>جولة جاسوس جديدة بكلمة جديدة</span>
-            </button>
-          ` : `
-            <div class="pill is-gold" style="justify-content:center;padding:12px;border-radius:14px">
-              <span>بانتظار قائد الغرفة يبدأ جولة جديدة...</span>
-            </div>
-          `}
-          <button type="button" class="btn btn-ghost" data-action="leave-room">
-            <span>العودة للرئيسية</span>
-          </button>
-        </div>
+        ${renderStickyFooter({
+          ctaHtml: canControl
+            ? `<button type="button" class="btn btn-primary bc-sticky-cta" data-action="spy-rematch">${icon('replay', 18)} <span>جولة جديدة ←</span></button>
+               <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room"><span>الرئيسية</span></button>`
+            : `<button type="button" class="btn btn-ghost bc-sticky-cta" data-action="leave-room"><span>العودة للرئيسية</span></button>`,
+          helperText: !canControl ? 'بانتظار قائد الغرفة يبدأ جولة جديدة...' : '',
+        })}
       </div>
     </section>
   `;

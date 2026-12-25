@@ -1,4 +1,5 @@
 import { REACTIONS, icon } from './icons.js';
+import { renderStickyFooter } from './consoleUi.js';
 import { escapeHtml, safeColor } from './effects.js';
 
 function getCompatTier(pct) {
@@ -58,11 +59,23 @@ export function renderSummary(state, store) {
 
   const top3 = [ranked[1] || null, ranked[0] || null, ranked[2] || null];
   const rewards = state.lastMatchRewards;
+  const sumModeClass = state.isVip
+    ? 'mode-vip'
+    : state.isDaily
+      ? 'mode-daily'
+      : state.isMostLikely
+        ? 'mode-ml'
+        : state.isKids
+          ? 'mode-kids'
+          : state.isEnglish
+            ? 'mode-eng'
+            : 'mode-main';
 
   return `
-    <section class="screen" aria-label="نتائج شلتنا">
-      <div class="panel stack-md">
-        <div class="hero-header">
+    <section class="screen ${sumModeClass}" aria-label="نتائج شلتنا">
+      <div class="panel bc-console-panel stack-md">
+        <div class="bc-ticket-card hero-header">
+          <span class="bc-tech-label">SCOREBOARD // FINAL RESULTS</span>
           <span class="pill ${state.isDaily ? 'is-live' : state.isKids ? 'is-kids' : state.isEnglish ? 'is-eng' : 'is-gold'}">
             ${icon(isCompat ? 'heart' : state.isDaily ? 'calendar' : isBuzzer ? 'bell' : isTeams ? 'shield' : isSurvival ? 'heart' : state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
             <span>${titleBadge}</span>
@@ -202,30 +215,32 @@ export function renderSummary(state, store) {
           `).join('')}
         </div>
 
-        <div class="stack-sm">
-          <button type="button" class="btn btn-gold" data-action="share-winner-card">
-            ${icon('download', 18)}
-            <span>مشاركة / حفظ بطاقة الفوز (صورة)</span>
+        <div class="row-between" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-gold btn-sm" style="flex:1" data-action="share-winner-card">
+            ${icon('download', 16)}
+            <span>بطاقة الفوز (صورة)</span>
           </button>
-          ${canRestart && !state.isDaily ? `
-            <button type="button" class="btn btn-primary" data-action="rematch">
-              ${icon('replay', 18)}
-              <span>تحدي الثأر الفوري (بأسئلة جديدة كلياً)</span>
-            </button>
-          ` : (!state.isDaily ? `
-            <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
-              <span>بانتظار قائد الغرفة يبدأ جولة الثأر...</span>
-            </div>
-          ` : '')}
           ${state.playMode === 'online' && state.role === 'host' ? `
-            <button type="button" class="btn btn-secondary" data-action="back-lobby">
-              <span>تغيير التصنيفات بالغرفة</span>
+            <button type="button" class="btn btn-secondary btn-sm" style="flex:1" data-action="back-lobby">
+              <span>تغيير الإعدادات</span>
             </button>
           ` : ''}
-          <button type="button" class="btn btn-ghost" data-action="back-home">
-            <span>العودة للرئيسية</span>
-          </button>
         </div>
+
+        ${renderStickyFooter({
+          ctaHtml: `
+            ${canRestart && !state.isDaily ? `
+              <button type="button" class="btn btn-primary bc-sticky-cta" data-action="rematch">
+                ${icon('replay', 18)}
+                <span>تحدي الثأر ←</span>
+              </button>
+            ` : ''}
+            <button type="button" class="btn ${canRestart && !state.isDaily ? 'btn-ghost btn-sm' : 'btn-primary bc-sticky-cta'}" data-action="back-home">
+              <span>الرئيسية</span>
+            </button>
+          `,
+          helperText: !canRestart && !state.isDaily ? 'بانتظار قائد الغرفة يبدأ جولة الثأر...' : '',
+        })}
       </div>
     </section>
   `;

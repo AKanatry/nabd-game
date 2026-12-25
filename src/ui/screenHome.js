@@ -6,80 +6,65 @@ import { renderSpyGateModal } from './screenSpy.js';
 import { renderTabooGateModal } from './screenTaboo.js';
 import { renderDailyModal, renderMostLikelyGateModal } from './modalDaily.js';
 import { renderKineticCarouselHtml } from './kineticCarousel.js';
+import { renderSegmentedControl, renderStickyFooter } from './consoleUi.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
-export function renderGameModePicker(gameMode = 'classic', editable = true, activeBtnClass = 'btn-primary') {
-  const modes = [
-    { id: 'classic', label: 'فردي', ic: 'trophy' },
-    { id: 'teams', label: 'فرق', ic: 'shield' },
-    { id: 'survival', label: 'البقاء (3 قلوب)', ic: 'heart' },
-    { id: 'buzzer', label: 'الجرس السريع', ic: 'bell' },
-  ];
-  return `
-    <div class="row-between" style="flex-wrap:wrap;gap:8px">
-      <span class="field-label">نظام اللعب</span>
-      <div class="count-pills">
-        ${modes.map((m) => `
-          <button
-            type="button"
-            class="btn btn-sm ${gameMode === m.id ? activeBtnClass : 'btn-ghost'}"
-            data-action="select-game-mode"
-            data-mode="${m.id}"
-            ${!editable ? 'disabled' : ''}
-          >
-            ${icon(m.ic, 14)}
-            <span>${m.label}</span>
-          </button>
-        `).join('')}
-      </div>
-    </div>
-  `;
+export function renderGameModePicker(gameMode = 'classic', editable = true) {
+  return renderSegmentedControl({
+    id: 'game-mode',
+    label: 'نظام اللعب',
+    activeValue: gameMode,
+    action: 'select-game-mode',
+    dataAttr: 'mode',
+    editable,
+    options: [
+      { value: 'classic', label: 'فردي', icon: 'trophy' },
+      { value: 'teams', label: 'فرق', icon: 'shield' },
+      { value: 'survival', label: 'البقاء', icon: 'heart' },
+      { value: 'buzzer', label: 'الجرس', icon: 'bell' },
+    ],
+  });
 }
 
-export function renderDifficultyPicker(difficulty = 'all', editable = true, activeBtnClass = 'btn-primary') {
-  return `
-    <div class="row-between" style="flex-wrap:wrap;gap:8px">
-      <span class="field-label">مستوى الأسئلة</span>
-      <div class="count-pills">
-        ${DIFFICULTIES.map((d) => `
-          <button
-            type="button"
-            class="btn btn-sm ${difficulty === d.id ? activeBtnClass : 'btn-ghost'}"
-            data-action="select-difficulty"
-            data-difficulty="${d.id}"
-            ${!editable ? 'disabled' : ''}
-          >${d.title}</button>
-        `).join('')}
-      </div>
-    </div>
-  `;
+export function renderDifficultyPicker(difficulty = 'all', editable = true) {
+  return renderSegmentedControl({
+    id: 'difficulty',
+    label: 'مستوى الأسئلة',
+    activeValue: difficulty,
+    action: 'select-difficulty',
+    dataAttr: 'difficulty',
+    editable,
+    options: DIFFICULTIES.map((d) => ({ value: d.id, label: d.title })),
+  });
 }
 
-export function renderTimerPicker(customTimerSec = 0, editable = true, activeBtnClass = 'btn-primary') {
-  return `
-    <div class="row-between" style="flex-wrap:wrap;gap:8px">
-      <span class="field-label">وقت السؤال</span>
-      <div class="count-pills">
-        <button
-          type="button"
-          class="btn btn-sm ${customTimerSec === 0 ? activeBtnClass : 'btn-ghost'}"
-          data-action="select-timer"
-          data-seconds="0"
-          ${!editable ? 'disabled' : ''}
-        >تلقائي</button>
-        ${TIMER_OPTIONS.map((sec) => `
-          <button
-            type="button"
-            class="btn btn-sm ${customTimerSec === sec ? activeBtnClass : 'btn-ghost'} tabular"
-            data-action="select-timer"
-            data-seconds="${sec}"
-            ${!editable ? 'disabled' : ''}
-          >${sec}ث</button>
-        `).join('')}
-      </div>
-    </div>
-  `;
+export function renderTimerPicker(customTimerSec = 0, editable = true) {
+  return renderSegmentedControl({
+    id: 'timer',
+    label: 'وقت السؤال',
+    activeValue: customTimerSec,
+    action: 'select-timer',
+    dataAttr: 'seconds',
+    editable,
+    options: [
+      { value: 0, label: 'تلقائي' },
+      ...TIMER_OPTIONS.map((sec) => ({ value: sec, label: `${sec}ث` })),
+    ],
+  });
+}
+
+export function renderRoundsPicker(roundCount = 10, editable = true, values = [8, 10, 15, 20]) {
+  return renderSegmentedControl({
+    id: 'rounds',
+    label: 'عدد الأسئلة',
+    activeValue: roundCount,
+    action: 'select-rounds',
+    dataAttr: 'rounds',
+    editable,
+    sandThumb: true,
+    options: values.map((n) => ({ value: n, label: `${n}` })),
+  });
 }
 
 export function renderHome(state, initialJoinCode = '') {
@@ -157,15 +142,15 @@ function renderEnglishGateModal(state) {
   const count = Math.min(6, Math.max(1, state.localPlayerCount || 1));
   return `
     <div class="modal-backdrop" data-action="close-eng-gate-bg">
-      <div class="modal-card" style="border-color:rgba(129, 140, 248, 0.45)" role="dialog" aria-modal="true" aria-labelledby="eng-gate-title">
+      <div class="modal-card mode-eng" role="dialog" aria-modal="true" aria-labelledby="eng-gate-title">
         <div class="row-between">
           <div style="display:flex;align-items:center;gap:10px">
             <span class="eng-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('globe', 20, 2.2)}</span>
             <div>
-              <h3 id="eng-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.14rem;color:#a5b4fc">
-                English Trivia — قسم الأسئلة الأجنبية
+              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 06 • GLOBAL</span>
+              <h3 id="eng-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#93c5fd">
+                English Trivia — تحدي الإنجليزي
               </h3>
-              <span style="font-size:0.76rem;color:var(--text-muted)">أسئلة عالمية باللغة الإنجليزية — 10 مجالات بدون تكرار</span>
             </div>
           </div>
           <button type="button" class="icon-btn" data-action="close-eng-gate" aria-label="إغلاق">
@@ -195,57 +180,46 @@ function renderEnglishGateModal(state) {
         </div>
 
         <div class="field">
-          <span class="field-label">اختر التصنيف — Choose Category</span>
-          <div class="cat-grid" style="grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px">
+          <div class="bc-cat-head">
+            <span class="field-label">اختر التصنيف — Choose Category</span>
+            <span class="bc-tech-label" style="font-size:0.6rem">10 DECKS</span>
+          </div>
+          <div class="bc-cat-grid is-compact-3">
             ${ENG_CATEGORIES.map((c) => {
               const active = state.engCat === c.id;
               return `
                 <button
                   type="button"
                   class="cat-chip ${active ? 'is-selected is-eng-chip' : ''}"
-                  style="padding:7px 9px;min-height:38px"
                   data-action="select-eng-cat"
                   data-cat="${c.id}"
                 >
-                  <span style="color:${active ? '#a5b4fc' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 15)}</span>
-                  <span class="cat-title" style="font-size:0.78rem">${c.title}</span>
+                  <span class="bc-cat-check" aria-hidden="true"></span>
+                  <span style="color:${active ? '#93c5fd' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 14)}</span>
+                  <span class="cat-title">${c.title}</span>
                 </button>
               `;
             }).join('')}
           </div>
         </div>
 
-        ${renderDifficultyPicker(state.difficulty, true, 'btn-eng')}
-        ${renderTimerPicker(state.customTimerSec, true, 'btn-eng')}
+        ${renderDifficultyPicker(state.difficulty, true)}
 
-        <div class="row-between">
-          <span class="field-label">عدد الأسئلة</span>
-          <div class="count-pills">
-            ${[8, 10, 15, 20].map((n) => `
-              <button
-                type="button"
-                class="btn btn-sm ${state.roundCount === n ? 'btn-eng' : 'btn-ghost'} tabular"
-                data-action="select-rounds"
-                data-rounds="${n}"
-              >${n}</button>
-            `).join('')}
-          </div>
+        <div class="bc-settings-pair">
+          ${renderTimerPicker(state.customTimerSec, true)}
+          ${renderRoundsPicker(state.roundCount, true, [8, 10, 15, 20])}
         </div>
 
         ${isLocal ? `
-          <div class="row-between">
-            <span class="field-label">عدد اللاعبين</span>
-            <div class="count-pills">
-              ${[1, 2, 3, 4].map((n) => `
-                <button
-                  type="button"
-                  class="btn btn-sm ${count === n ? 'btn-eng' : 'btn-ghost'} tabular"
-                  data-action="select-local-count"
-                  data-count="${n}"
-                >${n === 1 ? 'Solo' : n}</button>
-              `).join('')}
-            </div>
-          </div>
+          ${renderSegmentedControl({
+            id: 'eng-local-count',
+            label: 'عدد اللاعبين',
+            activeValue: count,
+            action: 'select-local-count',
+            dataAttr: 'count',
+            sandThumb: true,
+            options: [1, 2, 3, 4].map((n) => ({ value: n, label: n === 1 ? 'Solo' : `${n}` })),
+          })}
 
           <div class="grid-2">
             ${Array.from({ length: count }, (_, idx) => `
@@ -265,9 +239,9 @@ function renderEnglishGateModal(state) {
             `).join('')}
           </div>
 
-          <button type="button" class="btn btn-eng" data-action="start-eng-local">
-            ${icon('zap', 19)}
-            <span>ابدأ تحدي English Trivia</span>
+          <button type="button" class="btn btn-eng bc-sticky-cta" data-action="start-eng-local">
+            ${icon('zap', 18)}
+            <span>ابدأ التحدي ←</span>
           </button>
         ` : `
           <div class="field">
@@ -282,9 +256,9 @@ function renderEnglishGateModal(state) {
               data-input="myName"
             />
           </div>
-          <button type="button" class="btn btn-eng" data-action="create-eng-room" ${state.connecting ? 'disabled' : ''}>
+          <button type="button" class="btn btn-eng bc-sticky-cta" data-action="create-eng-room" ${state.connecting ? 'disabled' : ''}>
             ${icon('wifi', 18)}
-            <span>${state.connecting ? 'جاري فتح الغرفة...' : 'Create English Room — افتح غرفة أونلاين'}</span>
+            <span>${state.connecting ? 'جاري فتح الغرفة...' : 'افتح غرفة الإنجليزي ←'}</span>
           </button>
         `}
       </div>
@@ -297,15 +271,15 @@ function renderKidsGateModal(state) {
   const count = Math.min(4, Math.max(1, state.kidsPlayerCount || 1));
   return `
     <div class="modal-backdrop" data-action="close-kids-gate-bg">
-      <div class="modal-card" style="border-color:rgba(45, 212, 191, 0.45)" role="dialog" aria-modal="true" aria-labelledby="kids-gate-title">
+      <div class="modal-card mode-kids" role="dialog" aria-modal="true" aria-labelledby="kids-gate-title">
         <div class="row-between">
           <div style="display:flex;align-items:center;gap:10px">
             <span class="kids-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('smile', 20, 2.2)}</span>
             <div>
-              <h3 id="kids-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.14rem;color:#5eead4">
+              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 05 • KIDS</span>
+              <h3 id="kids-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#fde047">
                 قسم الأطفال — تعلم والعب!
               </h3>
-              <span style="font-size:0.76rem;color:var(--text-muted)">ألغاز ممتعة، حيوانات، فضاء، حساب، وقصص الأنبياء</span>
             </div>
           </div>
           <button type="button" class="icon-btn" data-action="close-kids-gate" aria-label="إغلاق">
@@ -336,7 +310,7 @@ function renderKidsGateModal(state) {
 
         <div class="field">
           <span class="field-label">اختر مجال الأسئلة للأطفال</span>
-          <div class="grid-2">
+          <div class="bc-cat-grid is-compact-3">
             ${KIDS_CATEGORIES.map((c) => {
               const active = state.kidsCat === c.id;
               return `
@@ -346,7 +320,8 @@ function renderKidsGateModal(state) {
                   data-action="select-kids-cat"
                   data-cat="${c.id}"
                 >
-                  <span style="color:${active ? '#5eead4' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 17)}</span>
+                  <span class="bc-cat-check" aria-hidden="true"></span>
+                  <span style="color:${active ? '#facc15' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -354,37 +329,23 @@ function renderKidsGateModal(state) {
           </div>
         </div>
 
-        ${renderDifficultyPicker(state.difficulty, true, 'btn-kids')}
-        ${renderTimerPicker(state.customTimerSec, true, 'btn-kids')}
+        ${renderDifficultyPicker(state.difficulty, true)}
 
-        <div class="row-between">
-          <span class="field-label">عدد الأسئلة</span>
-          <div class="count-pills">
-            ${[8, 10, 15].map((n) => `
-              <button
-                type="button"
-                class="btn btn-sm ${state.roundCount === n ? 'btn-kids' : 'btn-ghost'} tabular"
-                data-action="select-rounds"
-                data-rounds="${n}"
-              >${n}</button>
-            `).join('')}
-          </div>
+        <div class="bc-settings-pair">
+          ${renderTimerPicker(state.customTimerSec, true)}
+          ${renderRoundsPicker(state.roundCount, true, [8, 10, 15])}
         </div>
 
         ${isLocal ? `
-          <div class="row-between">
-            <span class="field-label">عدد الأطفال اللاعبين</span>
-            <div class="count-pills">
-              ${[1, 2, 3, 4].map((n) => `
-                <button
-                  type="button"
-                  class="btn btn-sm ${count === n ? 'btn-kids' : 'btn-ghost'} tabular"
-                  data-action="select-kids-count"
-                  data-count="${n}"
-                >${n === 1 ? 'لاعب 1' : n}</button>
-              `).join('')}
-            </div>
-          </div>
+          ${renderSegmentedControl({
+            id: 'kids-local-count',
+            label: 'عدد الأطفال اللاعبين',
+            activeValue: count,
+            action: 'select-kids-count',
+            dataAttr: 'count',
+            sandThumb: true,
+            options: [1, 2, 3, 4].map((n) => ({ value: n, label: n === 1 ? 'لاعب 1' : `${n}` })),
+          })}
 
           <div class="grid-2">
             ${Array.from({ length: count }, (_, idx) => `
@@ -393,6 +354,7 @@ function renderKidsGateModal(state) {
                 <input
                   id="kids-p-${idx}"
                   class="input"
+                  style="min-height:40px;padding:7px 10px"
                   type="text"
                   maxlength="16"
                   value="${escapeHtml(state.localNames[idx] || `بطل ${idx + 1}`)}"
@@ -403,9 +365,9 @@ function renderKidsGateModal(state) {
             `).join('')}
           </div>
 
-          <button type="button" class="btn btn-kids" data-action="start-kids-local">
-            ${icon('sparkles', 19)}
-            <span>ابدأ مغامرة الأطفال الآن</span>
+          <button type="button" class="btn btn-kids bc-sticky-cta" data-action="start-kids-local">
+            ${icon('sparkles', 18)}
+            <span>ابدأ المغامرة ←</span>
           </button>
         ` : `
           <div class="field">
@@ -420,9 +382,9 @@ function renderKidsGateModal(state) {
               data-input="myName"
             />
           </div>
-          <button type="button" class="btn btn-kids" data-action="create-kids-room" ${state.connecting ? 'disabled' : ''}>
+          <button type="button" class="btn btn-kids bc-sticky-cta" data-action="create-kids-room" ${state.connecting ? 'disabled' : ''}>
             ${icon('wifi', 18)}
-            <span>${state.connecting ? 'جاري فتح غرفة الأطفال...' : 'أنشئ غرفة الأطفال أونلاين'}</span>
+            <span>${state.connecting ? 'جاري فتح غرفة الأطفال...' : 'افتح غرفة الأطفال ←'}</span>
           </button>
         `}
       </div>
@@ -672,20 +634,24 @@ function renderOnlineHome(state, initialJoinCode) {
 function renderLocalHome(state, seenCount) {
   const count = Math.max(2, state.localPlayerCount || 2);
   return `
-    <div class="stack-md">
+    <div class="stack-md mode-main">
       <div class="row-between">
         <span class="field-label">عدد الأشخاص على الجهاز</span>
-        <div class="count-pills">
-          ${[2, 3, 4, 5, 6, 8].map((n) => `
-            <button
-              type="button"
-              class="btn btn-sm ${count === n ? 'btn-primary' : 'btn-ghost'} tabular"
-              data-action="select-local-count"
-              data-count="${n}"
-            >${n}</button>
-          `).join('')}
-        </div>
+        ${seenCount > 0 ? `
+          <button type="button" class="bc-subtle-util-btn" data-action="reset-memory">
+            ${icon('refresh', 12)}
+            <span>تصفير السجل</span>
+          </button>
+        ` : ''}
       </div>
+      ${renderSegmentedControl({
+        id: 'local-player-count',
+        activeValue: count,
+        action: 'select-local-count',
+        dataAttr: 'count',
+        sandThumb: true,
+        options: [2, 3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n}` })),
+      })}
 
       <div class="grid-2">
         ${Array.from({ length: count }, (_, idx) => `
@@ -701,6 +667,7 @@ function renderLocalHome(state, seenCount) {
             <input
               id="local-p-${idx}"
               class="input"
+              style="min-height:40px;padding:7px 10px"
               type="text"
               maxlength="16"
               value="${escapeHtml(state.localNames[idx] || `لاعب ${idx + 1}`)}"
@@ -712,37 +679,23 @@ function renderLocalHome(state, seenCount) {
       </div>
 
       ${renderCategoryPicker(state.selectedCats, true)}
-      ${renderGameModePicker(state.gameMode, true, 'btn-primary')}
-      ${renderDifficultyPicker(state.difficulty, true, 'btn-primary')}
-      ${renderTimerPicker(state.customTimerSec, true, 'btn-primary')}
+      ${renderGameModePicker(state.gameMode, true)}
+      ${renderDifficultyPicker(state.difficulty, true)}
 
-      <div class="row-between">
-        <span class="field-label">عدد الأسئلة بالجلسة</span>
-        <div class="count-pills">
-          ${[8, 10, 15, 20].map((n) => `
-            <button
-              type="button"
-              class="btn btn-sm ${state.roundCount === n ? 'btn-primary' : 'btn-ghost'} tabular"
-              data-action="select-rounds"
-              data-rounds="${n}"
-            >${n}</button>
-          `).join('')}
-        </div>
+      <div class="bc-settings-pair">
+        ${renderTimerPicker(state.customTimerSec, true)}
+        ${renderRoundsPicker(state.roundCount, true, [8, 10, 15, 20])}
       </div>
 
-      ${seenCount > 0 ? `
-        <div style="display:flex;justify-content:flex-end">
-          <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
-            ${icon('refresh', 13)}
-            <span>تصفير سجل الأسئلة</span>
+      ${renderStickyFooter({
+        screenLevel: true,
+        ctaHtml: `
+          <button type="button" class="btn btn-primary bc-sticky-cta" data-action="start-local">
+            ${icon('zap', 18)}
+            <span>ابدأ التحدي (${count} لاعبين) ←</span>
           </button>
-        </div>
-      ` : ''}
-
-      <button type="button" class="btn btn-primary" data-action="start-local">
-        ${icon('zap', 19)}
-        <span>ابدأ التحدي الآن (${count} لاعبين)</span>
-      </button>
+        `,
+      })}
     </div>
   `;
 }
@@ -751,11 +704,21 @@ export function renderCategoryPicker(selectedCats, editable = true) {
   const isAll = selectedCats.includes('all');
   return `
     <div class="field">
-      <div class="row-between">
-        <span class="field-label">التصنيفات (اختر قائمة أو أكثر) ${!editable ? '— يتحكم بها المضيف' : ''}</span>
-        <span class="pill tabular" style="font-size:0.72rem">${isAll ? 'كل المجالات' : `${selectedCats.length} مختارة`}</span>
+      <div class="bc-cat-head">
+        <span class="field-label">التصنيفات ${!editable ? '— يتحكم بها القائد' : ''}</span>
+        <div class="bc-cat-tools">
+          <span class="pill tabular" style="padding:3px 9px;font-size:0.7rem">${isAll ? 'كل المجالات' : `${selectedCats.length} مختارة`}</span>
+          ${editable ? `
+            <button
+              type="button"
+              class="bc-mini-toggle"
+              data-action="toggle-cat"
+              data-cat="${isAll ? 'general' : 'all'}"
+            >${isAll ? 'تخصيص' : 'الكل'}</button>
+          ` : ''}
+        </div>
       </div>
-      <div class="cat-grid">
+      <div class="bc-cat-grid">
         ${CATEGORIES.map((c) => {
           const active = selectedCats.includes(c.id);
           return `
@@ -766,8 +729,9 @@ export function renderCategoryPicker(selectedCats, editable = true) {
               data-cat="${c.id}"
               ${!editable ? 'disabled' : ''}
             >
-              <span style="color:${active ? 'var(--accent-crimson-hover)' : 'var(--text-muted)'};flex-shrink:0">
-                ${icon(c.icon, 17)}
+              <span class="bc-cat-check" aria-hidden="true"></span>
+              <span style="color:${active ? 'var(--mode-accent-hi, var(--accent-crimson-hover))' : 'var(--text-muted)'};flex-shrink:0">
+                ${icon(c.icon, 15)}
               </span>
               <span class="cat-title">${c.title}</span>
             </button>

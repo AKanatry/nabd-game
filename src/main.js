@@ -2,6 +2,7 @@ import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/broadcast.css';
+import './styles/console.css';
 
 import { gameStore, makePlayer } from './engine/gameStore.js';
 import { ENV_BADGE_LABEL, IS_NON_PROD, STORAGE_PREFIX } from './config/env.js';
@@ -25,6 +26,7 @@ import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
 import { mountKineticCarousel, unmountKineticCarousel, playLobbyEntrance } from './ui/kineticCarousel.js';
+import { animateSegmentedThumbs, popBoardingPassCodeTiles } from './ui/consoleUi.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
 import {
   startTabooMatch,
@@ -426,6 +428,7 @@ function render() {
     }
   }
   lastRenderedScreen = s.screen;
+  requestAnimationFrame(() => animateSegmentedThumbs(appEl));
 
   if (savedOpenVal !== null) {
     const newOpenEl = document.getElementById('open-answer-input');
@@ -1012,9 +1015,11 @@ appEl.addEventListener('click', async (e) => {
     await joinOnlineRoom();
   } else if (action === 'copy-link') {
     soundFx.tap();
+    popBoardingPassCodeTiles();
     await copyText(getInviteUrl(s.roomCode), 'تم نسخ رابط دعوة شلتنا!');
   } else if (action === 'copy-code') {
     soundFx.tap();
+    popBoardingPassCodeTiles();
     await copyText(s.roomCode, `تم نسخ الكود ${s.roomCode}`);
   } else if (action === 'share-whatsapp') {
     soundFx.tap();

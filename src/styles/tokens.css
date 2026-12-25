@@ -1,10 +1,14 @@
 :root {
-  /* Deep Obsidian Velvet Broadcast Studio Palette */
-  --bg-canvas: #07070c;
-  --bg-elevated: #111119;
-  --bg-surface: #181823;
-  --bg-surface-hover: #212130;
-  --bg-input: #0c0c13;
+  /* Unified Broadcast Console & Ticket Palette (Deep Charcoal-Navy Base + Warm Sand Accents) */
+  --bg-canvas: #090d16;
+  --bg-elevated: #0f1523;
+  --bg-surface: #151c2d;
+  --bg-surface-hover: #1c263b;
+  --bg-input: #0a0f1a;
+
+  --bc-sand: #e8e0d0;
+  --bc-sand-dim: #cfc5b2;
+  --bc-sand-ink: #0d121e;
 
   --text-primary: #f3f5fa;
   --text-secondary: #b7c0d4;
@@ -32,14 +36,14 @@
   --border-subtle: rgba(226, 232, 240, 0.11);
   --border-strong: rgba(226, 232, 240, 0.24);
 
-  --panel-bg: #111119;
-  --question-bg: #13131d;
-  --toast-bg: #101018;
+  --panel-bg: #0f1420;
+  --question-bg: #101624;
+  --toast-bg: #0d121d;
 
   --body-bg-grad:
-    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(225, 29, 72, 0.16), transparent 65%),
-    radial-gradient(ellipse 70% 50% at 85% 95%, rgba(244, 185, 66, 0.11), transparent 62%),
-    linear-gradient(170deg, #07070c 0%, #0e0b14 52%, #07080e 100%);
+    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(225, 29, 72, 0.13), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 85% 95%, rgba(232, 224, 208, 0.07), transparent 62%),
+    linear-gradient(170deg, #090d16 0%, #0d1320 52%, #080b13 100%);
 
   /* Typography */
   --font-display: 'Rubik', 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;

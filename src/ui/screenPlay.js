@@ -4,6 +4,7 @@ import { KIDS_CAT_MAP } from '../data/qKids.js';
 import { ENG_CAT_MAP } from '../data/qEnglish.js';
 import { renderSpyPlay } from './screenSpy.js';
 import { renderTabooPlay } from './screenTaboo.js';
+import { renderStickyFooter } from './consoleUi.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
 
@@ -51,9 +52,20 @@ export function renderPlay(state, store) {
   const isTeams = state.gameMode === 'teams' && !state.isVip;
   const isSurvival = state.gameMode === 'survival' && !state.isVip;
   const teamScores = isTeams ? store.getTeamScores() : null;
+  const playModeClass = state.isVip
+    ? 'mode-vip'
+    : state.isDaily
+      ? 'mode-daily'
+      : state.isMostLikely
+        ? 'mode-ml'
+        : state.isKids
+          ? 'mode-kids'
+          : state.isEnglish
+            ? 'mode-eng'
+            : 'mode-main';
 
   return `
-    <section class="screen" aria-label="ساحة التحدي">
+    <section class="screen ${playModeClass}" aria-label="ساحة التحدي">
       <div class="hud-bar">
         <div style="display:flex;align-items:center;gap:7px">
           <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من الجولة">
@@ -452,9 +464,12 @@ function renderRevealArea(state, store, q) {
 
   return `
     <div class="stack-md">
-      <div class="wildcard-strip" style="background:var(--status-success-soft);border-color:var(--status-success-border);color:#6ee7b7">
-        ${icon(q.type === 'trivia' ? 'target' : 'sparkles', 18)}
-        <span>${escapeHtml(res.headline)}</span>
+      <div class="bc-ticket-card stack-xs" style="align-items:center;text-align:center;border-color:var(--status-success-border)">
+        <span class="bc-tech-label" style="color:#6ee7b7">ROUND // REVEAL</span>
+        <div style="display:flex;align-items:center;gap:7px;font-weight:800;font-size:0.96rem;color:#ecfdf5">
+          ${icon(q.type === 'trivia' ? 'target' : 'sparkles', 17)}
+          <span>${escapeHtml(res.headline)}</span>
+        </div>
       </div>
 
       ${renderVoteBars(q, res, store)}
@@ -516,31 +531,32 @@ function renderRevealArea(state, store, q) {
         `).join('')}
       </div>
 
-      <div class="row-between" style="gap:10px;flex-wrap:wrap">
-        ${!state.isSpectator && !state.isKids && !state.isEnglish && !state.isDaily ? `
-          <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal">
-            ${icon('plus', 15)}
-            <span>سؤال من عندي</span>
-          </button>
-        ` : ''}
-        ${state.isVip ? `
-          <button type="button" class="btn btn-secondary btn-sm" data-action="open-vip-wheel">
-            ${icon('wheel', 15)}
-            <span>عجلة الأحكام</span>
-          </button>
-        ` : ''}
-
-        ${canAdvance ? `
-          <button type="button" class="btn btn-primary" style="flex:1" data-action="next-round">
-            <span>${isLast ? 'إعلان زعيم الشلة والنتائج' : 'السؤال التالي'}</span>
-            ${icon('arrowLeft', 18)}
-          </button>
-        ` : `
-          <div class="pill is-gold" style="flex:1;justify-content:center;min-height:48px;border-radius:14px">
-            <span>بانتظار قائد الغرفة ينتقل للتالي...</span>
-          </div>
-        `}
-      </div>
+      ${renderStickyFooter({
+        screenLevel: true,
+        ctaHtml: `
+          ${!state.isSpectator && !state.isKids && !state.isEnglish && !state.isDaily ? `
+            <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal" title="سؤال من عندي">
+              ${icon('plus', 15)}
+              <span>سؤال</span>
+            </button>
+          ` : ''}
+          ${state.isVip ? `
+            <button type="button" class="btn btn-secondary btn-sm" data-action="open-vip-wheel">
+              ${icon('wheel', 15)}
+              <span>الأحكام</span>
+            </button>
+          ` : ''}
+          ${canAdvance ? `
+            <button type="button" class="btn btn-primary bc-sticky-cta" data-action="next-round">
+              <span>${isLast ? 'عرض النتائج ←' : 'التالي ←'}</span>
+            </button>
+          ` : `
+            <div class="pill is-gold" style="flex:1;justify-content:center;min-height:46px;border-radius:12px">
+              <span>بانتظار قائد الغرفة ينتقل للتالي...</span>
+            </div>
+          `}
+        `,
+      })}
     </div>
   `;
 }

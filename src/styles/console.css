@@ -1,0 +1,696 @@
+/* ============================================================================
+   SHILLATNA — UNIFIED BROADCAST CONSOLE & TICKET DESIGN SYSTEM
+   Applies across ALL lobbies, gate modals, gameplay, voting, & scoreboard screens
+   60fps GPU-only (transform + opacity) • Respects prefers-reduced-motion
+   ============================================================================ */
+
+/* 1. Full-Viewport Subtle SVG Film-Grain Overlay (opacity: 0.03) */
+.film-grain-overlay {
+  position: fixed;
+  inset: 0;
+  opacity: 0.03;
+  pointer-events: none;
+  z-index: 999;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
+/* Signature Mode Accent Tokens */
+.mode-main  { --mode-accent: #e11d48; --mode-accent-hi: #fb7185; --mode-accent-soft: rgba(225, 29, 72, 0.14);  --mode-accent-border: rgba(244, 63, 94, 0.42); }
+.mode-daily { --mode-accent: #10b981; --mode-accent-hi: #34d399; --mode-accent-soft: rgba(16, 185, 129, 0.14); --mode-accent-border: rgba(52, 211, 153, 0.44); }
+.mode-ml    { --mode-accent: #9333ea; --mode-accent-hi: #c084fc; --mode-accent-soft: rgba(147, 51, 234, 0.16); --mode-accent-border: rgba(192, 132, 252, 0.44); }
+.mode-taboo { --mode-accent: #ea580c; --mode-accent-hi: #fb923c; --mode-accent-soft: rgba(234, 88, 12, 0.16);  --mode-accent-border: rgba(251, 146, 60, 0.44); }
+.mode-spy   { --mode-accent: #e11d48; --mode-accent-hi: #fb7185; --mode-accent-soft: rgba(225, 29, 72, 0.16);  --mode-accent-border: rgba(251, 113, 133, 0.46); }
+.mode-kids  { --mode-accent: #eab308; --mode-accent-hi: #facc15; --mode-accent-soft: rgba(234, 179, 8, 0.15);  --mode-accent-border: rgba(250, 204, 21, 0.44); }
+.mode-eng   { --mode-accent: #3b82f6; --mode-accent-hi: #60a5fa; --mode-accent-soft: rgba(59, 130, 246, 0.16); --mode-accent-border: rgba(96, 165, 250, 0.46); }
+.mode-vip   { --mode-accent: #d6a33e; --mode-accent-hi: #f4b942; --mode-accent-soft: rgba(214, 163, 62, 0.16); --mode-accent-border: rgba(244, 185, 66, 0.5); }
+
+/* Monospaced Technical Broadcast Labels */
+.bc-tech-label {
+  font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--mode-accent-hi, var(--bc-sand));
+  direction: ltr;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.9;
+}
+
+.bc-tech-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mode-accent-hi, #10b981);
+  animation: bcLiveBlink 1.6s ease-in-out infinite;
+}
+
+@keyframes bcLiveBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.3; transform: scale(0.74); }
+}
+
+/* Unified Console Panel Framing (Dot-Grid Header Accent + Matte Dark Base) */
+.bc-console-panel {
+  position: relative;
+  background: var(--panel-bg);
+  border: 1px solid var(--mode-accent-border, var(--border-strong));
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 6px 8px 0 rgba(3, 6, 14, 0.78);
+  backdrop-filter: none;
+  overflow: visible;
+}
+
+.bc-console-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px);
+  background-size: 12px 12px, 100% 4px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bc-console-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+[data-theme="daylight"] .bc-console-panel {
+  box-shadow: 6px 8px 0 rgba(15, 23, 42, 0.12);
+}
+
+/* Console Header Row (Mode Badge + Subtle Top-Corner Reset & Exit) */
+.bc-lobby-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(226, 232, 240, 0.14);
+}
+
+.bc-lobby-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bc-lobby-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc-subtle-util-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid rgba(226, 232, 240, 0.12);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 90ms ease;
+}
+
+.bc-subtle-util-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(226, 232, 240, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.bc-subtle-util-btn:active {
+  transform: scale(0.96);
+}
+
+/* 2. Universal Boarding Pass / Room Code Console Ticket */
+.bc-boarding-pass {
+  position: relative;
+  border-radius: 15px;
+  background: linear-gradient(180deg, rgba(16, 23, 38, 0.96) 0%, rgba(11, 16, 28, 0.98) 100%);
+  border: 1px solid var(--mode-accent-border, rgba(232, 224, 208, 0.28));
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 24px -12px rgba(0, 0, 0, 0.85);
+  --bp-notch-y: 62%;
+  -webkit-mask-image:
+    radial-gradient(circle 8px at 0% var(--bp-notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle 8px at 100% var(--bp-notch-y), transparent 95%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 8px at 0% var(--bp-notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle 8px at 100% var(--bp-notch-y), transparent 95%, #000 100%);
+  mask-composite: intersect;
+}
+
+.bc-bp-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bc-bp-caption {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.bc-code-tiles {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  direction: ltr;
+  padding: 2px 0;
+}
+
+.bc-code-tile {
+  width: 48px;
+  height: 54px;
+  border-radius: 11px;
+  background: var(--bc-sand);
+  color: var(--bc-sand-ink);
+  border: 1.5px solid #090d16;
+  box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 900;
+  line-height: 1;
+  animation: bcDigitPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--digit-i, 0) * 55ms);
+}
+
+.bc-code-tiles.is-copied .bc-code-tile {
+  animation: bcDigitCopyPop 340ms cubic-bezier(0.34, 1.6, 0.64, 1) both;
+  animation-delay: calc(var(--digit-i, 0) * 40ms);
+}
+
+@keyframes bcDigitPop {
+  from { opacity: 0; transform: translateY(8px) scale(0.84); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes bcDigitCopyPop {
+  0%   { transform: scale(1); }
+  45%  { transform: translateY(-4px) scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+.bc-bp-tear {
+  width: calc(100% - 8px);
+  height: 0;
+  border-top: 1.5px dashed rgba(232, 224, 208, 0.22);
+}
+
+.bc-invite-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bc-invite-actions.is-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bc-invite-actions .btn {
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.bc-btn-whatsapp {
+  background: #14533c;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #ecfdf5;
+}
+
+.bc-btn-whatsapp:hover:not(:disabled) {
+  background: #19694c;
+  border-color: rgba(110, 231, 183, 0.65);
+}
+
+/* 3. Unified Connected Players + Capacity Card with Dashed Empty Slots */
+.bc-roster-card {
+  background: rgba(10, 14, 24, 0.74);
+  border: 1px solid rgba(226, 232, 240, 0.12);
+  border-radius: 14px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bc-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bc-capacity-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc-capacity-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.roster-slot-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(226, 232, 240, 0.14);
+  background: rgba(255, 255, 255, 0.015);
+  color: var(--text-muted);
+  min-height: 50px;
+}
+
+.roster-slot-idx {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px dashed rgba(226, 232, 240, 0.22);
+  display: grid;
+  place-items: center;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.roster-slot-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+/* 4. Compact Category Grid (3 cols mobile, 4 cols desktop) + Corner Check Dot */
+.bc-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bc-cat-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc-mini-toggle {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(232, 224, 208, 0.08);
+  border: 1px solid rgba(232, 224, 208, 0.24);
+  color: var(--bc-sand);
+  font-size: 0.7rem;
+  font-weight: 800;
+  transition: background 140ms ease, transform 90ms ease;
+}
+
+.bc-mini-toggle:hover:not(:disabled) {
+  background: rgba(232, 224, 208, 0.16);
+}
+
+.bc-mini-toggle:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.bc-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.bc-cat-grid.is-compact-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bc-cat-grid .cat-chip {
+  position: relative;
+  min-height: 40px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(11, 16, 28, 0.82);
+  border: 1px solid rgba(226, 232, 240, 0.12);
+  gap: 6px;
+  transition: transform 95ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.bc-cat-grid .cat-chip:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.bc-cat-grid .cat-chip.is-selected {
+  background: var(--mode-accent-soft, rgba(225, 29, 72, 0.16));
+  border-color: var(--mode-accent-border, rgba(244, 63, 94, 0.52));
+}
+
+.bc-cat-grid .cat-title {
+  font-size: 0.76rem;
+  line-height: 1.2;
+}
+
+.bc-cat-check {
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mode-accent-hi, var(--bc-sand));
+  box-shadow: 0 0 6px var(--mode-accent, rgba(244, 63, 94, 0.6));
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 160ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.cat-chip.is-selected .bc-cat-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Clean Segmented Controls with Shared-Layout Sliding Active Pill */
+.bc-seg-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bc-seg-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bc-seg-track {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 3px;
+  border-radius: 11px;
+  background: #070b13;
+  border: 1px solid rgba(226, 232, 240, 0.13);
+  gap: 2px;
+  isolation: isolate;
+}
+
+.bc-seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 8px;
+  background: var(--mode-accent, #e11d48);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+}
+
+.bc-seg-track.is-sand-thumb .bc-seg-thumb {
+  background: var(--bc-sand);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.bc-seg-opt {
+  position: relative;
+  z-index: 1;
+  min-height: 34px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: color 160ms ease, transform 90ms ease;
+}
+
+.bc-seg-opt:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.bc-seg-opt.is-active {
+  color: #ffffff;
+}
+
+.bc-seg-track.is-sand-thumb .bc-seg-opt.is-active,
+.mode-kids .bc-seg-opt.is-active,
+.mode-vip .bc-seg-opt.is-active {
+  color: #0b0f19;
+}
+
+.bc-seg-opt:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* Side-by-Side Compact Settings Pair (Timer + Rounds) */
+.bc-settings-pair {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+
+/* 5. Sticky Primary Action Footer (All Lobbies & Game Screens) */
+.bc-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 24;
+  margin-inline: -18px;
+  margin-bottom: -18px;
+  padding: 12px 18px max(14px, env(safe-area-inset-bottom));
+  border-radius: 0 0 17px 17px;
+  background: rgba(9, 13, 22, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(232, 224, 208, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bc-sticky-footer.is-screen-level {
+  margin-inline: 0;
+  margin-bottom: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(232, 224, 208, 0.16);
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
+}
+
+.bc-sticky-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bc-sticky-cta {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 12px;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 0.98rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 4px 5px 0 rgba(3, 6, 14, 0.82);
+  transition: transform 95ms ease, box-shadow 95ms ease, filter 140ms ease;
+}
+
+.bc-sticky-cta:active:not(:disabled) {
+  transform: translate(1.5px, 2px) scale(0.97);
+  box-shadow: 1px 1px 0 rgba(3, 6, 14, 0.82);
+}
+
+.bc-sticky-helper {
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* 6. In-Game & Results Screens Consistency (Textures, Notched Cards, Tactile Press) */
+.question-card,
+.privacy-shield,
+.taboo-card {
+  position: relative;
+  background: var(--question-bg);
+  border: 1px solid var(--mode-accent-border, var(--border-strong));
+  box-shadow: 6px 8px 0 rgba(3, 6, 14, 0.74);
+  overflow: hidden;
+}
+
+.question-card::before,
+.privacy-shield::before,
+.taboo-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 4px);
+  background-size: 11px 11px, 100% 4px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.question-card > *,
+.privacy-shield > *,
+.taboo-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Notched Console Ticket Accents for Scoreboard / Reveal Hero Cards */
+.bc-ticket-card {
+  position: relative;
+  border-radius: 15px;
+  background: rgba(12, 17, 29, 0.94);
+  border: 1px solid var(--mode-accent-border, rgba(232, 224, 208, 0.24));
+  padding: 14px 16px;
+  --tc-notch-y: 50%;
+  -webkit-mask-image:
+    radial-gradient(circle 7px at 0% var(--tc-notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle 7px at 100% var(--tc-notch-y), transparent 95%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 7px at 0% var(--tc-notch-y), transparent 95%, #000 100%),
+    radial-gradient(circle 7px at 100% var(--tc-notch-y), transparent 95%, #000 100%);
+  mask-composite: intersect;
+}
+
+/* Tactile Press Feedback (scale: 0.96) across Choices & Buttons */
+.option-btn {
+  transition: transform 95ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 140ms ease, background 140ms ease;
+}
+
+.option-btn:active:not(:disabled),
+.buzzer-player-btn:active:not(:disabled),
+.buzzer-slam-btn:active:not(:disabled),
+.lifeline-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Urgent Timer Micro-Pulse (60fps transform + opacity) */
+.timer-pill.is-urgent {
+  animation: bcTimerPulse 0.72s ease-in-out infinite;
+}
+
+@keyframes bcTimerPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.07); opacity: 0.84; }
+}
+
+/* Smooth Staggered Reveal Card Entrance */
+.reveal-player-card,
+.leaderboard-row,
+.podium-col {
+  animation: bcCardRise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes bcCardRise {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Gate Modal Console Polish */
+.modal-card {
+  background: var(--panel-bg);
+  border: 1.5px solid var(--mode-accent-border, var(--border-strong));
+  box-shadow: 8px 10px 0 rgba(3, 6, 14, 0.86);
+}
+
+/* Mobile Responsive Refinements */
+@media (max-width: 600px) {
+  .bc-console-panel {
+    padding: 14px;
+  }
+  .bc-sticky-footer {
+    margin-inline: -14px;
+    margin-bottom: -14px;
+    padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+  }
+  .bc-cat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .bc-cat-grid .cat-chip {
+    padding: 6px 7px;
+    min-height: 38px;
+  }
+  .bc-cat-grid .cat-title {
+    font-size: 0.71rem;
+  }
+  .bc-settings-pair {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .bc-code-tile {
+    width: 44px;
+    height: 50px;
+    font-size: 1.5rem;
+  }
+  .bc-invite-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bc-invite-actions .bc-btn-whatsapp {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Respect Reduced Motion Strictly */
+@media (prefers-reduced-motion: reduce) {
+  .bc-tech-dot,
+  .bc-code-tile,
+  .timer-pill.is-urgent,
+  .reveal-player-card,
+  .leaderboard-row,
+  .podium-col {
+    animation: none !important;
+  }
+  .bc-seg-thumb,
+  .bc-cat-check,
+  .option-btn {
+    transition: none !important;
+  }
+}
