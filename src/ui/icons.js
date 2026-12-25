@@ -47,6 +47,7 @@ import {
   ThumbsUp,
   UserCheck,
   ArrowRightLeft,
+  Settings,
 } from 'lucide';
 
 const ICON_MAP = {
@@ -98,6 +99,7 @@ const ICON_MAP = {
   thumbsUp: ThumbsUp,
   userCheck: UserCheck,
   swap: ArrowRightLeft,
+  settings: Settings,
 };
 
 export function icon(name, size = 18, strokeWidth = 2.1, cls = '') {

@@ -1,6 +1,7 @@
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/components.css';
+import './styles/broadcast.css';
 
 import { gameStore, makePlayer } from './engine/gameStore.js';
 import { ENV_BADGE_LABEL, IS_NON_PROD, STORAGE_PREFIX } from './config/env.js';
@@ -21,8 +22,9 @@ import { renderHome } from './ui/screenHome.js';
 import { renderLobby } from './ui/screenLobby.js';
 import { renderPlay } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
-import { renderThemeModal, renderStatsModal } from './ui/modalStats.js';
+import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
+import { mountKineticCarousel } from './ui/kineticCarousel.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
 import {
   startTabooMatch,
@@ -289,19 +291,23 @@ function render() {
   const s = gameStore.state;
   const muted = soundFx.muted;
 
+  appEl.classList.toggle('is-home-shell', s.screen === 'home');
+
   let bodyHtml = '';
   if (s.screen === 'home') bodyHtml = renderHome(s, joinCodeDraft);
   else if (s.screen === 'lobby') bodyHtml = renderLobby(s);
   else if (s.screen === 'play') bodyHtml = renderPlay(s, gameStore);
   else if (s.screen === 'summary') bodyHtml = renderSummary(s, gameStore);
 
+  const showUnifiedSettings = s.showSettingsModal || s.showThemeModal || s.showStatsModal;
+
   appEl.innerHTML = `
-    <header class="topbar">
-      <button type="button" class="brand-mark" data-action="brand-home" aria-label="شلتنا الرئيسية">
-        <span class="brand-emblem">${icon('flame', 20, 2.3)}</span>
-        <span>شلتنا</span>
+    <header class="bc-topbar">
+      <button type="button" class="bc-brand" data-action="brand-home" aria-label="سهرة الشلة — الرئيسية">
+        <span class="bc-live-pip" aria-hidden="true"></span>
+        <span>سهرة الشلة</span>
       </button>
-      <div class="topbar-actions">
+      <div class="bc-topbar-controls">
         ${IS_NON_PROD ? `
           <span class="pill is-violet" title="هذه النسخة معزولة تماماً عن بيئة اللاعبين المباشرة">
             <span>${ENV_BADGE_LABEL}</span>
@@ -333,44 +339,43 @@ function render() {
             <span>#${s.roomCode} • ${s.players.length}/${s.maxPlayers}</span>
           </span>
         ` : '')}
-        ${s.canInstallPwa && s.screen === 'home' ? `
-          <button
-            type="button"
-            class="btn btn-gold btn-sm"
-            style="min-height:36px;padding:6px 10px;font-size:0.78rem"
-            data-action="install-pwa"
-          >
-            ${icon('download', 14)}
-            <span>تثبيت</span>
-          </button>
-        ` : ''}
         <button
           type="button"
-          class="icon-btn"
-          data-action="open-stats-modal"
-          aria-label="إحصائياتك ورتبتك"
-          title="إحصائياتك ورتبتك"
-        >${icon('chart', 18)}</button>
-        <button
-          type="button"
-          class="icon-btn"
-          data-action="open-theme-modal"
-          aria-label="تغيير الثيم"
-          title="تغيير الثيم"
-        >${icon('palette', 18)}</button>
-        <button
-          type="button"
-          class="icon-btn"
+          class="bc-icon-btn"
           data-action="toggle-mute"
           aria-label="${muted ? 'تشغيل الصوت' : 'كتم الصوت'}"
-        >${icon(muted ? 'volumeOff' : 'volumeOn', 19)}</button>
+          title="${muted ? 'تشغيل الصوت' : 'كتم الصوت'}"
+        >
+          <svg class="soundwave-svg ${muted ? 'is-muted' : ''}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect class="sw-bar sw-1" x="3" y="8" width="2.6" height="8" rx="1.3" />
+            <rect class="sw-bar sw-2" x="8.2" y="4" width="2.6" height="16" rx="1.3" />
+            <rect class="sw-bar sw-3" x="13.4" y="6" width="2.6" height="12" rx="1.3" />
+            <rect class="sw-bar sw-4" x="18.6" y="9" width="2.6" height="6" rx="1.3" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="bc-icon-btn"
+          data-action="open-settings-modal"
+          aria-label="الإعدادات والملف"
+          title="الإعدادات والملف"
+        >${icon('settings', 19)}</button>
       </div>
     </header>
     ${bodyHtml}
-    ${s.showThemeModal ? renderThemeModal(s) : ''}
-    ${s.showStatsModal ? renderStatsModal(s) : ''}
+    ${showUnifiedSettings ? renderSettingsModal(s) : ''}
     ${s.showVipWheel && s.screen === 'play' ? renderVipWheelModal(s) : ''}
   `;
+
+  if (s.screen === 'home') {
+    mountKineticCarousel({
+      onLaunchAction(act) {
+        if (!act) return;
+        const fakeBtn = appEl.querySelector(`.kc-card-cta[data-action="${CSS.escape(act)}"]`);
+        if (fakeBtn) fakeBtn.click();
+      },
+    });
+  }
 
   if (savedOpenVal !== null) {
     const newOpenEl = document.getElementById('open-answer-input');
@@ -388,18 +393,46 @@ function render() {
 
 gameStore.subscribe(render);
 
+function normalizeDigits(str) {
+  return String(str || '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '');
+}
+
+function syncOtpFromDom() {
+  const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
+  if (!boxes.length) return;
+  joinCodeDraft = boxes.map((b) => normalizeDigits(b.value).slice(0, 1)).join('').slice(0, 4);
+  boxes.forEach((b) => b.classList.toggle('is-filled', Boolean(b.value)));
+}
+
 appEl.addEventListener('input', (e) => {
+  if (e.target.classList?.contains('bc-otp-box')) {
+    const idx = Number(e.target.dataset.otpIdx);
+    const digits = normalizeDigits(e.target.value);
+    const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
+    if (digits.length > 1) {
+      digits.slice(0, 4).split('').forEach((ch, offset) => {
+        if (boxes[offset]) boxes[offset].value = ch;
+      });
+      const focusIdx = Math.min(3, digits.length);
+      boxes[focusIdx]?.focus();
+    } else {
+      e.target.value = digits.slice(0, 1);
+      if (e.target.value && boxes[idx + 1]) boxes[idx + 1].focus();
+    }
+    syncOtpFromDom();
+    return;
+  }
+
   const key = e.target.dataset.input;
   if (!key) return;
   if (key === 'myName') {
     gameStore.state.myName = e.target.value;
     localStorage.setItem(`${STORAGE_PREFIX}name`, e.target.value);
   } else if (key === 'joinCode') {
-    const clean = e.target.value
-      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-      .replace(/\D/g, '')
-      .slice(0, 4);
+    const clean = normalizeDigits(e.target.value).slice(0, 4);
     e.target.value = clean;
     joinCodeDraft = clean;
   } else if (key === 'localName') {
@@ -411,7 +444,37 @@ appEl.addEventListener('input', (e) => {
   }
 });
 
+appEl.addEventListener('paste', (e) => {
+  if (!e.target.classList?.contains('bc-otp-box')) return;
+  const text = normalizeDigits(e.clipboardData?.getData('text') || '').slice(0, 4);
+  if (!text) return;
+  e.preventDefault();
+  const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
+  boxes.forEach((b, i) => { b.value = text[i] || ''; });
+  syncOtpFromDom();
+  boxes[Math.min(3, text.length - 1)]?.focus();
+});
+
 appEl.addEventListener('keydown', (e) => {
+  if (e.target.classList?.contains('bc-otp-box')) {
+    const idx = Number(e.target.dataset.otpIdx);
+    const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
+    if (e.key === 'Backspace' && !e.target.value && boxes[idx - 1]) {
+      boxes[idx - 1].value = '';
+      boxes[idx - 1].focus();
+      syncOtpFromDom();
+    } else if (e.key === 'ArrowLeft' && boxes[idx - 1]) {
+      e.preventDefault();
+      boxes[idx - 1].focus();
+    } else if (e.key === 'ArrowRight' && boxes[idx + 1]) {
+      e.preventDefault();
+      boxes[idx + 1].focus();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      appEl.querySelector('[data-action="join-room"]')?.click();
+    }
+    return;
+  }
   if (e.key === 'Enter' && e.target.dataset.input === 'joinCode') {
     e.preventDefault();
     appEl.querySelector('[data-action="join-room"]')?.click();
@@ -421,9 +484,9 @@ appEl.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const s = gameStore.state;
-  if (s.showThemeModal) gameStore.setState({ showThemeModal: false });
-  else if (s.showStatsModal) gameStore.setState({ showStatsModal: false });
-  else if (s.showDailyModal) gameStore.setState({ showDailyModal: false });
+  if (s.showSettingsModal || s.showThemeModal || s.showStatsModal) {
+    gameStore.setState({ showSettingsModal: false, showThemeModal: false, showStatsModal: false });
+  } else if (s.showDailyModal) gameStore.setState({ showDailyModal: false });
   else if (s.showMostLikelyGate) gameStore.setState({ showMostLikelyGate: false });
   else if (s.showTabooGate) gameStore.setState({ showTabooGate: false });
   else if (s.showVipWheel) gameStore.setState({ showVipWheel: false });
@@ -523,21 +586,29 @@ appEl.addEventListener('click', async (e) => {
   if (action === 'toggle-mute') {
     soundFx.toggleMute();
     render();
+  } else if (action === 'open-settings-modal') {
+    soundFx.tap();
+    gameStore.setState({ showSettingsModal: true, settingsTab: 'theme' });
+  } else if (action === 'close-settings-modal' || (action === 'close-settings-modal-bg' && e.target === btn)) {
+    gameStore.setState({ showSettingsModal: false, showThemeModal: false, showStatsModal: false });
+  } else if (action === 'set-settings-tab') {
+    soundFx.tap();
+    gameStore.setState({ settingsTab: btn.dataset.tab === 'stats' ? 'stats' : 'theme' });
   } else if (action === 'open-theme-modal') {
     soundFx.tap();
-    gameStore.setState({ showThemeModal: true });
+    gameStore.setState({ showSettingsModal: true, settingsTab: 'theme' });
   } else if (action === 'close-theme-modal' || (action === 'close-theme-modal-bg' && e.target === btn)) {
-    gameStore.setState({ showThemeModal: false });
+    gameStore.setState({ showSettingsModal: false, showThemeModal: false });
   } else if (action === 'select-theme') {
     soundFx.pop();
     const chosen = applyTheme(btn.dataset.theme);
-    gameStore.setState({ activeTheme: chosen, showThemeModal: false });
-    showToast('تم تغيير مظهر شلتنا بنجاح ✨', 'gold');
+    gameStore.setState({ activeTheme: chosen });
+    showToast('تم تغيير مظهر شلتنا بنجاح', 'gold');
   } else if (action === 'open-stats-modal') {
     soundFx.tap();
-    gameStore.setState({ showStatsModal: true });
+    gameStore.setState({ showSettingsModal: true, settingsTab: 'stats' });
   } else if (action === 'close-stats-modal' || (action === 'close-stats-modal-bg' && e.target === btn)) {
-    gameStore.setState({ showStatsModal: false });
+    gameStore.setState({ showSettingsModal: false, showStatsModal: false });
   } else if (action === 'open-daily-modal') {
     soundFx.tap();
     gameStore.setState({ showDailyModal: true, errorMsg: '' });
@@ -1242,6 +1313,7 @@ function handleSpinVipWheel() {
 
 async function joinOnlineRoom() {
   if (gameStore.state.connecting) return;
+  syncOtpFromDom();
   soundFx.tap();
   const name = (gameStore.state.myName || '').trim() || 'صديق';
   gameStore.setState({

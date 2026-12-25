@@ -1,13 +1,17 @@
 .app-shell {
   position: relative;
   min-height: 100dvh;
-  max-width: 680px;
+  max-width: 960px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  padding: max(14px, env(safe-area-inset-top)) 18px max(32px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 16px;
   z-index: 2;
+}
+
+.app-shell:not(.is-home-shell) {
+  max-width: 720px;
 }
 
 .topbar {

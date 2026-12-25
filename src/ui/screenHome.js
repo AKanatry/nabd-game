@@ -2,10 +2,10 @@ import { CATEGORIES, DIFFICULTIES, TIMER_OPTIONS } from '../data/categories.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
-import { loadDailyState, getTodayDailyResult } from '../engine/dailyChallenge.js';
 import { renderSpyGateModal } from './screenSpy.js';
 import { renderTabooGateModal } from './screenTaboo.js';
 import { renderDailyModal, renderMostLikelyGateModal } from './modalDaily.js';
+import { renderKineticCarouselHtml } from './kineticCarousel.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
@@ -85,124 +85,60 @@ export function renderTimerPicker(customTimerSec = 0, editable = true, activeBtn
 export function renderHome(state, initialJoinCode = '') {
   const isOnline = state.playMode === 'online';
   const seenCount = sessionMemory.getSeenCount();
-  const dailyState = loadDailyState();
-  const todayDone = Boolean(getTodayDailyResult());
 
   return `
     <section class="screen" aria-label="الصفحة الرئيسية">
-      <div class="hero-header">
-        <h1 class="hero-title">تحدي <span>شلتنا</span></h1>
-        <p class="hero-sub">أسئلة رياضية، تاريخية، دينية، سياسية، مسلسلات، ومواقف الشلة — كل جلسة بأسئلة جديدة كلياً.</p>
+      <div class="bc-hero bc-stagger">
+        <div class="bc-echo-wrap">
+          <span class="bc-echo-layer bc-echo-2" aria-hidden="true">تحدي شلتنا</span>
+          <span class="bc-echo-layer bc-echo-1" aria-hidden="true">تحدي شلتنا</span>
+          <h1 class="bc-hero-main">تحدي <span>شلتنا</span></h1>
+        </div>
+        <p class="bc-hero-sub">منصة التحدي الجماعي أونلاين وعلى نفس الجهاز — جولات جديدة بلا تكرار.</p>
       </div>
 
-      <div class="panel stack-md">
-        <div class="segmented" role="tablist" aria-label="وضع اللعب">
-          <button
-            type="button"
-            role="tab"
-            aria-selected="${isOnline}"
-            class="segmented-btn ${isOnline ? 'is-active' : ''}"
-            data-action="set-play-mode"
-            data-mode="online"
-          >
-            ${icon('users', 17)}
-            <span>أونلاين (عدة أجهزة)</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected="${!isOnline}"
-            class="segmented-btn ${!isOnline ? 'is-active' : ''}"
-            data-action="set-play-mode"
-            data-mode="local"
-          >
-            ${icon('smartphone', 17)}
-            <span>على نفس الجهاز</span>
-          </button>
-        </div>
-
-        ${state.errorMsg ? `
-          <div class="pill" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.45);color:#fca5a5;padding:10px 14px;border-radius:12px;justify-content:center;">
-            <span>${escapeHtml(state.errorMsg)}</span>
+      <div class="bc-console-wrap bc-stagger">
+        <div class="bc-ticket">
+          <div class="bc-ticket-bar">
+            <div class="bc-ticket-tag">
+              <span>إنشاء وانضمام</span>
+              <small>LIVE // CONSOLE</small>
+            </div>
+            <div class="bc-mode-switch" role="tablist" aria-label="وضع اللعب">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${isOnline}"
+                class="bc-mode-opt ${isOnline ? 'is-active' : ''}"
+                data-action="set-play-mode"
+                data-mode="online"
+              >أونلاين</button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${!isOnline}"
+                class="bc-mode-opt ${!isOnline ? 'is-active' : ''}"
+                data-action="set-play-mode"
+                data-mode="local"
+              >نفس الجهاز</button>
+            </div>
           </div>
-        ` : ''}
 
-        ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, seenCount)}
+          ${state.errorMsg ? `
+            <div style="padding:10px 18px 0">
+              <div class="pill" style="width:100%;background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:#fca5a5;padding:9px 14px;border-radius:10px;justify-content:center;">
+                <span>${escapeHtml(state.errorMsg)}</span>
+              </div>
+            </div>
+          ` : ''}
+
+          ${isOnline ? renderOnlineHome(state, initialJoinCode) : `<div style="padding:18px 20px">${renderLocalHome(state, seenCount)}</div>`}
+        </div>
       </div>
 
-      <button type="button" class="daily-entry-card" data-action="open-daily-modal">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span class="daily-badge-box">${icon('calendar', 24, 2.2)}</span>
-          <div>
-            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#34d399">تحدي اليوم العالمي</strong>
-            <span style="font-size:0.78rem;color:var(--text-secondary)">${todayDone ? `أنهيت تحدي اليوم! سلسلتك: ${dailyState.currentStreak} يوم 🔥` : '10 أسئلة يومية موحّدة لكل اللاعبين — نافس الجميع!'}</span>
-          </div>
-        </div>
-        <span class="pill ${todayDone ? 'is-live' : 'is-gold'} tabular" style="flex-shrink:0">${todayDone ? 'مكتمل ✓' : `🔥 ${dailyState.currentStreak}`}</span>
-      </button>
-
-      <button type="button" class="ml-entry-card" data-action="open-ml-gate">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span class="ml-badge-box">${icon('users', 24, 2.2)}</span>
-          <div>
-            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#d8b4fe">مين فينا؟ — التصويت الجماعي</strong>
-            <span style="font-size:0.78rem;color:var(--text-secondary)">100 موقف ضحك وصراحة — صوّتوا على الشخص الأنسب بالشلة!</span>
-          </div>
-        </div>
-        <span style="color:#d8b4fe;flex-shrink:0">${icon('sparkles', 20)}</span>
-      </button>
-
-      <button type="button" class="taboo-entry-card" data-action="open-taboo-gate">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span class="taboo-badge-box">${icon('ban', 24, 2.2)}</span>
-          <div>
-            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">الكلمة الممنوعة — بدون كلام</strong>
-            <span style="font-size:0.78rem;color:var(--text-secondary)">100 بطاقة — اشرح الكلمة لفريقك بدون نطق الكلمات الممنوعة!</span>
-          </div>
-        </div>
-        <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('flame', 20)}</span>
-      </button>
-
-      <button type="button" class="spy-entry-card" data-action="open-spy-gate">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span class="spy-badge-box">${icon('eye', 24, 2.2)}</span>
-          <div>
-            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#fda4af">لعبة الجاسوس — الدخيل بالشلة</strong>
-            <span style="font-size:0.78rem;color:var(--text-secondary)">الكل يعرف الكلمة السرية إلا الجاسوس — اكشفوه قبل ما يكشفها!</span>
-          </div>
-        </div>
-        <span style="color:#fda4af;flex-shrink:0">${icon('target', 20)}</span>
-      </button>
-
-      <button type="button" class="kids-entry-card" data-action="open-kids-gate">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span class="kids-badge-box">${icon('smile', 24, 2.2)}</span>
-          <div>
-            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#5eead4">قسم الأطفال</strong>
-            <span style="font-size:0.78rem;color:var(--text-secondary)">أسئلة تعليمية ممتعة وألغاز ذكاء مخصصة للأطفال</span>
-          </div>
-        </div>
-        <span style="color:#5eead4;flex-shrink:0">${icon('sparkles', 20)}</span>
-      </button>
-
-      <button type="button" class="eng-entry-card" data-action="open-eng-gate">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span class="eng-badge-box">${icon('globe', 24, 2.2)}</span>
-          <div>
-            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#a5b4fc">English Trivia — تحدي إنجليزي</strong>
-            <span style="font-size:0.78rem;color:var(--text-secondary)">Movies, Sports, Music, Gaming, Science & World Trivia</span>
-          </div>
-        </div>
-        <span style="color:#a5b4fc;flex-shrink:0">${icon('zap', 20)}</span>
-      </button>
-
-      <button type="button" class="vip-entry-card" data-action="open-vip-gate">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span class="vip-crown-box">${icon('crown', 24, 2.2)}</span>
-          <strong style="font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">غرفة كبار الشخصيات</strong>
-        </div>
-        <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('lock', 20)}</span>
-      </button>
+      <div class="bc-stagger">
+        ${renderKineticCarouselHtml()}
+      </div>
 
       ${state.showDailyModal ? renderDailyModal(state) : ''}
       ${state.showMostLikelyGate ? renderMostLikelyGateModal(state) : ''}
@@ -637,74 +573,94 @@ function renderVipGateModal(state) {
 }
 
 function renderOnlineHome(state, initialJoinCode) {
-  const codeVal = state.roomCode || initialJoinCode || '';
+  const codeVal = String(state.roomCode || initialJoinCode || '').replace(/\D/g, '').slice(0, 4);
+  const digits = [0, 1, 2, 3].map((i) => codeVal[i] || '');
+  const playerPills = [
+    { val: 1, label: '1' },
+    { val: 2, label: '2' },
+    { val: 3, label: '3' },
+    { val: 4, label: '4' },
+    { val: 8, label: '5+' },
+  ];
+  const activeTier = state.maxPlayers >= 5 ? 8 : (state.maxPlayers || 4);
+
   return `
-    <div class="stack-md">
-      <div class="field">
-        <label class="field-label" for="my-name-input">اسمك في الشلة</label>
-        <input
-          id="my-name-input"
-          class="input"
-          type="text"
-          maxlength="18"
-          placeholder="مثلاً: أبو فهد أو سارة"
-          value="${escapeHtml(state.myName)}"
-          data-input="myName"
-        />
-      </div>
-
-      <div class="row-between">
-        <span class="field-label">عدد الأجهزة الأقصى بالغرفة</span>
-        <div class="count-pills">
-          ${[2, 4, 6, 8, 10].map((n) => `
-            <button
-              type="button"
-              class="btn btn-sm ${state.maxPlayers === n ? 'btn-primary' : 'btn-ghost'} tabular"
-              data-action="select-max-players"
-              data-count="${n}"
-            >${n}</button>
-          `).join('')}
+    <div class="bc-console-grid">
+      <div class="bc-pane bc-pane-create">
+        <div class="bc-pane-head">
+          <h2 class="bc-pane-title">إنشاء غرفة</h2>
+          <span class="bc-pane-code">HOST // 01</span>
         </div>
-      </div>
 
-      <button
-        type="button"
-        class="btn btn-primary"
-        data-action="create-room"
-        ${state.connecting ? 'disabled' : ''}
-      >
-        ${icon('flame', 19)}
-        <span>${state.connecting ? 'جاري فتح الغرفة...' : 'أنشئ غرفة شلتنا أونلاين'}</span>
-      </button>
-
-      <div style="display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:0.84rem;">
-        <span style="flex:1;height:1px;background:var(--border-subtle)"></span>
-        <span>أو انضم لغرفة الشلة بالكود</span>
-        <span style="flex:1;height:1px;background:var(--border-subtle)"></span>
-      </div>
-
-      <div class="stack-sm">
         <div class="field">
-          <label class="field-label" for="join-code-input">كود الغرفة (4 أرقام)</label>
+          <label class="field-label" for="my-name-input">اسمك في اللعبة (مثلاً: أبو فهد أو سارة)</label>
           <input
-            id="join-code-input"
-            class="input code-input tabular"
+            id="my-name-input"
+            class="bc-input"
             type="text"
-            inputmode="numeric"
-            maxlength="4"
-            placeholder="0000"
-            value="${escapeHtml(codeVal)}"
-            data-input="joinCode"
+            maxlength="18"
+            placeholder="مثلاً: أبو فهد أو سارة"
+            value="${escapeHtml(state.myName)}"
+            data-input="myName"
           />
         </div>
+
+        <div class="bc-pills-row">
+          <span class="field-label">عدد اللاعبين</span>
+          <div class="bc-count-group" role="group" aria-label="عدد اللاعبين">
+            ${playerPills.map((p) => `
+              <button
+                type="button"
+                class="bc-count-pill tabular ${activeTier === p.val ? 'is-active' : ''}"
+                data-action="select-max-players"
+                data-count="${p.val}"
+              >${p.label}</button>
+            `).join('')}
+          </div>
+        </div>
+
         <button
           type="button"
-          class="btn btn-secondary"
+          class="bc-cta-primary"
+          data-action="create-room"
+          ${state.connecting ? 'disabled' : ''}
+        >
+          <span>${state.connecting ? 'جاري فتح الغرفة...' : 'أنشئ غرفة شلتنا والعبوا! →'}</span>
+        </button>
+      </div>
+
+      <div class="bc-pane bc-pane-join">
+        <div class="bc-pane-head">
+          <h2 class="bc-pane-title">انضم بكود</h2>
+          <span class="bc-pane-code">JOIN // 02</span>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="otp-label">أدخل كود الغرفة المكون من 4 أرقام</span>
+          <div class="bc-otp-row" role="group" aria-labelledby="otp-label">
+            ${digits.map((d, i) => `
+              <input
+                type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="1"
+                class="bc-otp-box tabular ${d ? 'is-filled' : ''}"
+                placeholder="0"
+                value="${escapeHtml(d)}"
+                data-otp-idx="${i}"
+                aria-label="الرقم ${i + 1} من كود الغرفة"
+              />
+            `).join('')}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="bc-cta-secondary"
           data-action="join-room"
           ${state.connecting ? 'disabled' : ''}
         >
-          ${icon('wifi', 18)}
-          <span>${state.connecting ? 'جاري الاتصال...' : 'انضم للغرفة الآن'}</span>
+          <span>${state.connecting ? 'جاري الاتصال...' : 'انضم للغرفة الآن ↳'}</span>
         </button>
       </div>
     </div>

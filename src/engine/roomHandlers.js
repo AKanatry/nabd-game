@@ -683,7 +683,7 @@ export function bindRoomHandlers({
           spyCat: sanitizeText(data.spyCat || s.spyCat, 24),
           spyDurationSec: safeInt(data.spyDurationSec, s.spyDurationSec, 60, 600),
           roundCount: safeInt(data.roundCount, s.roundCount, 5, 25),
-          maxPlayers: safeInt(data.maxPlayers, s.maxPlayers, 2, 10),
+          maxPlayers: safeInt(data.maxPlayers, s.maxPlayers, 1, 10),
           connected: true,
         });
         return;

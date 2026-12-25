@@ -1,0 +1,334 @@
+// GSAP-Powered 3D Orbital Kinetic Carousel ("عجلة التحديات")
+// Supports pointer drag with momentum + spring snap, mouse wheel, arrows, pagination dots & keyboard arrows!
+import gsap from 'gsap';
+import { CAROUSEL_MODES } from './kineticArtwork.js';
+import { loadDailyState, getTodayDailyResult } from '../engine/dailyChallenge.js';
+import { escapeHtml } from './effects.js';
+
+let savedIndex = 0;
+let activeCleanup = null;
+let hasAnimatedHomeOnce = false;
+
+export function resetHomeEntranceFlag() {
+  hasAnimatedHomeOnce = false;
+}
+
+export function renderKineticCarouselHtml() {
+  const dailyState = loadDailyState();
+  const todayDone = Boolean(getTodayDailyResult());
+
+  return `
+    <section class="kc-section" aria-label="عجلة التحديات">
+      <div class="kc-header">
+        <div class="kc-title-group">
+          <span class="kc-kicker">BROADCAST DECK // 07 MODES</span>
+          <h2 class="kc-heading">عجلة التحديات</h2>
+        </div>
+        <div class="kc-controls">
+          <button type="button" class="kc-arrow-btn" data-kc-dir="prev" aria-label="التحدي السابق">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="9 18 15 12 9 6" /></svg>
+          </button>
+          <button type="button" class="kc-arrow-btn" data-kc-dir="next" aria-label="التحدي التالي">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="kc-stage" id="kc-stage" tabindex="0" role="region" aria-roledescription="carousel" aria-label="اختر تحدي اللعب">
+        <svg class="kc-arc-track" viewBox="0 0 900 180" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M 10 155 Q 450 28 890 155" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="6 8" opacity="0.22" />
+        </svg>
+
+        <div class="kc-track" id="kc-track">
+          ${CAROUSEL_MODES.map((m, idx) => {
+            const sub = m.id === 'daily' && todayDone
+              ? `مكتمل اليوم — سلسلتك ${dailyState.currentStreak} يوم`
+              : m.subtitle;
+            return `
+              <article
+                class="kc-card ${m.themeClass}"
+                data-kc-index="${idx}"
+                data-kc-action="${m.action}"
+                role="group"
+                aria-label="${escapeHtml(m.title)}"
+              >
+                <div class="kc-card-top">
+                  <span class="kc-card-num tabular">${m.indexLabel}</span>
+                  <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
+                </div>
+                <div class="kc-art-frame">${m.svg}</div>
+                <div class="kc-card-body">
+                  <h3 class="kc-card-title">${escapeHtml(m.title)}</h3>
+                  <p class="kc-card-sub">${escapeHtml(sub)}</p>
+                </div>
+                <button
+                  type="button"
+                  class="kc-card-cta"
+                  data-action="${m.action}"
+                >
+                  <span>${escapeHtml(m.cta)}</span>
+                  <span aria-hidden="true">←</span>
+                </button>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="kc-dots" id="kc-dots" role="tablist" aria-label="اختيار سريع للتحدي">
+        ${CAROUSEL_MODES.map((m, idx) => `
+          <button
+            type="button"
+            class="kc-dot ${idx === savedIndex ? 'is-active' : ''}"
+            data-kc-dot="${idx}"
+            aria-label="${escapeHtml(m.title)}"
+          ></button>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}
+
+export function mountKineticCarousel({ onLaunchAction } = {}) {
+  if (activeCleanup) {
+    activeCleanup();
+    activeCleanup = null;
+  }
+
+  const stage = document.getElementById('kc-stage');
+  const track = document.getElementById('kc-track');
+  if (!stage || !track) return;
+
+  const cards = Array.from(track.querySelectorAll('.kc-card'));
+  const dots = Array.from(document.querySelectorAll('#kc-dots .kc-dot'));
+  const prevBtn = document.querySelector('[data-kc-dir="prev"]');
+  const nextBtn = document.querySelector('[data-kc-dir="next"]');
+  const count = cards.length;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const ctrl = { pos: savedIndex };
+  let activeTween = null;
+
+  function modIndex(p) {
+    return ((Math.round(p) % count) + count) % count;
+  }
+
+  function shortestDist(cardIdx, pos) {
+    let d = cardIdx - pos;
+    while (d > count / 2) d -= count;
+    while (d < -count / 2) d += count;
+    return d;
+  }
+
+  function layout() {
+    const w = stage.clientWidth || 360;
+    const spacing = w < 520 ? Math.min(224, w * 0.64) : Math.min(266, w * 0.34);
+    const arcDrop = w < 520 ? 18 : 26;
+    const centeredIdx = modIndex(ctrl.pos);
+    savedIndex = centeredIdx;
+
+    cards.forEach((card, idx) => {
+      const d = shortestDist(idx, ctrl.pos);
+      const absD = Math.abs(d);
+      // In RTL, moving positive index goes leftward so visual flow feels natural
+      const x = -d * spacing;
+      const y = absD * absD * arcDrop;
+      const rotZ = -d * 6.2;
+      const rotY = d * 13;
+      const scale = Math.max(0.74, 1.04 - absD * 0.13);
+      const opacity = absD > 2.35 ? 0 : Math.max(0.18, 1 - Math.max(0, absD - 0.85) * 0.42);
+      const zIndex = 30 - Math.round(absD * 6);
+      const isCenter = absD < 0.36;
+
+      gsap.set(card, {
+        x,
+        y,
+        rotation: rotZ,
+        rotationY: rotY,
+        scale,
+        opacity,
+        zIndex,
+        force3D: true,
+      });
+      card.classList.toggle('is-centered', isCenter);
+      card.style.pointerEvents = absD > 2.1 ? 'none' : 'auto';
+    });
+
+    dots.forEach((dot, idx) => {
+      dot.classList.toggle('is-active', idx === centeredIdx);
+    });
+  }
+
+  function snapTo(targetPos) {
+    if (activeTween) activeTween.kill();
+    const snapped = Math.round(targetPos);
+    if (reducedMotion) {
+      ctrl.pos = snapped;
+      layout();
+      return;
+    }
+    activeTween = gsap.to(ctrl, {
+      pos: snapped,
+      duration: 0.62,
+      ease: 'back.out(1.25)',
+      onUpdate: layout,
+      onComplete: () => {
+        ctrl.pos = modIndex(ctrl.pos);
+        layout();
+      },
+    });
+  }
+
+  function spinStep(delta) {
+    snapTo(Math.round(ctrl.pos) + delta);
+  }
+
+  // Pointer Drag + Momentum Physics
+  let dragging = false;
+  let movedPx = 0;
+  let startX = 0;
+  let startPos = 0;
+  let lastX = 0;
+  let lastTs = 0;
+  let velocity = 0;
+
+  const onPointerDown = (e) => {
+    if (e.target.closest('button.kc-card-cta')) return;
+    if (activeTween) activeTween.kill();
+    dragging = true;
+    movedPx = 0;
+    startX = e.clientX;
+    lastX = e.clientX;
+    lastTs = performance.now();
+    startPos = ctrl.pos;
+    velocity = 0;
+    stage.classList.add('is-dragging');
+    try { stage.setPointerCapture(e.pointerId); } catch {}
+  };
+
+  const onPointerMove = (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    movedPx = Math.max(movedPx, Math.abs(dx));
+    const w = stage.clientWidth || 360;
+    const spacing = w < 520 ? Math.min(224, w * 0.64) : Math.min(266, w * 0.34);
+
+    const now = performance.now();
+    const dt = Math.max(8, now - lastTs);
+    velocity = (e.clientX - lastX) / dt; // px/ms
+    lastX = e.clientX;
+    lastTs = now;
+
+    // RTL drag right -> negative d, drag left -> positive d
+    ctrl.pos = startPos + dx / spacing;
+    layout();
+  };
+
+  const onPointerUp = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    stage.classList.remove('is-dragging');
+    try { stage.releasePointerCapture(e.pointerId); } catch {}
+
+    if (movedPx < 8) {
+      // Treat as tap on a card
+      const card = e.target.closest('.kc-card');
+      if (card) {
+        const idx = Number(card.dataset.kcIndex);
+        const d = shortestDist(idx, ctrl.pos);
+        if (Math.abs(d) > 0.35) {
+          snapTo(ctrl.pos + d);
+        } else if (typeof onLaunchAction === 'function') {
+          onLaunchAction(card.dataset.kcAction);
+        }
+      }
+      return;
+    }
+
+    const momentumCards = Math.max(-2, Math.min(2, velocity * 1.45));
+    snapTo(ctrl.pos + momentumCards);
+  };
+
+  // Horizontal Wheel / Trackpad Support
+  let wheelSnapId = null;
+  const onWheel = (e) => {
+    const absX = Math.abs(e.deltaX);
+    const absY = Math.abs(e.deltaY);
+    if (absX < 4 && !e.shiftKey) return;
+    e.preventDefault();
+    if (activeTween) activeTween.kill();
+    const delta = absX >= absY ? e.deltaX : e.deltaY;
+    ctrl.pos -= delta / 260;
+    layout();
+    clearTimeout(wheelSnapId);
+    wheelSnapId = setTimeout(() => snapTo(ctrl.pos), 120);
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); spinStep(1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); spinStep(-1); }
+    else if (e.key === 'Enter' || e.key === ' ') {
+      const center = cards[modIndex(ctrl.pos)];
+      if (center && typeof onLaunchAction === 'function') {
+        e.preventDefault();
+        onLaunchAction(center.dataset.kcAction);
+      }
+    }
+  };
+
+  const onPrev = () => spinStep(-1);
+  const onNext = () => spinStep(1);
+  const dotListeners = dots.map((dot, idx) => {
+    const fn = () => {
+      const d = shortestDist(idx, ctrl.pos);
+      snapTo(ctrl.pos + d);
+    };
+    dot.addEventListener('click', fn);
+    return { dot, fn };
+  });
+
+  const onResize = () => layout();
+
+  stage.addEventListener('pointerdown', onPointerDown);
+  stage.addEventListener('pointermove', onPointerMove);
+  stage.addEventListener('pointerup', onPointerUp);
+  stage.addEventListener('pointercancel', onPointerUp);
+  stage.addEventListener('wheel', onWheel, { passive: false });
+  stage.addEventListener('keydown', onKeyDown);
+  prevBtn?.addEventListener('click', onPrev);
+  nextBtn?.addEventListener('click', onNext);
+  window.addEventListener('resize', onResize);
+
+  layout();
+
+  // Staggered broadcast spring entrance (only once on initial Home load so typing never jitters!)
+  if (!hasAnimatedHomeOnce && !reducedMotion) {
+    hasAnimatedHomeOnce = true;
+    const targets = document.querySelectorAll('.bc-stagger');
+    if (targets.length) {
+      gsap.from(targets, {
+        y: 22,
+        opacity: 0,
+        duration: 0.62,
+        stagger: 0.085,
+        ease: 'back.out(1.25)',
+        clearProps: 'transform,opacity',
+      });
+    }
+  }
+
+  activeCleanup = () => {
+    if (activeTween) activeTween.kill();
+    clearTimeout(wheelSnapId);
+    stage.removeEventListener('pointerdown', onPointerDown);
+    stage.removeEventListener('pointermove', onPointerMove);
+    stage.removeEventListener('pointerup', onPointerUp);
+    stage.removeEventListener('pointercancel', onPointerUp);
+    stage.removeEventListener('wheel', onWheel);
+    stage.removeEventListener('keydown', onKeyDown);
+    prevBtn?.removeEventListener('click', onPrev);
+    nextBtn?.removeEventListener('click', onNext);
+    window.removeEventListener('resize', onResize);
+    dotListeners.forEach(({ dot, fn }) => dot.removeEventListener('click', fn));
+  };
+}

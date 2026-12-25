@@ -1,0 +1,170 @@
+// Minimalist Broadcast Motion-Graphics Abstract SVG Artworks for the 7 Game Modes (Zero Emojis)
+
+export const CAROUSEL_MODES = [
+  {
+    id: 'daily',
+    indexLabel: '01',
+    title: 'تحدي اليوم العالمي',
+    subtitle: '10 أسئلة يومية موحّدة لكل اللاعبين',
+    cta: 'ابدأ تحدي اليوم',
+    action: 'open-daily-modal',
+    themeClass: 'kc-emerald',
+    tag: 'يومي',
+    svg: `
+      <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <g stroke="currentColor" stroke-linecap="square" fill="none">
+          <circle cx="90" cy="56" r="24" stroke-width="2.2" />
+          <circle cx="90" cy="56" r="11" fill="currentColor" fill-opacity="0.18" stroke-width="1.6" />
+          <line x1="90" y1="8" x2="90" y2="24" stroke-width="2.4" />
+          <line x1="90" y1="88" x2="90" y2="104" stroke-width="2.4" />
+          <line x1="42" y1="56" x2="58" y2="56" stroke-width="2.4" />
+          <line x1="122" y1="56" x2="138" y2="56" stroke-width="2.4" />
+          <line x1="56" y1="22" x2="67" y2="33" stroke-width="1.8" opacity="0.75" />
+          <line x1="113" y1="79" x2="124" y2="90" stroke-width="1.8" opacity="0.75" />
+          <line x1="124" y1="22" x2="113" y2="33" stroke-width="1.8" opacity="0.75" />
+          <line x1="67" y1="79" x2="56" y2="90" stroke-width="1.8" opacity="0.75" />
+          <path d="M 18 56 A 72 72 0 0 1 162 56" stroke-width="1" stroke-dasharray="4 6" opacity="0.45" />
+        </g>
+      </svg>
+    `,
+  },
+  {
+    id: 'mostLikely',
+    indexLabel: '02',
+    title: 'مين فينا؟ - التصويت الجماعي',
+    subtitle: '100 موقف شلة — صوّتوا على الشخص الأنسب',
+    cta: 'افتح التصويت',
+    action: 'open-ml-gate',
+    themeClass: 'kc-violet',
+    tag: 'جماعي',
+    svg: `
+      <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <g fill="none" stroke="currentColor">
+          <circle cx="54" cy="34" r="10" stroke-width="2" />
+          <path d="M 38 68 C 38 54 70 54 70 68" stroke-width="2" />
+          <circle cx="90" cy="28" r="12" fill="currentColor" fill-opacity="0.2" stroke-width="2.3" />
+          <path d="M 70 68 C 70 50 110 50 110 68" stroke-width="2.3" />
+          <circle cx="126" cy="34" r="10" stroke-width="2" />
+          <path d="M 110 68 C 110 54 142 54 142 68" stroke-width="2" />
+          <rect x="34" y="80" width="32" height="6" rx="2" fill="currentColor" opacity="0.4" stroke="none" />
+          <rect x="74" y="76" width="32" height="10" rx="2" fill="currentColor" opacity="0.92" stroke="none" />
+          <rect x="114" y="82" width="32" height="4" rx="2" fill="currentColor" opacity="0.4" stroke="none" />
+          <line x1="26" y1="94" x2="154" y2="94" stroke-width="1.2" stroke-dasharray="4 6" opacity="0.45" />
+        </g>
+      </svg>
+    `,
+  },
+  {
+    id: 'taboo',
+    indexLabel: '03',
+    title: 'الكلمة الممنوعة - بدون كلام',
+    subtitle: '100 بطاقة — اشرح بدون الكلمات الممنوعة',
+    cta: 'ابدأ الشرح',
+    action: 'open-taboo-gate',
+    themeClass: 'kc-terracotta',
+    tag: 'فريقين',
+    svg: `
+      <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <g fill="currentColor">
+          <rect class="kc-wave-bar b1" x="34" y="42" width="7" height="28" rx="3" opacity="0.55" />
+          <rect class="kc-wave-bar b2" x="49" y="28" width="7" height="56" rx="3" opacity="0.8" />
+          <rect class="kc-wave-bar b3" x="64" y="18" width="7" height="76" rx="3" />
+          <rect class="kc-wave-bar b4" x="79" y="34" width="7" height="44" rx="3" opacity="0.7" />
+          <rect class="kc-wave-bar b5" x="94" y="22" width="7" height="68" rx="3" />
+          <rect class="kc-wave-bar b6" x="109" y="36" width="7" height="40" rx="3" opacity="0.75" />
+          <rect class="kc-wave-bar b7" x="124" y="26" width="7" height="60" rx="3" opacity="0.9" />
+          <rect class="kc-wave-bar b8" x="139" y="44" width="7" height="24" rx="3" opacity="0.5" />
+        </g>
+        <line x1="36" y1="96" x2="144" y2="16" stroke="currentColor" stroke-width="3" stroke-linecap="square" opacity="0.95" />
+      </svg>
+    `,
+  },
+  {
+    id: 'spy',
+    indexLabel: '04',
+    title: 'لعبة الجاسوس - الدخيل بالشلة',
+    subtitle: 'اكشفوا الجاسوس قبل أن يكشف الكلمة السرية',
+    cta: 'ادخل المهمة',
+    action: 'open-spy-gate',
+    themeClass: 'kc-crimson',
+    tag: 'تحقيق',
+    svg: `
+      <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <g fill="none" stroke="currentColor">
+          <circle cx="90" cy="56" r="42" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.65" />
+          <circle cx="90" cy="56" r="28" stroke-width="2" />
+          <circle cx="90" cy="56" r="12" stroke-width="2" />
+          <circle cx="90" cy="56" r="3.5" fill="currentColor" />
+          <path class="kc-radar-sweep" d="M 90 56 L 90 14 A 42 42 0 0 1 128 38 Z" fill="currentColor" fill-opacity="0.22" stroke="none" />
+          <line x1="36" y1="56" x2="54" y2="56" stroke-width="2" />
+          <line x1="126" y1="56" x2="144" y2="56" stroke-width="2" />
+          <line x1="90" y1="6" x2="90" y2="20" stroke-width="2" />
+          <line x1="90" y1="92" x2="90" y2="106" stroke-width="2" />
+        </g>
+      </svg>
+    `,
+  },
+  {
+    id: 'kids',
+    indexLabel: '05',
+    title: 'قسم الأطفال',
+    subtitle: 'أسئلة تعليمية ممتعة وألغاز ذكاء للصغار',
+    cta: 'ابدأ المغامرة',
+    action: 'open-kids-gate',
+    themeClass: 'kc-ochre',
+    tag: 'تعليمي',
+    svg: `
+      <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="2.2" fill="none">
+          <circle cx="58" cy="56" r="22" fill="currentColor" fill-opacity="0.2" />
+          <polygon points="96,26 124,80 68,80" fill="currentColor" fill-opacity="0.14" />
+          <rect x="114" y="34" width="32" height="32" rx="2" />
+          <line x1="34" y1="92" x2="148" y2="92" stroke-width="2.6" />
+          <circle cx="130" cy="50" r="5" fill="currentColor" stroke="none" />
+        </g>
+      </svg>
+    `,
+  },
+  {
+    id: 'english',
+    indexLabel: '06',
+    title: 'English Trivia - تحدي الإنجليزي',
+    subtitle: '15,000+ Movies, Sports, Music & Science',
+    cta: 'Play Trivia',
+    action: 'open-eng-gate',
+    themeClass: 'kc-royal',
+    tag: 'GLOBAL',
+    svg: `
+      <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <g stroke="currentColor" fill="none">
+          <rect x="24" y="16" width="132" height="80" rx="6" stroke-width="1.4" stroke-dasharray="5 5" opacity="0.5" />
+          <line x1="100" y1="22" x2="78" y2="90" stroke-width="2.6" opacity="0.85" />
+        </g>
+        <text x="56" y="72" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
+        <text x="122" y="72" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
+      </svg>
+    `,
+  },
+  {
+    id: 'vip',
+    indexLabel: '07',
+    title: 'غرفة كبار الشخصيات VIP',
+    subtitle: 'غرفة خاصة بكلمة مرور • توافق وعجلة أحكام',
+    cta: 'دخول VIP',
+    action: 'open-vip-gate',
+    themeClass: 'kc-vip',
+    tag: 'خاص',
+    svg: `
+      <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <g fill="none" stroke="currentColor">
+          <polygon points="90,14 134,56 90,98 46,56" stroke-width="2.2" fill="currentColor" fill-opacity="0.1" />
+          <polygon points="90,26 122,56 90,86 58,56" stroke-width="1.3" opacity="0.65" />
+          <path d="M 70 62 L 75 44 L 84 54 L 90 40 L 96 54 L 105 44 L 110 62 Z" stroke-width="2" fill="currentColor" fill-opacity="0.28" stroke-linejoin="miter" />
+          <line x1="70" y1="68" x2="110" y2="68" stroke-width="2.2" />
+          <line x1="22" y1="56" x2="40" y2="56" stroke-width="1.4" opacity="0.6" />
+          <line x1="140" y1="56" x2="158" y2="56" stroke-width="1.4" opacity="0.6" />
+        </g>
+      </svg>
+    `,
+  },
+];

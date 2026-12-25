@@ -15,6 +15,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "lucide": "^0.511.0"
   },
   "devDependencies": {

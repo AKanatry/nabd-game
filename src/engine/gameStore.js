@@ -181,6 +181,8 @@ export function createInitialState() {
 
     // Modals & Preferences
     showCustomModal: false,
+    showSettingsModal: false,
+    settingsTab: 'theme', // 'theme' | 'stats'
     showThemeModal: false,
     showStatsModal: false,
     activeTheme: getActiveTheme(),
