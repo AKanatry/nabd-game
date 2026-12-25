@@ -89,6 +89,11 @@ export function renderHome(state, initialJoinCode = '') {
   return `
     <section class="screen" aria-label="الصفحة الرئيسية">
       <div class="bc-hero bc-stagger">
+        <svg class="bc-hero-waves" viewBox="0 0 680 120" aria-hidden="true">
+          <path d="M 10 66 C 120 18, 220 106, 340 58 C 460 10, 560 98, 670 50" fill="none" stroke="rgba(244,185,66,0.22)" stroke-width="1.4" />
+          <path d="M 30 82 C 150 32, 240 112, 350 70 C 470 24, 550 104, 650 64" fill="none" stroke="rgba(244,63,94,0.2)" stroke-width="1.2" stroke-dasharray="6 8" />
+          <path d="M 70 104 Q 340 16 610 104" fill="none" stroke="rgba(242,237,228,0.16)" stroke-width="1.1" stroke-dasharray="4 7" />
+        </svg>
         <div class="bc-echo-wrap">
           <span class="bc-echo-layer bc-echo-2" aria-hidden="true">تحدي شلتنا</span>
           <span class="bc-echo-layer bc-echo-1" aria-hidden="true">تحدي شلتنا</span>

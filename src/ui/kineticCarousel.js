@@ -35,8 +35,22 @@ export function renderKineticCarouselHtml() {
       </div>
 
       <div class="kc-stage" id="kc-stage" tabindex="0" role="region" aria-roledescription="carousel" aria-label="اختر تحدي اللعب">
-        <svg class="kc-arc-track" viewBox="0 0 900 180" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M 10 155 Q 450 28 890 155" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="6 8" opacity="0.22" />
+        <svg class="kc-arc-track" viewBox="0 0 960 260" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <marker id="kcArrowR" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="currentColor" opacity="0.55" />
+            </marker>
+            <marker id="kcArrowL" viewBox="0 0 10 10" refX="3" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 10 1 L 1 5 L 10 9 z" fill="currentColor" opacity="0.55" />
+            </marker>
+          </defs>
+          <!-- Outer sweeping orbital guide with directional spin arrows -->
+          <path d="M 48 214 Q 480 20 912 214" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="8 8" opacity="0.32" marker-start="url(#kcArrowL)" marker-end="url(#kcArrowR)" />
+          <!-- Inner concentric orbital track -->
+          <path d="M 110 242 Q 480 64 850 242" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="4 10" opacity="0.2" />
+          <!-- Subtle center calibration tick -->
+          <line x1="480" y1="6" x2="480" y2="26" stroke="#f4b942" stroke-width="2" opacity="0.6" />
+          <polygon points="480,32 474,23 486,23" fill="#f4b942" opacity="0.65" />
         </svg>
 
         <div class="kc-track" id="kc-track">
@@ -122,21 +136,21 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
   function layout() {
     const w = stage.clientWidth || 360;
-    const spacing = w < 520 ? Math.min(224, w * 0.64) : Math.min(266, w * 0.34);
-    const arcDrop = w < 520 ? 18 : 26;
+    const spacing = w < 520 ? Math.min(218, w * 0.62) : Math.min(258, w * 0.32);
+    const arcDrop = w < 520 ? 28 : 38;
     const centeredIdx = modIndex(ctrl.pos);
     savedIndex = centeredIdx;
 
     cards.forEach((card, idx) => {
       const d = shortestDist(idx, ctrl.pos);
       const absD = Math.abs(d);
-      // In RTL, moving positive index goes leftward so visual flow feels natural
+      // Clear curved orbital arc: side cards drop downward and tilt ±9.5deg..±19deg along the tangent
       const x = -d * spacing;
       const y = absD * absD * arcDrop;
-      const rotZ = -d * 6.2;
-      const rotY = d * 13;
-      const scale = Math.max(0.74, 1.04 - absD * 0.13);
-      const opacity = absD > 2.35 ? 0 : Math.max(0.18, 1 - Math.max(0, absD - 0.85) * 0.42);
+      const rotZ = -d * 9.5;
+      const rotY = d * 15;
+      const scale = Math.max(0.74, 1.04 - absD * 0.11);
+      const opacity = absD > 2.35 ? 0 : Math.max(0.24, 1 - Math.max(0, absD - 0.9) * 0.38);
       const zIndex = 30 - Math.round(absD * 6);
       const isCenter = absD < 0.36;
 
