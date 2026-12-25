@@ -880,3 +880,8 @@
     height: 96px;
   }
 }
+
+/* Disable generic .screen CSS animation on Home so GSAP 3-step entrance owns opacity/motion cleanly */
+.app-shell.is-home-shell > .screen {
+  animation: none;
+}

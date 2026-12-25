@@ -16,3 +16,8 @@
 ## Modal Fixed Positioning Bug (CSS Transform Containing Block)
 - **Root Cause:** `.screen` had `animation: screenIn 240ms var(--ease-spring) both;` ending at `transform: translateY(0)`. Per CSS spec, `animation-fill-mode: both` keeps `transform: translateY(0)` permanently active, turning `.screen` into a containing block for `position: fixed` descendants (`.modal-backdrop`). When scrolled down on mobile, modals anchored to `.screen` instead of the viewport and clipped above `y = 0`.
 - **Fix:** Removed `both` fill-mode and ended `@keyframes screenIn` with `transform: none`, so `position: fixed` modals always pin strictly to the browser viewport regardless of scroll position.
+
+
+## 2026-12-25 — Background `loadMegaBank()` Callback Aborting GSAP Page-Load Choreography
+- **Root Cause:** `loadMegaBank(() => render())` resolved ~40–100ms after initial boot (cached JSON), triggering a full `appEl.innerHTML` re-render that ran `activeCleanup()` and killed the GSAP 3-step intro timeline before Steps 2–3 started, while `hasAnimatedHomeOnce` was already `true`.
+- **Fix:** Removed the unnecessary `render()` callback from `loadMegaBank()` (the mega-bank loads silently in memory), disabled `.screen`'s CSS fade on Home, synchronously hid staged elements via `gsap.set()` before first paint, and launched the 3-step timeline cleanly on `requestAnimationFrame`.

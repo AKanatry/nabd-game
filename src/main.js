@@ -24,7 +24,7 @@ import { renderPlay } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
-import { mountKineticCarousel, playLobbyEntrance } from './ui/kineticCarousel.js';
+import { mountKineticCarousel, playLobbyEntrance, resetHomeEntranceFlag } from './ui/kineticCarousel.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
 import {
   startTabooMatch,
@@ -1533,6 +1533,7 @@ function leaveToHome() {
   stopSpyTimer();
   stopTabooTimer();
   stopVipTokenRotation();
+  resetHomeEntranceFlag();
   vipGuestToken = '';
   const s = gameStore.state;
   const shouldMigrate = s.playMode === 'online' && s.role === 'host' && !s.isVip && s.players.length > 1;
@@ -1613,13 +1614,5 @@ if (pendingVipRoomParam) {
 }
 render();
 
-// Load 7,900+ extended Arabic trivia mega-bank asynchronously in background
-loadMegaBank(() => {
-  if (gameStore.state.screen === 'home' || gameStore.state.screen === 'lobby') {
-    // Only re-render if user is not currently typing in an input
-    const tag = document.activeElement?.tagName;
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
-      render();
-    }
-  }
-});
+// Load extended Arabic trivia mega-bank silently in background without wiping DOM / killing intro choreography!
+loadMegaBank();

@@ -351,6 +351,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
   // Choreographed 3-step spring entrance on initial Home page load (respects prefers-reduced-motion)
   let introTl = null;
+  let introRaf = null;
   if (!hasAnimatedHomeOnce && !reducedMotion) {
     hasAnimatedHomeOnce = true;
     const topbar = document.querySelector('.bc-topbar');
@@ -359,41 +360,8 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     const kcHeader = document.querySelector('.kc-header');
     const kcDots = document.querySelector('.kc-dots');
 
-    introTl = gsap.timeline();
-
-    // Step 1 (0.0s): Header & Main Title fade in while gliding cleanly into place (0.35s ease-out)
     const step1Targets = [topbar, hero].filter(Boolean);
-    if (step1Targets.length) {
-      introTl.fromTo(
-        step1Targets,
-        { opacity: 0, y: -16, scale: 0.96 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'power3.out', clearProps: 'transform,opacity' },
-        0
-      );
-    }
-
-    // Step 2 (0.15s delay): Cream Ticket Console drops down with tactile spring bounce (stiffness ~260, damping ~20)
-    if (consoleWrap) {
-      introTl.fromTo(
-        consoleWrap,
-        { opacity: 0, y: -36 },
-        { opacity: 1, y: 0, duration: 0.7, ease: 'elastic.out(1, 0.65)', clearProps: 'transform,opacity' },
-        0.15
-      );
-    }
-
-    // Step 3 (0.30s delay): Deal/throw carousel cards one by one on inner wrapper so arc/drag transforms stay untouched
     const deckChrome = [kcHeader, kcDots].filter(Boolean);
-    if (deckChrome.length) {
-      introTl.fromTo(
-        deckChrome,
-        { opacity: 0, y: 14 },
-        { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'transform,opacity' },
-        0.28
-      );
-    }
-
-    // Order cards from center outward for a broadcast card-dealing feel with 0.07s stagger
     const dealOrder = cards
       .map((card, idx) => ({
         inner: card.querySelector('.kc-card-inner'),
@@ -402,26 +370,65 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       .filter((item) => item.inner)
       .sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
 
-    dealOrder.forEach(({ inner, d }, orderIdx) => {
-      const extraTilt = d === 0 ? 0 : (d > 0 ? -10 : 10);
-      introTl.fromTo(
-        inner,
-        { y: 60, opacity: 0, rotation: extraTilt, scale: 0.88 },
-        {
-          y: 0,
-          opacity: 1,
-          rotation: 0,
-          scale: 1,
-          duration: 0.74,
-          ease: 'elastic.out(1, 0.6)',
-          clearProps: 'transform,opacity',
-        },
-        0.3 + orderIdx * 0.07
-      );
+    // Synchronously set starting states BEFORE first browser paint so nothing flashes early!
+    if (step1Targets.length) gsap.set(step1Targets, { opacity: 0, y: -20, scale: 0.95 });
+    if (consoleWrap) gsap.set(consoleWrap, { opacity: 0, y: -48, scale: 0.96 });
+    if (deckChrome.length) gsap.set(deckChrome, { opacity: 0, y: 18 });
+    dealOrder.forEach(({ inner, d }) => {
+      const extraTilt = d === 0 ? 0 : (d > 0 ? -12 : 12);
+      gsap.set(inner, { y: 80, opacity: 0, rotation: extraTilt, scale: 0.85 });
+    });
+
+    introRaf = requestAnimationFrame(() => {
+      introTl = gsap.timeline();
+
+      // Step 1 (0.05s): Topbar & "تحدي شلتنا" Hero appear FIRST cleanly
+      if (step1Targets.length) {
+        introTl.to(
+          step1Targets,
+          { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'power3.out', clearProps: 'transform,opacity' },
+          0.05
+        );
+      }
+
+      // Step 2 (0.60s): Cream Ticket Console ("إنشاء وانضمام") drops down with tactile spring bounce
+      if (consoleWrap) {
+        introTl.to(
+          consoleWrap,
+          { opacity: 1, y: 0, scale: 1, duration: 0.78, ease: 'elastic.out(1, 0.65)', clearProps: 'transform,opacity' },
+          0.6
+        );
+      }
+
+      // Step 3 (1.10s): Orbital Carousel header + cards deal/throw one by one into curved arc
+      if (deckChrome.length) {
+        introTl.to(
+          deckChrome,
+          { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' },
+          1.05
+        );
+      }
+
+      dealOrder.forEach(({ inner }, orderIdx) => {
+        introTl.to(
+          inner,
+          {
+            y: 0,
+            opacity: 1,
+            rotation: 0,
+            scale: 1,
+            duration: 0.78,
+            ease: 'elastic.out(1, 0.58)',
+            clearProps: 'transform,opacity',
+          },
+          1.15 + orderIdx * 0.085
+        );
+      });
     });
   }
 
   activeCleanup = () => {
+    if (introRaf) cancelAnimationFrame(introRaf);
     if (introTl) introTl.kill();
     if (activeTween) activeTween.kill();
     clearTimeout(wheelSnapId);
