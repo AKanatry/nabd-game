@@ -21,10 +21,29 @@ function openRawWs(urlPath, origin = TEST_ORIGIN) {
     let buf = Buffer.alloc(0);
     const queue = [];
     const waiters = [];
+    let closedCode = null;
+    const closeWaiters = [];
 
     function pushMsg(text) {
       if (waiters.length) waiters.shift()(text);
       else queue.push(text);
+    }
+
+    function onCloseFrame(code) {
+      if (closedCode !== null) return;
+      closedCode = code;
+      while (closeWaiters.length) closeWaiters.shift()(code);
+    }
+
+    function waitClose(timeoutMs = 5000) {
+      if (closedCode !== null) return Promise.resolve(closedCode);
+      return new Promise((res, rej) => {
+        const timer = setTimeout(() => rej(new Error('WS close timeout')), timeoutMs);
+        closeWaiters.push((code) => {
+          clearTimeout(timer);
+          res(code);
+        });
+      });
     }
 
     function sendText(str) {
@@ -89,7 +108,11 @@ function openRawWs(urlPath, origin = TEST_ORIGIN) {
         const payload = buf.subarray(off, off + len);
         buf = buf.subarray(off + len);
         if (opcode === 0x01) pushMsg(payload.toString('utf8'));
-        else if (opcode === 0x08) sock.end();
+        else if (opcode === 0x08) {
+          const code = payload.length >= 2 ? payload.readUInt16BE(0) : 1000;
+          onCloseFrame(code);
+          sock.end();
+        }
       }
     }
 
@@ -121,7 +144,7 @@ function openRawWs(urlPath, origin = TEST_ORIGIN) {
           return;
         }
         upgraded = true;
-        resolve({ sendJson: (o) => sendText(JSON.stringify(o)), nextJson, close: () => sock.end() });
+        resolve({ sendJson: (o) => sendText(JSON.stringify(o)), nextJson, waitClose, close: () => sock.end() });
         parseFrames();
       } else {
         parseFrames();
@@ -193,12 +216,18 @@ assert.equal(health.security, '2.0-enterprise');
 assert.ok(health.deckVersion && health.deckVersion !== 'legacy-v1', `Expected versioned KV manifest, got ${health.deckVersion}`);
 console.log(`   ✔ Health & KV Versioning verified (security=${health.security}, deckVersion=${health.deckVersion})`);
 
-// 2.2 Strict Origin Enforcement on WebSocket endpoint
+// 2.2 Strict Origin Enforcement on WebSocket AND POST API endpoints (CSRF Guard)
 const evilOriginRes = await fetch(`${STAGING_HTTP}/ws/room?roomKey=pub-9876&role=host&peerId=evil&create=1`, {
   headers: { Origin: 'https://evil-attacker.example' },
 });
-assert.equal(evilOriginRes.status, 403, 'Evil Origin must be blocked with 403');
-console.log('   ✔ Strict Origin Allowlist blocked evil origin (403).');
+assert.equal(evilOriginRes.status, 403, 'Evil Origin on WS must be blocked with 403');
+const evilPostRes = await fetch(`${STAGING_HTTP}/api/vip/auth`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Origin: 'https://evil-attacker.example' },
+  body: JSON.stringify({ passcode: 'STG-VIP-TEST' }),
+});
+assert.equal(evilPostRes.status, 403, 'Evil Origin on POST API must be blocked with 403');
+console.log('   ✔ Strict Origin Allowlist blocked evil origin on WS & POST API (403).');
 
 // 2.3 Oversized Body Protection
 const bigRes = await fetch(`${STAGING_HTTP}/api/vip/auth`, {
@@ -277,6 +306,19 @@ assert.equal(hostReady.serverAuthority, true, 'DO must advertise serverAuthority
 const guestWs = await openRawWs(`/ws/room?roomKey=pub-${roomCode}&role=guest&peerId=g-sec&create=0`);
 const guestReady = await guestWs.nextJson((m) => m._sys === 'GUEST_READY');
 assert.equal(guestReady.serverAuthority, true);
+assert.ok(guestReady.sessionKey && guestReady.sessionKey.length >= 24, 'DO must issue cryptographic sessionKey');
+
+// 2.6 Anti-Impersonation: Guest attempting to claim reserved host-* peerId prefix MUST be blocked (4003)!
+const spoofHostWs = await openRawWs(`/ws/room?roomKey=pub-${roomCode}&role=guest&peerId=host-pwned&create=0`);
+const spoofHostCode = await spoofHostWs.waitClose();
+assert.equal(spoofHostCode, 4003, 'Guest spoofing host-* peerId must be closed with 4003');
+console.log('   ✔ Host-prefix peerId spoofing by Guest blocked (4003).');
+
+// 2.7 Anti-Session-Hijacking: Attacker stealing victim's public peerId (g-sec) without sessionKey MUST be blocked (4003)!
+const hijackWs = await openRawWs(`/ws/room?roomKey=pub-${roomCode}&role=guest&peerId=g-sec&create=0`);
+const hijackCode = await hijackWs.waitClose();
+assert.equal(hijackCode, 4003, 'Peer hijack without valid sessionKey must be closed with 4003');
+console.log('   ✔ Peer session hijacking using stolen public peerId blocked (4003).');
 
 // Start authoritative trivia match
 const startPacket = {

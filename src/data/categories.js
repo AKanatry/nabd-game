@@ -75,8 +75,9 @@ export function shuffle(arr) {
   return copy;
 }
 
-// Lazy-load 7,900+ verified Arabic questions asynchronously without slowing first paint
+// Lazy-load 17,000+ verified Arabic questions asynchronously without slowing first paint
 export function loadMegaBank(onLoaded) {
+  if (megaBankQuestions.length > 0) return Promise.resolve(megaBankQuestions.length);
   if (megaBankPromise) return megaBankPromise;
   megaBankPromise = fetch(`./data/mega-bank.json?v=${encodeURIComponent(DATA_VERSION)}`)
     .then((r) => (r.ok ? r.json() : []))
@@ -93,10 +94,15 @@ export function loadMegaBank(onLoaded) {
         }));
         cachedPool = null; // Rebuild cache once with mega bank included
         if (typeof onLoaded === 'function') onLoaded(megaBankQuestions.length);
+        return megaBankQuestions.length;
       }
-      return megaBankQuestions.length;
+      megaBankPromise = null;
+      return 0;
     })
-    .catch(() => 0);
+    .catch(() => {
+      megaBankPromise = null;
+      return 0;
+    });
   return megaBankPromise;
 }
 
@@ -157,8 +163,8 @@ export function getPoolStats(selectedCats = ['all']) {
   return { total: pool.length, unseen };
 }
 
-// Stratified random sampling so "كوكتيل شامل" stays super fun and varied across all 11 categories!
-function buildBalancedCandidates(unseen, previouslySeen, selectedCats) {
+// Stratified O(count) cursor sampling so "كوكتيل شامل" builds instantaneously with rich category variety!
+function buildBalancedCandidates(unseen, previouslySeen, selectedCats, maxNeeded = 120) {
   const isAll = !selectedCats || !selectedCats.length || selectedCats.includes('all');
   const activeCats = isAll
     ? CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id)
@@ -169,7 +175,11 @@ function buildBalancedCandidates(unseen, previouslySeen, selectedCats) {
   }
 
   const buckets = new Map();
-  for (const cat of activeCats) buckets.set(cat, []);
+  const cursors = new Map();
+  for (const cat of activeCats) {
+    buckets.set(cat, []);
+    cursors.set(cat, 0);
+  }
   for (const q of shuffle(unseen)) {
     if (buckets.has(q.cat)) buckets.get(q.cat).push(q);
   }
@@ -177,17 +187,19 @@ function buildBalancedCandidates(unseen, previouslySeen, selectedCats) {
     if (buckets.has(q.cat)) buckets.get(q.cat).push(q);
   }
 
-  // Round-robin pick from randomized category order for rich variety every single session
   const interleaved = [];
   const catOrder = shuffle(activeCats);
   let added = true;
-  while (added) {
+  while (added && interleaved.length < maxNeeded) {
     added = false;
     for (const cat of catOrder) {
       const list = buckets.get(cat);
-      if (list && list.length > 0) {
-        interleaved.push(list.shift());
+      const idx = cursors.get(cat);
+      if (list && idx < list.length) {
+        interleaved.push(list[idx]);
+        cursors.set(cat, idx + 1);
         added = true;
+        if (interleaved.length >= maxNeeded) break;
       }
     }
   }
@@ -210,7 +222,7 @@ export function buildFreshDeck(selectedCats = ['all'], count = 10, difficulty = 
     }
   }
   const { unseen, previouslySeen } = sessionMemory.getUnseenFirst(pool);
-  const candidates = buildBalancedCandidates(unseen, previouslySeen, selectedCats);
+  const candidates = buildBalancedCandidates(unseen, previouslySeen, selectedCats, Math.max(count * 6, 90));
 
   const picked = [];
   const usedIds = new Set();

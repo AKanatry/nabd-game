@@ -1,6 +1,8 @@
 // Secret Words & Locations Bank for «لعبة الجاسوس / الدخيل» (Imposter Mode)
 // 100% family-friendly, rich Arabic words across 6 fun categories!
 
+import { sessionMemory } from '../engine/sessionMemory.js';
+
 export const SPY_CATEGORIES = [
   { id: 'spy_all', title: 'شامل ومفاجئ', icon: 'sparkles' },
   { id: 'places', title: 'أماكن ومواقع', icon: 'compass' },
@@ -76,7 +78,12 @@ export function createSpyRound(players, categoryId = 'spy_all', spyCount = 1) {
     ? categoryId
     : pickRandom(catKeys);
   const wordsPool = SPY_WORDS[chosenCat];
-  const secretWord = pickRandom(wordsPool);
+  const wordObjs = wordsPool.map((w) => ({ id: `spy-${chosenCat}-${w}`, word: w }));
+  const { unseen } = sessionMemory.getUnseenFirst(wordObjs);
+  const pickPool = unseen.length ? unseen : wordObjs;
+  const chosenObj = pickRandom(pickPool);
+  const secretWord = chosenObj.word;
+  sessionMemory.markSeen([chosenObj.id]);
 
   // Build 6 guess options (secret word + 5 decoys from same category) for Spy's Last Chance!
   const decoys = shuffle(wordsPool.filter((w) => w !== secretWord)).slice(0, 5);

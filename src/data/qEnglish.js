@@ -74,10 +74,15 @@ export function loadEnglishBank() {
           answer,
           options: [answer, ...distractors],
         }));
+        return englishBank.length;
       }
-      return englishBank.length;
+      englishPromise = null;
+      return 0;
     })
-    .catch(() => 0);
+    .catch(() => {
+      englishPromise = null;
+      return 0;
+    });
   return englishPromise;
 }
 
@@ -100,6 +105,7 @@ export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'al
   if (!engCat || engCat === 'en_all') {
     const subCats = ENG_CATEGORIES.filter((c) => c.id !== 'en_all').map((c) => c.id);
     const buckets = new Map(subCats.map((c) => [c, []]));
+    const cursors = new Map(subCats.map((c) => [c, 0]));
     for (const q of shuffleArr(unseen)) {
       if (buckets.has(q.engCat)) buckets.get(q.engCat).push(q);
     }
@@ -113,8 +119,10 @@ export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'al
       added = false;
       for (const c of order) {
         const list = buckets.get(c);
-        if (list && list.length > 0) {
-          ordered.push(list.shift());
+        const idx = cursors.get(c);
+        if (list && idx < list.length) {
+          ordered.push(list[idx]);
+          cursors.set(c, idx + 1);
           added = true;
         }
       }

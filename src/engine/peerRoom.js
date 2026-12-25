@@ -40,6 +40,7 @@ export class PeerRoom {
     this.isVip = false;
     this.vipHostToken = '';
     this.myPeerId = '';
+    this._sessionKey = '';
     this.serverAuthority = false;
     this._seq = 0;
     this.guests = new Set();
@@ -142,6 +143,9 @@ export class PeerRoom {
     if (this.isVip && this.role === 'host' && this.vipHostToken) {
       params.set('hostToken', this.vipHostToken);
     }
+    if (!isCreate && this._sessionKey) {
+      params.set('sessionKey', this._sessionKey);
+    }
     return `${WS_BASE}?${params.toString()}`;
   }
 
@@ -180,6 +184,7 @@ export class PeerRoom {
         // System control messages from Durable Object
         if (msg._sys === 'HOST_READY') {
           this.serverAuthority = Boolean(msg.serverAuthority);
+          if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
           if (!settled) {
             settled = true;
             clearTimeout(timer);
@@ -194,6 +199,7 @@ export class PeerRoom {
 
         if (msg._sys === 'GUEST_READY') {
           this.serverAuthority = Boolean(msg.serverAuthority);
+          if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
           if (!settled) {
             settled = true;
             clearTimeout(timer);
@@ -356,6 +362,7 @@ export class PeerRoom {
     this.isVip = false;
     this.vipHostToken = '';
     this.myPeerId = '';
+    this._sessionKey = '';
     this.serverAuthority = false;
     this._seq = 0;
   }

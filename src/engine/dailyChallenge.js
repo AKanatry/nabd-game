@@ -57,7 +57,7 @@ function seededShuffle(arr, rng) {
 export function buildDailyDeck(dateKey = getTodayKey()) {
   // Use deterministic static Arabic trivia pool so every player worldwide gets identical 10 questions regardless of lazy load timing!
   const rawPool = [
-    ...BUZZER_QUESTIONS,
+    ...BUZZER_QUESTIONS.map((q) => ({ type: 'trivia', ...q })),
     ...SPORTS_HISTORY_QUESTIONS,
     ...RELIGION_FIGURES_QUESTIONS,
     ...SERIES_SCIENCE_QUESTIONS,

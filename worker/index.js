@@ -210,6 +210,11 @@ export default {
       return jsonResp({ error: 'Method not allowed' }, 405, origin);
     }
 
+    // Block cross-site browser CSRF POSTs from untrusted origins BEFORE executing state changes
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      return jsonResp({ error: 'Origin not allowed' }, 403, origin);
+    }
+
     try {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       const ipHash = (await sha256Hex(`ip::${ip}`)).slice(0, 24);
@@ -280,6 +285,10 @@ export default {
 
       // 2) POST /api/vip/rotate — Layer 3: Short-Lived Token Rotation (invalidates old JTI immediately!)
       if (url.pathname === '/api/vip/rotate') {
+        const rl = await checkRateLimit(env, 'vip_rotate', ipHash, 30);
+        if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً — حاول لاحقاً' }, 429, origin);
+        await bumpRateLimit(rl, 300);
+
         const token = String(body.token || '');
         const verified = await verifySignedToken(token, env.HMAC_SECRET);
         if (!verified || !verified.inviteKey || !verified.jti) {
@@ -365,6 +374,10 @@ export default {
 
       // 4) POST /api/vip/revoke — Immediately revoke invite link & invalidate host JTI
       if (url.pathname === '/api/vip/revoke') {
+        const rl = await checkRateLimit(env, 'vip_revoke', ipHash, 20);
+        if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً' }, 429, origin);
+        await bumpRateLimit(rl, 300);
+
         const token = String(body.hostToken || '');
         const verified = await verifySignedToken(token, env.HMAC_SECRET);
         if (!verified || verified.role !== 'host' || !verified.inviteKey) {
@@ -377,6 +390,10 @@ export default {
 
       // 5) POST /api/admin/audit — Owner-only read of persistent SQLite Durable Object Audit Log
       if (url.pathname === '/api/admin/audit') {
+        const rl = await checkRateLimit(env, 'admin_audit', ipHash, 20);
+        if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً' }, 429, origin);
+        await bumpRateLimit(rl, 300);
+
         const token = String(body.hostToken || '');
         const verified = await verifySignedToken(token, env.HMAC_SECRET);
         if (!verified || verified.role !== 'host' || !verified.isOwner) {

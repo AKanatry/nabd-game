@@ -21,3 +21,10 @@
 ## 2026-12-25 — Background `loadMegaBank()` Callback Aborting GSAP Page-Load Choreography
 - **Root Cause:** `loadMegaBank(() => render())` resolved ~40–100ms after initial boot (cached JSON), triggering a full `appEl.innerHTML` re-render that ran `activeCleanup()` and killed the GSAP 3-step intro timeline before Steps 2–3 started, while `hasAnimatedHomeOnce` was already `true`.
 - **Fix:** Removed the unnecessary `render()` callback from `loadMegaBank()` (the mega-bank loads silently in memory), disabled `.screen`'s CSS fade on Home, synchronously hid staged elements via `gsap.set()` before first paint, and launched the 3-step timeline cleanly on `requestAnimationFrame`.
+
+## 2026-12-26 — Deep Adversarial Security & Performance Hardening
+- **Peer Identity Spoofing & Session Hijacking (`worker/roomRelay.js`):** Never infer host privileges (`actorId = 'host'`) from regex matching on a client-supplied `peerId` (`host-*`), and never kick/replace an existing WebSocket solely by matching a public `peerId`. Fix: enforce reserved host prefix rejection (`4003 INVALID_PEER_ID`) for guests, bind `isOrigHost` inside the server-trusted attachment, and require a server-issued 128-bit `sessionKey` persisted in SQLite (`peer_sessions`) for any reconnect to an existing `peerId`.
+- **Hibernation-Safe Replay Guard (`worker/roomRelay.js`):** Store `lastSeq` in each WebSocket attachment and `seen_nonces` in SQLite so Replay Protection survives Durable Object WebSocket Hibernation.
+- **CORS Preflight with `sendBeacon` (`src/engine/vipClient.js`):** `navigator.sendBeacon` with `application/json` forces `credentials: 'include'` and fails strict CORS preflight. Always use `fetch(..., { keepalive: true, credentials: 'omit' })`.
+- **Service Worker Cache Privacy (`public/sw.js`):** Never cache URLs containing `?vipRoom=` or `?room=` query parameters in Cache Storage, and always provide an offline fallback response instead of returning `undefined`.
+- **O(N²) Deck Sampling (`src/data/categories.js`):** Never call `Array.prototype.shift()` in a loop over 17k+ questions; use an index cursor and stop at `maxNeeded`.

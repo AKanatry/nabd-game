@@ -14,9 +14,27 @@ const HOST_RECLAIM_GRACE_MS = 15 * 60 * 1000;
 const MAX_PENDING = 60;
 const MAX_GUEST_SOCKETS = 20;
 const RL_WINDOW_MS = 5000;
-const RL_MAX_MSGS = 25;
+const RL_MAX_MSGS_GUEST = 25;
+const RL_MAX_MSGS_HOST = 60;
 const MAX_AUDIT_ROWS = 500;
 const MAX_SEEN_NONCES = 1200;
+
+function randomSessionHex(byteLen = 16) {
+  const bytes = new Uint8Array(byteLen);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function constantTimeEq(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
 
 // Messages that ONLY the Server (Durable Object) may emit when Server-Side Game Authority is active
 const SERVER_ONLY_TYPES = new Set([
@@ -70,6 +88,16 @@ export class RoomRelay extends DurableObject {
         CREATE TABLE IF NOT EXISTS match_snapshot (
           id INTEGER PRIMARY KEY CHECK (id = 1),
           payload TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS peer_sessions (
+          peer_id TEXT PRIMARY KEY,
+          session_key TEXT NOT NULL,
+          is_orig_host INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS seen_nonces (
+          nonce TEXT PRIMARY KEY,
+          ts INTEGER NOT NULL
         );
       `);
       try { this.ctx.storage.sql.exec('ALTER TABLE room_meta ADD COLUMN last_host_seen INTEGER NOT NULL DEFAULT 0'); } catch {}
@@ -204,14 +232,14 @@ export class RoomRelay extends DurableObject {
     const newHostId = chosenAtt.peerId;
     if (!newHostId) return false;
 
-    // Demote any existing host sockets if this was a voluntary transfer
+    // Demote any existing host sockets if this was a voluntary transfer (preserving isOrigHost & lastSeq!)
     const oldHost = this._getActiveHostSocket();
     if (oldHost && oldHost !== chosen) {
       const oldAtt = oldHost.deserializeAttachment() || {};
-      oldHost.serializeAttachment({ role: 'guest', peerId: oldAtt.peerId || 'host' });
+      oldHost.serializeAttachment({ ...oldAtt, role: 'guest', peerId: oldAtt.peerId || 'host' });
     }
 
-    chosen.serializeAttachment({ role: 'host', peerId: newHostId });
+    chosen.serializeAttachment({ ...chosenAtt, role: 'host', peerId: newHostId });
     this.ctx.storage.sql.exec(
       'UPDATE room_meta SET host_id = ?, last_host_seen = ? WHERE id = 1',
       newHostId,
@@ -256,24 +284,55 @@ export class RoomRelay extends DurableObject {
     this._seenNonces.clear();
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 0, "", 0, 0, 0)');
     this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
+    this.ctx.storage.sql.exec('DELETE FROM peer_sessions');
+    this.ctx.storage.sql.exec('DELETE FROM seen_nonces');
     this.auditWrite('room_closed', 'host', reason);
     for (const ws of this.ctx.getWebSockets()) { try { ws.close(4000, reason); } catch {} }
   }
 
-  // --- Layer 2: Strict Nonce + Monotonic Sequence Replay Guard ---
+  _getPeerSession(peerId) {
+    const rows = this.ctx.storage.sql
+      .exec('SELECT peer_id, session_key, is_orig_host FROM peer_sessions WHERE peer_id = ?', peerId)
+      .toArray();
+    return rows[0] || null;
+  }
+
+  _hasSeenNonce(nonce) {
+    if (this._seenNonces.has(nonce)) return true;
+    const rows = this.ctx.storage.sql.exec('SELECT 1 FROM seen_nonces WHERE nonce = ? LIMIT 1', nonce).toArray();
+    return rows.length > 0;
+  }
+
+  _recordNonce(nonce) {
+    this._seenNonces.add(nonce);
+    if (this._seenNonces.size > MAX_SEEN_NONCES) {
+      const first = this._seenNonces.values().next().value;
+      this._seenNonces.delete(first);
+    }
+    try {
+      this.ctx.storage.sql.exec('INSERT OR IGNORE INTO seen_nonces (nonce, ts) VALUES (?, ?)', nonce, Date.now());
+      const countRow = this.ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM seen_nonces').one();
+      if (Number(countRow?.c || 0) > MAX_SEEN_NONCES) {
+        this.ctx.storage.sql.exec('DELETE FROM seen_nonces WHERE nonce IN (SELECT nonce FROM seen_nonces ORDER BY ts ASC LIMIT 200)');
+      }
+    } catch {}
+  }
+
+  // --- Layer 2: Hibernation-Safe Nonce + Monotonic Sequence Replay Guard ---
   _validateReplayGuard(ws, att, msg) {
     const seq = Number(msg._seq);
     const nonce = typeof msg._nonce === 'string' ? msg._nonce : '';
     const validNonce = /^[a-zA-Z0-9_-]{8,36}$/.test(nonce);
-    const lastSeq = this._seqBySocket.get(ws) ?? 0;
+    const lastSeq = Math.max(Number(att.lastSeq) || 0, this._seqBySocket.get(ws) ?? 0);
+    const dupNonce = validNonce ? this._hasSeenNonce(nonce) : false;
 
-    if (!Number.isInteger(seq) || seq <= lastSeq || !validNonce || this._seenNonces.has(nonce)) {
+    if (!Number.isInteger(seq) || seq <= lastSeq || !validNonce || dupNonce) {
       const fails = (this._replayFails.get(att.peerId) || 0) + 1;
       this._replayFails.set(att.peerId, fails);
       this.auditWrite(
         'replay_rejected',
         att.peerId || 'unknown',
-        `seq=${seq} last=${lastSeq} dupNonce=${this._seenNonces.has(nonce)}`
+        `seq=${seq} last=${lastSeq} dupNonce=${dupNonce}`
       );
       this._safeSend(ws, { _sys: 'SECURITY_REJECT', reason: 'REPLAY_OR_INVALID_SEQ' });
       if (fails >= 5) {
@@ -283,11 +342,8 @@ export class RoomRelay extends DurableObject {
     }
 
     this._seqBySocket.set(ws, seq);
-    this._seenNonces.add(nonce);
-    if (this._seenNonces.size > MAX_SEEN_NONCES) {
-      const first = this._seenNonces.values().next().value;
-      this._seenNonces.delete(first);
-    }
+    ws.serializeAttachment({ ...att, lastSeq: seq });
+    this._recordNonce(nonce);
     return true;
   }
 
@@ -326,6 +382,7 @@ export class RoomRelay extends DurableObject {
     const url = new URL(request.url);
     const role = url.searchParams.get('role') === 'host' ? 'host' : 'guest';
     const peerId = String(url.searchParams.get('peerId') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+    const providedSessionKey = String(url.searchParams.get('sessionKey') || '').trim().slice(0, 64);
     const isCreate = url.searchParams.get('create') === '1';
     const isVip = url.searchParams.get('isVip') === '1' ? 1 : 0;
     if (!peerId) return new Response('Missing peerId', { status: 400 });
@@ -337,6 +394,8 @@ export class RoomRelay extends DurableObject {
     const currentlyActive = Boolean(meta && !this._isExpired(meta));
 
     if (role === 'host') {
+      let issuedSessionKey = '';
+      let isOrigHost = true;
       if (isCreate) {
         const liveHost = this._getActiveHostSocket();
         const hostRecentlySeen = now - Number(meta?.last_host_seen || meta?.created_at || 0) < HOST_RECLAIM_GRACE_MS;
@@ -351,6 +410,15 @@ export class RoomRelay extends DurableObject {
         this._closeSocketsByRole('host', 4002, 'REPLACED');
         this._closeSocketsByRole('guest', 4000, 'ROOM_RESET');
         this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
+        this.ctx.storage.sql.exec('DELETE FROM peer_sessions');
+        this.ctx.storage.sql.exec('DELETE FROM seen_nonces');
+        issuedSessionKey = randomSessionHex(16);
+        this.ctx.storage.sql.exec(
+          'INSERT OR REPLACE INTO peer_sessions (peer_id, session_key, is_orig_host, created_at) VALUES (?, ?, 1, ?)',
+          peerId,
+          issuedSessionKey,
+          now
+        );
         this.ctx.storage.sql.exec('INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 1, ?, ?, ?, ?)', peerId, isVip, now, now);
         await this.ctx.storage.setAlarm(now + ROOM_TTL_MS);
         this.auditWrite('room_created', peerId, isVip ? 'vip' : 'public');
@@ -359,14 +427,29 @@ export class RoomRelay extends DurableObject {
           server.accept(); server.close(4004, 'ROOM_NOT_FOUND');
           return new Response(null, { status: 101, webSocket: client });
         }
+        const existingSess = this._getPeerSession(peerId);
+        if (existingSess && !constantTimeEq(providedSessionKey, existingSess.session_key)) {
+          this.auditWrite('peer_hijack_blocked', peerId, 'host_reconnect_bad_key');
+          server.accept(); server.close(4003, 'PEER_IMPERSONATION_BLOCKED');
+          return new Response(null, { status: 101, webSocket: client });
+        }
+        issuedSessionKey = existingSess?.session_key || randomSessionHex(16);
+        isOrigHost = existingSess ? existingSess.is_orig_host === 1 : true;
         this._closeSocketsByRole('host', 4002, 'RECONNECTED');
         this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ? WHERE id = 1', now);
       }
       this.ctx.acceptWebSocket(server, ['host', peerId]);
-      server.serializeAttachment({ role: 'host', peerId });
+      server.serializeAttachment({ role: 'host', peerId, isOrigHost, lastSeq: 0 });
       const guestIds = this._getGuestSockets().map((g) => g.deserializeAttachment()?.peerId).filter(Boolean);
-      this._safeSend(server, { _sys: 'HOST_READY', peerId, guestIds, serverAuthority: true });
+      this._safeSend(server, { _sys: 'HOST_READY', peerId, sessionKey: issuedSessionKey, guestIds, serverAuthority: true });
       this._flushPendingToHost(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    // Strict Anti-Impersonation Guard: Guests may NEVER claim reserved host peerId prefixes!
+    if (peerId === 'host' || /^(host-|vhost-)/i.test(peerId)) {
+      this.auditWrite('peer_impersonation_blocked', peerId, 'guest_claimed_host_prefix');
+      server.accept(); server.close(4003, 'INVALID_PEER_ID');
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -374,16 +457,36 @@ export class RoomRelay extends DurableObject {
       server.accept(); server.close(4004, 'ROOM_NOT_FOUND');
       return new Response(null, { status: 101, webSocket: client });
     }
-    const existingSame = this.ctx.getWebSockets(peerId);
-    const totalGuests = this._getGuestSockets().length;
-    if (existingSame.length === 0 && totalGuests >= MAX_GUEST_SOCKETS) {
-      server.accept(); server.close(4010, 'ROOM_FULL');
-      return new Response(null, { status: 101, webSocket: client });
+
+    // Cryptographic Per-Peer Session Binding: prevent attackers from hijacking/kicking any other player's peerId!
+    const existingSess = this._getPeerSession(peerId);
+    let issuedSessionKey = '';
+    if (existingSess) {
+      if (!constantTimeEq(providedSessionKey, existingSess.session_key)) {
+        this.auditWrite('peer_hijack_blocked', peerId, 'guest_bad_session_key');
+        server.accept(); server.close(4003, 'PEER_IMPERSONATION_BLOCKED');
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      issuedSessionKey = existingSess.session_key;
+    } else {
+      const totalGuests = this._getGuestSockets().length;
+      if (totalGuests >= MAX_GUEST_SOCKETS) {
+        server.accept(); server.close(4010, 'ROOM_FULL');
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      issuedSessionKey = randomSessionHex(16);
+      this.ctx.storage.sql.exec(
+        'INSERT INTO peer_sessions (peer_id, session_key, is_orig_host, created_at) VALUES (?, ?, 0, ?)',
+        peerId,
+        issuedSessionKey,
+        now
+      );
     }
+
     this._closeSocketsByTag(peerId, 4002, 'RECONNECTED');
     this.ctx.acceptWebSocket(server, ['guest', peerId]);
-    server.serializeAttachment({ role: 'guest', peerId });
-    this._safeSend(server, { _sys: 'GUEST_READY', peerId, serverAuthority: true });
+    server.serializeAttachment({ role: 'guest', peerId, isOrigHost: false, lastSeq: 0 });
+    this._safeSend(server, { _sys: 'GUEST_READY', peerId, sessionKey: issuedSessionKey, serverAuthority: true });
     const hostWs = this._getActiveHostSocket();
     const joinNotice = JSON.stringify({ _sys: 'GUEST_JOIN', peerId });
     if (hostWs) { try { hostWs.send(joinNotice); } catch { this._queueForHost(peerId, joinNotice); } }
@@ -395,13 +498,16 @@ export class RoomRelay extends DurableObject {
     if (typeof message !== 'string' || message === 'PING' || message.length > 65536) return;
     const att = ws.deserializeAttachment() || {};
 
-    if (att.role === 'guest') {
+    // Enforce burst rate limits on BOTH Guests (25/5s) and Hosts (60/5s) to block DoS floods!
+    {
       const now = Date.now();
-      const entry = this._msgRate.get(att.peerId) || { start: now, count: 0 };
+      const maxAllowed = att.role === 'host' ? RL_MAX_MSGS_HOST : RL_MAX_MSGS_GUEST;
+      const key = att.peerId || 'unknown';
+      const entry = this._msgRate.get(key) || { start: now, count: 0 };
       if (now - entry.start > RL_WINDOW_MS) { entry.start = now; entry.count = 1; } else { entry.count += 1; }
-      this._msgRate.set(att.peerId, entry);
-      if (entry.count > RL_MAX_MSGS) {
-        this.auditWrite('rate_limited', att.peerId, `count=${entry.count}`);
+      this._msgRate.set(key, entry);
+      if (entry.count > maxAllowed) {
+        this.auditWrite('rate_limited', key, `role=${att.role} count=${entry.count}`);
         try { ws.close(4008, 'RATE_LIMITED'); } catch {}
         return;
       }
@@ -430,7 +536,7 @@ export class RoomRelay extends DurableObject {
       return;
     }
     if (att.role === 'guest' && msg._sys === 'LEAVE') {
-      const leavingActorId = /^(host-|vhost-)/.test(String(att.peerId || '')) ? 'host' : att.peerId;
+      const leavingActorId = att.isOrigHost ? 'host' : att.peerId;
       if (this._match?.active) {
         const wasBuzzerHolder = this._match.buzzerHolder === leavingActorId;
         this._match.players = this._match.players.filter((p) => p.id !== leavingActorId && p.id !== att.peerId);
@@ -482,9 +588,8 @@ export class RoomRelay extends DurableObject {
 
     const type = String(msg.type || '');
     const data = msg.data && typeof msg.data === 'object' ? msg.data : {};
-    // Map original host peerId ('host-*' / 'vhost-*') consistently to 'host' even after voluntary TRANSFER_HOST!
-    const isOrigHost = /^(host-|vhost-)/.test(String(att.peerId || ''));
-    const actorId = isOrigHost ? 'host' : att.peerId;
+    // Derive actorId strictly from server-verified socket attachment (immune to client peerId spoofing!)
+    const actorId = att.isOrigHost ? 'host' : att.peerId;
 
     if (type === 'TRANSFER_HOST' && att.role === 'host' && data.targetId) {
       this._migrateHost(String(data.targetId));
