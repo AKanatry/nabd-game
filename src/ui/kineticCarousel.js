@@ -9,6 +9,38 @@ let savedIndex = 0;
 let activeCleanup = null;
 let hasAnimatedHomeOnce = false;
 
+export function playLobbyEntrance() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const topbar = document.querySelector('.bc-topbar');
+  const panel = document.querySelector('.screen > .panel');
+  const reactionBar = document.querySelector('.screen > .reaction-bar');
+  const tl = gsap.timeline();
+  if (topbar) {
+    tl.fromTo(
+      topbar,
+      { opacity: 0, y: -16, scale: 0.96 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'power3.out', clearProps: 'transform,opacity' },
+      0
+    );
+  }
+  if (panel) {
+    tl.fromTo(
+      panel,
+      { opacity: 0, y: -32 },
+      { opacity: 1, y: 0, duration: 0.68, ease: 'elastic.out(1, 0.65)', clearProps: 'transform,opacity' },
+      0.14
+    );
+  }
+  if (reactionBar) {
+    tl.fromTo(
+      reactionBar,
+      { opacity: 0, y: 24, scale: 0.94 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.52, ease: 'elastic.out(1, 0.62)', clearProps: 'transform,opacity' },
+      0.28
+    );
+  }
+}
+
 export function resetHomeEntranceFlag() {
   hasAnimatedHomeOnce = false;
 }
@@ -66,23 +98,25 @@ export function renderKineticCarouselHtml() {
                 role="group"
                 aria-label="${escapeHtml(m.title)}"
               >
-                <div class="kc-card-top">
-                  <span class="kc-card-num tabular">${m.indexLabel}</span>
-                  <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
+                <div class="kc-card-inner">
+                  <div class="kc-card-top">
+                    <span class="kc-card-num tabular">${m.indexLabel}</span>
+                    <span class="kc-card-tag">${escapeHtml(m.id === 'daily' && todayDone ? 'مكتمل ✓' : m.tag)}</span>
+                  </div>
+                  <div class="kc-art-frame">${m.svg}</div>
+                  <div class="kc-card-body">
+                    <h3 class="kc-card-title">${escapeHtml(m.title)}</h3>
+                    <p class="kc-card-sub">${escapeHtml(sub)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="kc-card-cta"
+                    data-action="${m.action}"
+                  >
+                    <span>${escapeHtml(m.cta)}</span>
+                    <span aria-hidden="true">←</span>
+                  </button>
                 </div>
-                <div class="kc-art-frame">${m.svg}</div>
-                <div class="kc-card-body">
-                  <h3 class="kc-card-title">${escapeHtml(m.title)}</h3>
-                  <p class="kc-card-sub">${escapeHtml(sub)}</p>
-                </div>
-                <button
-                  type="button"
-                  class="kc-card-cta"
-                  data-action="${m.action}"
-                >
-                  <span>${escapeHtml(m.cta)}</span>
-                  <span aria-hidden="true">←</span>
-                </button>
               </article>
             `;
           }).join('')}
@@ -315,23 +349,80 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
   layout();
 
-  // Staggered broadcast spring entrance (only once on initial Home load so typing never jitters!)
+  // Choreographed 3-step spring entrance on initial Home page load (respects prefers-reduced-motion)
+  let introTl = null;
   if (!hasAnimatedHomeOnce && !reducedMotion) {
     hasAnimatedHomeOnce = true;
-    const targets = document.querySelectorAll('.bc-stagger');
-    if (targets.length) {
-      gsap.from(targets, {
-        y: 22,
-        opacity: 0,
-        duration: 0.62,
-        stagger: 0.085,
-        ease: 'back.out(1.25)',
-        clearProps: 'transform,opacity',
-      });
+    const topbar = document.querySelector('.bc-topbar');
+    const hero = document.querySelector('.bc-hero');
+    const consoleWrap = document.querySelector('.bc-console-wrap');
+    const kcHeader = document.querySelector('.kc-header');
+    const kcDots = document.querySelector('.kc-dots');
+
+    introTl = gsap.timeline();
+
+    // Step 1 (0.0s): Header & Main Title fade in while gliding cleanly into place (0.35s ease-out)
+    const step1Targets = [topbar, hero].filter(Boolean);
+    if (step1Targets.length) {
+      introTl.fromTo(
+        step1Targets,
+        { opacity: 0, y: -16, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'power3.out', clearProps: 'transform,opacity' },
+        0
+      );
     }
+
+    // Step 2 (0.15s delay): Cream Ticket Console drops down with tactile spring bounce (stiffness ~260, damping ~20)
+    if (consoleWrap) {
+      introTl.fromTo(
+        consoleWrap,
+        { opacity: 0, y: -36 },
+        { opacity: 1, y: 0, duration: 0.7, ease: 'elastic.out(1, 0.65)', clearProps: 'transform,opacity' },
+        0.15
+      );
+    }
+
+    // Step 3 (0.30s delay): Deal/throw carousel cards one by one on inner wrapper so arc/drag transforms stay untouched
+    const deckChrome = [kcHeader, kcDots].filter(Boolean);
+    if (deckChrome.length) {
+      introTl.fromTo(
+        deckChrome,
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'transform,opacity' },
+        0.28
+      );
+    }
+
+    // Order cards from center outward for a broadcast card-dealing feel with 0.07s stagger
+    const dealOrder = cards
+      .map((card, idx) => ({
+        inner: card.querySelector('.kc-card-inner'),
+        d: shortestDist(idx, ctrl.pos),
+      }))
+      .filter((item) => item.inner)
+      .sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+
+    dealOrder.forEach(({ inner, d }, orderIdx) => {
+      const extraTilt = d === 0 ? 0 : (d > 0 ? -10 : 10);
+      introTl.fromTo(
+        inner,
+        { y: 60, opacity: 0, rotation: extraTilt, scale: 0.88 },
+        {
+          y: 0,
+          opacity: 1,
+          rotation: 0,
+          scale: 1,
+          duration: 0.74,
+          ease: 'elastic.out(1, 0.6)',
+          clearProps: 'transform,opacity',
+        },
+        0.3 + orderIdx * 0.07
+      );
+    });
   }
 
   activeCleanup = () => {
+    if (introTl) introTl.kill();
     if (activeTween) activeTween.kill();
     clearTimeout(wheelSnapId);
     stage.removeEventListener('pointerdown', onPointerDown);

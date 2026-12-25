@@ -24,7 +24,7 @@ import { renderPlay } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
-import { mountKineticCarousel } from './ui/kineticCarousel.js';
+import { mountKineticCarousel, playLobbyEntrance } from './ui/kineticCarousel.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
 import {
   startTabooMatch,
@@ -281,6 +281,7 @@ bindRoomHandlers({
   onTabooTimerStop: stopTabooTimer,
 });
 
+let lastRenderedScreen = '';
 function render() {
   // Preserve open-answer text input & focus if user is typing when a rare re-render happens (e.g. mute toggle)
   const activeOpenEl = document.getElementById('open-answer-input');
@@ -375,7 +376,10 @@ function render() {
         if (fakeBtn) fakeBtn.click();
       },
     });
+  } else if (s.screen === 'lobby' && lastRenderedScreen !== 'lobby') {
+    playLobbyEntrance();
   }
+  lastRenderedScreen = s.screen;
 
   if (savedOpenVal !== null) {
     const newOpenEl = document.getElementById('open-answer-input');
