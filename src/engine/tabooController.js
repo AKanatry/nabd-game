@@ -1,0 +1,234 @@
+// "الكلمة الممنوعة / بدون كلام" (Taboo) Game Controller — Supports Both Local Team Play & Online Room Play
+import { gameStore } from './gameStore.js';
+import { peerRoom } from './peerRoom.js';
+import { buildTabooDeck } from '../data/qTaboo.js';
+import { soundFx } from './soundFx.js';
+import { burstCelebration, showToast } from '../ui/effects.js';
+
+let tabooTimerId = null;
+
+export function stopTabooTimer() {
+  if (tabooTimerId) {
+    clearInterval(tabooTimerId);
+    tabooTimerId = null;
+  }
+}
+
+export function startTabooTimer() {
+  stopTabooTimer();
+  tabooTimerId = setInterval(() => {
+    const s = gameStore.state;
+    const tb = s.tabooState;
+    if (!s.isTaboo || s.screen !== 'play' || !tb || tb.phase !== 'turn') {
+      stopTabooTimer();
+      return;
+    }
+    const elapsed = Math.floor((Date.now() - (tb.turnStartedAt || Date.now())) / 1000);
+    const rem = Math.max(0, (tb.turnDurationSec || 60) - elapsed);
+    if (rem === tb.timeLeft && rem > 0) return;
+    tb.timeLeft = rem;
+
+    const el = document.getElementById('taboo-timer-value');
+    const pill = document.getElementById('taboo-timer-pill');
+    if (el) el.textContent = `${rem}ث`;
+    if (pill) pill.classList.toggle('is-urgent', rem <= 8);
+
+    if (rem > 0 && rem <= 5) soundFx.tick(true);
+    if (rem === 0) {
+      stopTabooTimer();
+      if (s.playMode === 'local' || s.role === 'host') {
+        finishTabooTurn();
+      }
+    }
+  }, 250);
+}
+
+function broadcastTabooState() {
+  const s = gameStore.state;
+  if (s.playMode !== 'online' || s.role !== 'host' || !s.tabooState) return;
+  const tb = s.tabooState;
+  const activeCard = tb.cards[tb.cardIndex] || null;
+  const describerId = tb.describerId;
+
+  for (const p of s.players) {
+    if (p.id === s.myId) continue;
+    const isDescriber = p.id === describerId;
+    const isSameTeam = p.team === tb.activeTeam;
+    // Both the describer AND opposing team (as taboo monitors!) see the card; teammates guessing do NOT see the word!
+    const canSeeCard = isDescriber || !isSameTeam;
+    peerRoom.sendToGuest(p.id, 'TABOO_SYNC', {
+      phase: tb.phase,
+      roundNum: tb.roundNum,
+      totalRounds: tb.totalRounds,
+      activeTeam: tb.activeTeam,
+      describerId,
+      describerName: tb.describerName,
+      redScore: tb.redScore,
+      goldScore: tb.goldScore,
+      turnHits: tb.turnHits,
+      turnFaults: tb.turnFaults,
+      turnSkips: tb.turnSkips,
+      turnDurationSec: tb.turnDurationSec,
+      turnStartedAt: tb.turnStartedAt,
+      timeLeft: tb.timeLeft,
+      card: canSeeCard ? activeCard : null,
+      canSeeCard,
+      isDescriber,
+      players: s.players,
+    });
+  }
+}
+
+export function startTabooMatch() {
+  const s = gameStore.state;
+  const cards = buildTabooDeck(s.tabooCat || 'tb_all', 60);
+  const players = s.players.map((p, idx) => ({
+    ...p,
+    team: p.team || (idx % 2 === 0 ? 'red' : 'gold'),
+    score: 0,
+  }));
+  const firstDescriber = players.find((p) => p.team === 'red') || players[0];
+
+  const tabooState = {
+    phase: 'ready', // 'ready' | 'turn' | 'turn_end' | 'done'
+    cards,
+    cardIndex: 0,
+    roundNum: 1,
+    totalRounds: Math.max(4, Math.min(8, players.length * 2)),
+    activeTeam: firstDescriber?.team || 'red',
+    describerId: firstDescriber?.id || '',
+    describerName: firstDescriber?.name || 'لاعب 1',
+    redIdx: 0,
+    goldIdx: 0,
+    redScore: 0,
+    goldScore: 0,
+    turnHits: 0,
+    turnFaults: 0,
+    turnSkips: 0,
+    turnDurationSec: s.tabooDurationSec || 60,
+    turnStartedAt: 0,
+    timeLeft: s.tabooDurationSec || 60,
+  };
+
+  gameStore.setState({
+    screen: 'play',
+    isTaboo: true,
+    players,
+    tabooState,
+    errorMsg: '',
+  });
+  soundFx.joined();
+  broadcastTabooState();
+}
+
+export function beginTabooTurn() {
+  const s = gameStore.state;
+  const tb = s.tabooState;
+  if (!tb || tb.phase !== 'ready') return;
+  const next = {
+    ...tb,
+    phase: 'turn',
+    turnHits: 0,
+    turnFaults: 0,
+    turnSkips: 0,
+    turnStartedAt: Date.now(),
+    timeLeft: tb.turnDurationSec,
+  };
+  gameStore.setState({ tabooState: next });
+  soundFx.buzzer();
+  startTabooTimer();
+  broadcastTabooState();
+}
+
+export function recordTabooAction(kind) {
+  const s = gameStore.state;
+  const tb = s.tabooState;
+  if (!tb || tb.phase !== 'turn') return;
+  if (s.playMode === 'online' && s.role !== 'host') {
+    peerRoom.sendToHost('TABOO_ACTION', { kind });
+    return;
+  }
+
+  let { redScore, goldScore, turnHits, turnFaults, turnSkips, cardIndex } = tb;
+  if (kind === 'correct') {
+    if (tb.activeTeam === 'gold') goldScore += 1;
+    else redScore += 1;
+    turnHits += 1;
+    soundFx.match();
+  } else if (kind === 'fault') {
+    if (tb.activeTeam === 'gold') goldScore = Math.max(0, goldScore - 1);
+    else redScore = Math.max(0, redScore - 1);
+    turnFaults += 1;
+    soundFx.mismatch();
+    showToast('كلمة ممنوعة! (-1 نقطة)', 'error');
+  } else if (kind === 'skip') {
+    turnSkips += 1;
+    soundFx.tap();
+  }
+
+  cardIndex = (cardIndex + 1) % tb.cards.length;
+  gameStore.setState({
+    tabooState: { ...tb, redScore, goldScore, turnHits, turnFaults, turnSkips, cardIndex },
+  });
+  broadcastTabooState();
+}
+
+export function finishTabooTurn() {
+  stopTabooTimer();
+  const s = gameStore.state;
+  const tb = s.tabooState;
+  if (!tb || tb.phase !== 'turn') return;
+  const isLast = tb.roundNum >= tb.totalRounds;
+  const next = {
+    ...tb,
+    phase: isLast ? 'done' : 'turn_end',
+    timeLeft: 0,
+  };
+  gameStore.setState({ tabooState: next });
+  if (isLast) {
+    soundFx.fanfare();
+    burstCelebration(55);
+  } else {
+    soundFx.pop();
+  }
+  broadcastTabooState();
+}
+
+export function nextTabooTurn() {
+  const s = gameStore.state;
+  const tb = s.tabooState;
+  if (!tb || tb.phase !== 'turn_end') return;
+
+  const nextTeam = tb.activeTeam === 'red' ? 'gold' : 'red';
+  const redPlayers = s.players.filter((p) => p.team !== 'gold');
+  const goldPlayers = s.players.filter((p) => p.team === 'gold');
+  let redIdx = tb.redIdx;
+  let goldIdx = tb.goldIdx;
+
+  let nextDescriber;
+  if (nextTeam === 'gold' && goldPlayers.length) {
+    nextDescriber = goldPlayers[goldIdx % goldPlayers.length];
+    goldIdx += 1;
+  } else if (redPlayers.length) {
+    nextDescriber = redPlayers[redIdx % redPlayers.length];
+    redIdx += 1;
+  } else {
+    nextDescriber = s.players[tb.roundNum % s.players.length];
+  }
+
+  const next = {
+    ...tb,
+    phase: 'ready',
+    roundNum: tb.roundNum + 1,
+    activeTeam: nextTeam,
+    describerId: nextDescriber?.id || '',
+    describerName: nextDescriber?.name || 'لاعب',
+    redIdx,
+    goldIdx,
+    cardIndex: (tb.cardIndex + 1) % tb.cards.length,
+    timeLeft: tb.turnDurationSec,
+  };
+  gameStore.setState({ tabooState: next });
+  soundFx.tap();
+  broadcastTabooState();
+}

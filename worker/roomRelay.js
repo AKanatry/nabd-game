@@ -5,19 +5,29 @@ import {
   stripAnswersForClient,
   getServerQuestionTime,
   sanitizeServerQuestion,
+  claimServerBuzzer,
+  submitServerBuzzerAnswer,
 } from './gameAuthority.js';
 
 const ROOM_TTL_MS = 3 * 60 * 60 * 1000;
 const HOST_RECLAIM_GRACE_MS = 15 * 60 * 1000;
 const MAX_PENDING = 60;
-const MAX_GUEST_SOCKETS = 12;
+const MAX_GUEST_SOCKETS = 20;
 const RL_WINDOW_MS = 5000;
 const RL_MAX_MSGS = 25;
 const MAX_AUDIT_ROWS = 500;
 const MAX_SEEN_NONCES = 1200;
 
 // Messages that ONLY the Server (Durable Object) may emit when Server-Side Game Authority is active
-const SERVER_ONLY_TYPES = new Set(['REVEAL_SYNC', 'LIFELINE_RESULT', 'OPEN_VOTE_SYNC', 'EXTEND_TIME']);
+const SERVER_ONLY_TYPES = new Set([
+  'REVEAL_SYNC',
+  'LIFELINE_RESULT',
+  'OPEN_VOTE_SYNC',
+  'EXTEND_TIME',
+  'BUZZ_LOCKED',
+  'BUZZ_REOPEN',
+  'HOST_MIGRATED',
+]);
 
 export class RoomRelay extends DurableObject {
   constructor(ctx, env) {
@@ -155,8 +165,55 @@ export class RoomRelay extends DurableObject {
   }
 
   _getActiveHostSocket() {
-    const hosts = this.ctx.getWebSockets('host');
+    const hosts = this.ctx.getWebSockets().filter((ws) => (ws.deserializeAttachment() || {}).role === 'host');
     return hosts.length > 0 ? hosts[hosts.length - 1] : null;
+  }
+
+  _getGuestSockets() {
+    return this.ctx.getWebSockets().filter((ws) => (ws.deserializeAttachment() || {}).role === 'guest');
+  }
+
+  _migrateHost(preferredPeerId = '') {
+    const guests = this._getGuestSockets();
+    if (!guests.length) return false;
+    const chosen = preferredPeerId
+      ? guests.find((g) => (g.deserializeAttachment() || {}).peerId === preferredPeerId) || guests[0]
+      : guests[0];
+    if (!chosen) return false;
+
+    const chosenAtt = chosen.deserializeAttachment() || {};
+    const newHostId = chosenAtt.peerId;
+    if (!newHostId) return false;
+
+    // Demote any existing host sockets if this was a voluntary transfer
+    const oldHost = this._getActiveHostSocket();
+    if (oldHost && oldHost !== chosen) {
+      const oldAtt = oldHost.deserializeAttachment() || {};
+      oldHost.serializeAttachment({ role: 'guest', peerId: oldAtt.peerId || 'host' });
+    }
+
+    chosen.serializeAttachment({ role: 'host', peerId: newHostId });
+    this.ctx.storage.sql.exec(
+      'UPDATE room_meta SET host_id = ?, last_host_seen = ? WHERE id = 1',
+      newHostId,
+      Date.now()
+    );
+
+    if (this._match?.active) {
+      this._match.players = this._match.players.map((p) => ({
+        ...p,
+        isHost: p.id === newHostId,
+      }));
+      this._persistMatch();
+    }
+
+    this.auditWrite('host_migrated', newHostId, preferredPeerId ? 'manual' : 'auto');
+    this._broadcastAll({
+      type: 'HOST_MIGRATED',
+      from: 'server',
+      data: { newHostId },
+    });
+    return true;
   }
 
   _queueForHost(fromId, payloadStr) {
@@ -340,6 +397,19 @@ export class RoomRelay extends DurableObject {
       this._closeRoom('ROOM_CLOSED');
       return;
     }
+    if (att.role === 'host' && msg._sys === 'LEAVE_KEEP_ROOM') {
+      const migrated = this._migrateHost('');
+      if (!migrated) {
+        this._closeRoom('ROOM_CLOSED');
+        return;
+      }
+      if (this._match?.active) {
+        this._match.players = this._match.players.filter((p) => p.id !== 'host' && p.id !== att.peerId);
+        this._persistMatch();
+      }
+      try { ws.close(4001, 'HOST_LEFT_MIGRATED'); } catch {}
+      return;
+    }
     if (att.role === 'guest' && msg._sys === 'LEAVE') {
       if (this._match?.active) {
         this._match.players = this._match.players.filter((p) => p.id !== att.peerId);
@@ -369,12 +439,56 @@ export class RoomRelay extends DurableObject {
 
     const type = String(msg.type || '');
     const data = msg.data && typeof msg.data === 'object' ? msg.data : {};
-    const actorId = att.role === 'host' ? 'host' : att.peerId;
+    const isOrigHost = att.role === 'host' && /^(host-|vhost-)/.test(String(att.peerId || ''));
+    const actorId = isOrigHost ? 'host' : att.peerId;
+
+    if (type === 'TRANSFER_HOST' && att.role === 'host' && data.targetId) {
+      this._migrateHost(String(data.targetId));
+      return;
+    }
 
     // Layer 1: Block ANY client (including malicious Host!) from forging server-authoritative events
     if (SERVER_ONLY_TYPES.has(type)) {
       this.auditWrite('forged_authority_blocked', actorId, `type=${type}`);
       this._safeSend(ws, { _sys: 'SECURITY_REJECT', reason: 'SERVER_AUTHORITY_ONLY', type });
+      return;
+    }
+
+    // --- Layer 1B: Atomic Server-Authoritative Buzzer Mode ---
+    if (type === 'BUZZ_CLAIM' && this._match?.active && this._match.phase === 'question' && this._match.gameMode === 'buzzer') {
+      const m = this._match;
+      if (typeof data.roundIndex === 'number' && data.roundIndex !== m.currentIndex) return;
+      const claim = claimServerBuzzer(m, actorId);
+      if (!claim) return;
+      this._persistMatch();
+      this._broadcastAll({
+        type: 'BUZZ_LOCKED',
+        from: 'server',
+        data: { roundIndex: m.currentIndex, ...claim },
+      });
+      return;
+    }
+
+    if (type === 'BUZZ_ANSWER' && this._match?.active && this._match.phase === 'question' && this._match.gameMode === 'buzzer') {
+      const m = this._match;
+      if (typeof data.roundIndex === 'number' && data.roundIndex !== m.currentIndex) return;
+      const outcome = submitServerBuzzerAnswer(m, actorId, data.value);
+      if (!outcome) return;
+      this._persistMatch();
+      if (outcome.resolved) {
+        this._triggerServerReveal();
+      } else {
+        this._broadcastAll({
+          type: 'BUZZ_REOPEN',
+          from: 'server',
+          data: {
+            roundIndex: m.currentIndex,
+            failedId: outcome.failedId,
+            lockedOut: outcome.lockedOut,
+            penalties: m.buzzerPenalties,
+          },
+        });
+      }
       return;
     }
 
@@ -548,6 +662,11 @@ export class RoomRelay extends DurableObject {
       m.answers = {};
       m.openVotes = {};
       m.personalDoubles = {};
+      m.buzzerHolder = null;
+      m.buzzerLockedOut = [];
+      m.buzzerDeadline = 0;
+      m.buzzerWinner = null;
+      m.buzzerPenalties = {};
       m.lastRoundResult = null;
       this._persistMatch();
 
@@ -564,14 +683,14 @@ export class RoomRelay extends DurableObject {
       return;
     }
 
-    // --- Standard Relayed Messages (Lobby sync, Spy mode, Reactions, Join Hello) ---
+    // --- Standard Relayed Messages (Lobby sync, Spy/Taboo/Wheel, Reactions, Join Hello) ---
     if (att.role === 'host') {
       const envelope = JSON.stringify({ type, data, from: 'host' });
       if (msg.to) {
         for (const target of this.ctx.getWebSockets(String(msg.to))) { try { target.send(envelope); } catch {} }
       } else {
         const exclude = msg.exclude ? String(msg.exclude) : '';
-        for (const g of this.ctx.getWebSockets('guest')) {
+        for (const g of this._getGuestSockets()) {
           const gAtt = g.deserializeAttachment() || {};
           if (exclude && gAtt.peerId === exclude) continue;
           try { g.send(envelope); } catch {}

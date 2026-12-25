@@ -11,6 +11,9 @@ import { setServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.j
 import { sessionMemory } from './engine/sessionMemory.js';
 import { loadMegaBank } from './data/categories.js';
 import { loadEnglishBank } from './data/qEnglish.js';
+import { VIP_WHEEL_SEGMENTS, pickWheelPrompt } from './data/qVipWheel.js';
+import { initTheme, applyTheme } from './engine/themeManager.js';
+import { buildDailyShareText, getTodayDailyResult, loadDailyState } from './engine/dailyChallenge.js';
 import { soundFx } from './engine/soundFx.js';
 import { icon } from './ui/icons.js';
 import { burstCelebration, showToast, spawnReaction } from './ui/effects.js';
@@ -18,7 +21,17 @@ import { renderHome } from './ui/screenHome.js';
 import { renderLobby } from './ui/screenLobby.js';
 import { renderPlay } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
+import { renderThemeModal, renderStatsModal } from './ui/modalStats.js';
+import { renderVipWheelModal } from './ui/screenVipTools.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
+import {
+  startTabooMatch,
+  beginTabooTurn,
+  recordTabooAction,
+  nextTabooTurn,
+  startTabooTimer,
+  stopTabooTimer,
+} from './engine/tabooController.js';
 import {
   startSpyTimer,
   stopSpyTimer,
@@ -30,6 +43,8 @@ import {
   spyGuessWord,
   handleSpyPlayerLeave,
 } from './engine/spyController.js';
+
+initTheme();
 
 const appEl = document.getElementById('app');
 const urlParams = new URLSearchParams(window.location.search);
@@ -118,7 +133,21 @@ function startTimer() {
     if (valEl) valEl.textContent = `${nextTime}ث`;
     if (pillEl) pillEl.classList.toggle('is-urgent', nextTime <= 4);
 
-    if (nextTime > 0 && nextTime <= 4) soundFx.tick(true);
+    if (nextTime > 0 && nextTime <= 5) soundFx.tick(true);
+    // Buzzer 7-second answer deadline auto-timeout
+    if (s.gameMode === 'buzzer' && s.buzzerHolder && s.buzzerDeadline && Date.now() >= s.buzzerDeadline) {
+      if (s.playMode === 'local') {
+        const res = gameStore.submitBuzzerLocal(s.buzzerHolder, '');
+        if (res.resolved) finalizeReveal();
+        else {
+          soundFx.mismatch();
+          showToast('انتهى وقت الجرس (-50)! الجرس مفتوح للبقية 🔔', 'error');
+        }
+      } else if (s.buzzerHolder === s.myId) {
+        peerRoom.sendToServer('BUZZ_ANSWER', { value: '', roundIndex: s.currentIndex });
+      }
+      return;
+    }
     if (nextTime === 0) {
       stopTimer();
       handleTimeExpired();
@@ -245,6 +274,9 @@ bindRoomHandlers({
   onHostSpyLeave: handleSpyPlayerLeave,
   onGuestSpyTimerStart: startSpyTimer,
   onSpyTimerStop: stopSpyTimer,
+  onHostTabooAction: recordTabooAction,
+  onGuestTabooTimerStart: startTabooTimer,
+  onTabooTimerStop: stopTabooTimer,
 });
 
 function render() {
@@ -315,12 +347,29 @@ function render() {
         <button
           type="button"
           class="icon-btn"
+          data-action="open-stats-modal"
+          aria-label="إحصائياتك ورتبتك"
+          title="إحصائياتك ورتبتك"
+        >${icon('chart', 18)}</button>
+        <button
+          type="button"
+          class="icon-btn"
+          data-action="open-theme-modal"
+          aria-label="تغيير الثيم"
+          title="تغيير الثيم"
+        >${icon('palette', 18)}</button>
+        <button
+          type="button"
+          class="icon-btn"
           data-action="toggle-mute"
           aria-label="${muted ? 'تشغيل الصوت' : 'كتم الصوت'}"
         >${icon(muted ? 'volumeOff' : 'volumeOn', 19)}</button>
       </div>
     </header>
     ${bodyHtml}
+    ${s.showThemeModal ? renderThemeModal(s) : ''}
+    ${s.showStatsModal ? renderStatsModal(s) : ''}
+    ${s.showVipWheel && s.screen === 'play' ? renderVipWheelModal(s) : ''}
   `;
 
   if (savedOpenVal !== null) {
@@ -372,7 +421,13 @@ appEl.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const s = gameStore.state;
-  if (s.showSpyGate) gameStore.setState({ showSpyGate: false });
+  if (s.showThemeModal) gameStore.setState({ showThemeModal: false });
+  else if (s.showStatsModal) gameStore.setState({ showStatsModal: false });
+  else if (s.showDailyModal) gameStore.setState({ showDailyModal: false });
+  else if (s.showMostLikelyGate) gameStore.setState({ showMostLikelyGate: false });
+  else if (s.showTabooGate) gameStore.setState({ showTabooGate: false });
+  else if (s.showVipWheel) gameStore.setState({ showVipWheel: false });
+  else if (s.showSpyGate) gameStore.setState({ showSpyGate: false });
   else if (s.showKidsGate) gameStore.setState({ showKidsGate: false });
   else if (s.showEnglishGate) gameStore.setState({ showEnglishGate: false });
   else if (s.showVipGate) gameStore.setState({ showVipGate: false, vipGateError: '' });
@@ -409,6 +464,22 @@ appEl.addEventListener('submit', (e) => {
   if (form.dataset.form === 'vip-guest-join') {
     const nameVal = (form.querySelector('#vip-guest-name-input')?.value || '').trim();
     handleVipGuestJoin(nameVal);
+    return;
+  }
+
+  if (form.dataset.form === 'vip-custom-q') {
+    const inputEl = form.querySelector('#vip-custom-q-input');
+    const text = (inputEl?.value || '').trim().slice(0, 140);
+    if (!text) return;
+    const list = gameStore.state.vipCustomQuestions || [];
+    if (list.length >= 10) return;
+    const next = [
+      ...list,
+      { id: `vip-cust-${Date.now()}`, type: 'open', text, placeholder: 'اكتب إجابتك بصراحة...', art: 'candle' },
+    ];
+    gameStore.setState({ vipCustomQuestions: next });
+    soundFx.pop();
+    showToast(`تمت إضافة سؤالك الخاص للجلسة (${next.length}/10)`, 'gold');
     return;
   }
 
@@ -452,6 +523,181 @@ appEl.addEventListener('click', async (e) => {
   if (action === 'toggle-mute') {
     soundFx.toggleMute();
     render();
+  } else if (action === 'open-theme-modal') {
+    soundFx.tap();
+    gameStore.setState({ showThemeModal: true });
+  } else if (action === 'close-theme-modal' || (action === 'close-theme-modal-bg' && e.target === btn)) {
+    gameStore.setState({ showThemeModal: false });
+  } else if (action === 'select-theme') {
+    soundFx.pop();
+    const chosen = applyTheme(btn.dataset.theme);
+    gameStore.setState({ activeTheme: chosen, showThemeModal: false });
+    showToast('تم تغيير مظهر شلتنا بنجاح ✨', 'gold');
+  } else if (action === 'open-stats-modal') {
+    soundFx.tap();
+    gameStore.setState({ showStatsModal: true });
+  } else if (action === 'close-stats-modal' || (action === 'close-stats-modal-bg' && e.target === btn)) {
+    gameStore.setState({ showStatsModal: false });
+  } else if (action === 'open-daily-modal') {
+    soundFx.tap();
+    gameStore.setState({ showDailyModal: true, errorMsg: '' });
+  } else if (action === 'close-daily-modal' || (action === 'close-daily-modal-bg' && e.target === btn)) {
+    gameStore.setState({ showDailyModal: false });
+  } else if (action === 'start-daily-challenge') {
+    soundFx.joined();
+    const p1 = makePlayer('local-0', s.myName || 'بطل اليوم', 0, true);
+    gameStore.setState({
+      isDaily: true,
+      isMostLikely: false,
+      isTaboo: false,
+      isSpy: false,
+      isKids: false,
+      isEnglish: false,
+      isVip: false,
+      gameMode: 'classic',
+      showDailyModal: false,
+      playMode: 'local',
+      role: 'host',
+      myId: p1.id,
+      players: [p1],
+    });
+    gameStore.startMatch();
+    startTimer();
+  } else if (action === 'share-daily-result') {
+    soundFx.pop();
+    const entry = s.dailyResult || getTodayDailyResult();
+    if (entry) {
+      const ds = loadDailyState();
+      await copyText(buildDailyShareText(entry, ds.currentStreak || 1), 'تم نسخ نتيجة تحدي اليوم — الصقها في واتساب! 🔥');
+    }
+  } else if (action === 'open-ml-gate') {
+    soundFx.tap();
+    gameStore.setState({ showMostLikelyGate: true, errorMsg: '' });
+  } else if (action === 'close-ml-gate' || (action === 'close-ml-gate-bg' && e.target === btn)) {
+    gameStore.setState({ showMostLikelyGate: false });
+  } else if (action === 'set-ml-gate-mode') {
+    soundFx.tap();
+    gameStore.setState({ mlGateMode: btn.dataset.mode });
+  } else if (action === 'select-ml-cat') {
+    soundFx.tap();
+    gameStore.setState({ mostLikelyCat: btn.dataset.cat });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'start-ml-local') {
+    soundFx.joined();
+    const count = Math.max(2, s.localPlayerCount || 3);
+    const players = Array.from({ length: count }, (_, i) =>
+      makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
+    );
+    gameStore.setState({
+      isMostLikely: true,
+      isDaily: false,
+      isTaboo: false,
+      isSpy: false,
+      isKids: false,
+      isEnglish: false,
+      isVip: false,
+      gameMode: 'classic',
+      showMostLikelyGate: false,
+      players,
+      playMode: 'local',
+      role: 'host',
+      myId: players[0].id,
+    });
+    gameStore.startMatch();
+    startTimer();
+  } else if (action === 'create-ml-online') {
+    await createOnlineRoom({ isMostLikely: true });
+  } else if (action === 'open-taboo-gate') {
+    soundFx.tap();
+    gameStore.setState({ showTabooGate: true, errorMsg: '' });
+  } else if (action === 'close-taboo-gate' || (action === 'close-taboo-gate-bg' && e.target === btn)) {
+    gameStore.setState({ showTabooGate: false });
+  } else if (action === 'set-taboo-gate-mode') {
+    soundFx.tap();
+    gameStore.setState({ tabooGateMode: btn.dataset.mode });
+  } else if (action === 'select-taboo-cat') {
+    soundFx.tap();
+    gameStore.setState({ tabooCat: btn.dataset.cat });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-taboo-duration') {
+    soundFx.tap();
+    gameStore.setState({ tabooDurationSec: Number(btn.dataset.seconds) || 60 });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'start-taboo-local') {
+    const count = Math.min(8, Math.max(2, s.localPlayerCount || 4));
+    const players = Array.from({ length: count }, (_, i) =>
+      makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
+    );
+    gameStore.setState({
+      isTaboo: true,
+      isMostLikely: false,
+      isDaily: false,
+      isSpy: false,
+      isKids: false,
+      isEnglish: false,
+      isVip: false,
+      showTabooGate: false,
+      players,
+      playMode: 'local',
+      role: 'host',
+      myId: players[0].id,
+    });
+    startTabooMatch();
+  } else if (action === 'create-taboo-online') {
+    await createOnlineRoom({ isTaboo: true });
+  } else if (action === 'start-taboo-online' || action === 'taboo-replay') {
+    startTabooMatch();
+  } else if (action === 'taboo-begin-turn') {
+    beginTabooTurn();
+  } else if (action === 'taboo-act') {
+    recordTabooAction(btn.dataset.kind);
+  } else if (action === 'taboo-next-turn') {
+    nextTabooTurn();
+  } else if (action === 'buzz-claim') {
+    const pid = btn.dataset.player || s.myId;
+    if (s.playMode === 'online') {
+      peerRoom.sendToServer('BUZZ_CLAIM', { roundIndex: s.currentIndex });
+    } else if (gameStore.claimBuzzerLocal(pid)) {
+      soundFx.buzzer();
+    }
+  } else if (action === 'buzz-answer') {
+    const val = btn.dataset.value;
+    if (s.playMode === 'online') {
+      soundFx.lockIn();
+      peerRoom.sendToServer('BUZZ_ANSWER', { value: val, roundIndex: s.currentIndex });
+    } else {
+      soundFx.lockIn();
+      const res = gameStore.submitBuzzerLocal(s.buzzerHolder, val);
+      if (res.resolved) {
+        finalizeReveal();
+      } else {
+        soundFx.mismatch();
+        showToast('إجابة خاطئة (-50)! الجرس مفتوح للبقية 🔔', 'error');
+      }
+    }
+  } else if (action === 'transfer-host') {
+    if (s.role !== 'host' || s.playMode !== 'online') return;
+    const targetId = btn.dataset.player;
+    if (!targetId) return;
+    soundFx.pop();
+    peerRoom.sendToServer('TRANSFER_HOST', { targetId });
+  } else if (action === 'select-vip-mode') {
+    soundFx.tap();
+    const mode = btn.dataset.mode === 'compat' ? 'compat' : 'classic';
+    gameStore.setState({ vipMode: mode });
+    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'remove-vip-custom-q') {
+    const idx = Number(btn.dataset.index);
+    const next = (s.vipCustomQuestions || []).filter((_, i) => i !== idx);
+    gameStore.setState({ vipCustomQuestions: next });
+    soundFx.tap();
+  } else if (action === 'open-vip-wheel') {
+    soundFx.tap();
+    gameStore.setState({ showVipWheel: true });
+  } else if (action === 'close-vip-wheel' || (action === 'close-vip-wheel-bg' && e.target === btn)) {
+    gameStore.setState({ showVipWheel: false });
+  } else if (action === 'spin-vip-wheel') {
+    handleSpinVipWheel();
   } else if (action === 'install-pwa') {
     if (deferredInstallPrompt) {
       deferredInstallPrompt.prompt();
@@ -489,7 +735,7 @@ appEl.addEventListener('click', async (e) => {
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'select-game-mode') {
     soundFx.tap();
-    const gm = ['classic', 'teams', 'survival'].includes(btn.dataset.mode) ? btn.dataset.mode : 'classic';
+    const gm = ['classic', 'teams', 'survival', 'buzzer'].includes(btn.dataset.mode) ? btn.dataset.mode : 'classic';
     gameStore.setState({ gameMode: gm });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'toggle-player-team') {
@@ -507,7 +753,7 @@ appEl.addEventListener('click', async (e) => {
     const activeId = gameStore.activePlayerId;
     const res = gameStore.useLifeline(activeId, kind);
     if (!res) return;
-    soundFx.pop();
+    soundFx.lifeline();
     if (s.playMode === 'online') {
       if (s.role === 'guest') {
         peerRoom.sendToHost('USE_LIFELINE', { kind, roundIndex: s.currentIndex });
@@ -656,7 +902,21 @@ appEl.addEventListener('click', async (e) => {
     const players = Array.from({ length: count }, (_, i) =>
       makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
     );
-    gameStore.setState({ isKids: false, isEnglish: false, isVip: false, localPlayerCount: count, players, playMode: 'local', role: 'host', myId: players[0].id });
+    gameStore.setState({
+      isKids: false,
+      isEnglish: false,
+      isVip: false,
+      isSpy: false,
+      isMostLikely: false,
+      isTaboo: false,
+      isDaily: false,
+      isSpectator: false,
+      localPlayerCount: count,
+      players,
+      playMode: 'local',
+      role: 'host',
+      myId: players[0].id,
+    });
     gameStore.startMatch();
     startTimer();
   } else if (action === 'open-kids-gate') {
@@ -729,6 +989,19 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'start-online' || action === 'rematch') {
     soundFx.joined();
     if (s.isEnglish) await loadEnglishBank();
+    // Promote any waiting Spectators into active players on Rematch (up to maxPlayers)!
+    if (action === 'rematch' && s.playMode === 'online' && s.role === 'host' && (s.spectators || []).length > 0) {
+      const merged = [...s.players];
+      const remainingSpecs = [];
+      for (const sp of s.spectators) {
+        if (merged.length < s.maxPlayers && !merged.some((p) => p.id === sp.id)) {
+          merged.push(makePlayer(sp.id, sp.name, merged.length, false));
+        } else {
+          remainingSpecs.push(sp);
+        }
+      }
+      gameStore.setState({ players: merged, spectators: remainingSpecs });
+    }
     if (s.playMode === 'online' && peerRoom.serverAuthority) {
       const deck = gameStore.buildDeckForCurrentSettings();
       peerRoom.sendToServer('START_MATCH', {
@@ -737,8 +1010,10 @@ appEl.addEventListener('click', async (e) => {
         gameMode: s.gameMode,
         customTimerSec: s.customTimerSec,
         isVip: s.isVip,
+        isCompat: s.isVip && s.vipMode === 'compat',
         isKids: s.isKids,
         isEnglish: s.isEnglish,
+        isMostLikely: s.isMostLikely,
       });
       return;
     }
@@ -807,7 +1082,7 @@ appEl.addEventListener('click', async (e) => {
       startTimer();
     } else {
       stopTimer();
-      soundFx.match();
+      soundFx.fanfare();
       burstCelebration(60);
     }
   } else if (action === 'send-reaction') {
@@ -859,7 +1134,7 @@ appEl.addEventListener('click', async (e) => {
   }
 });
 
-async function createOnlineRoom({ isKids = false, isEnglish = false, isSpy = false } = {}) {
+async function createOnlineRoom({ isKids = false, isEnglish = false, isSpy = false, isMostLikely = false, isTaboo = false } = {}) {
   if (gameStore.state.connecting) return;
   soundFx.tap();
   const name = (gameStore.state.myName || '').trim() || (isKids ? 'البطل' : isEnglish ? 'Host' : 'القائد');
@@ -872,11 +1147,19 @@ async function createOnlineRoom({ isKids = false, isEnglish = false, isSpy = fal
     isKids,
     isEnglish,
     isSpy,
+    isMostLikely,
+    isTaboo,
+    isDaily: false,
     isVip: false,
+    isSpectator: false,
+    spectators: [],
     showKidsGate: false,
     showEnglishGate: false,
     showSpyGate: false,
+    showMostLikelyGate: false,
+    showTabooGate: false,
     spyState: null,
+    tabooState: null,
     players: [hostPlayer],
     connecting: true,
     errorMsg: '',
@@ -890,12 +1173,71 @@ async function createOnlineRoom({ isKids = false, isEnglish = false, isSpy = fal
       connecting: false,
     });
     showToast(
-      isSpy ? `غرفة الجاسوس مفتوحة بالكود #${code}` : isKids ? `غرفة الأطفال مفتوحة بالكود #${code}` : isEnglish ? `غرفة English Trivia مفتوحة بالكود #${code}` : `غرفة شلتنا مفتوحة بالكود #${code}`,
+      isSpy
+        ? `غرفة الجاسوس مفتوحة بالكود #${code}`
+        : isTaboo
+          ? `غرفة الكلمة الممنوعة مفتوحة بالكود #${code}`
+          : isMostLikely
+            ? `غرفة «مين فينا؟» مفتوحة بالكود #${code}`
+            : isKids
+              ? `غرفة الأطفال مفتوحة بالكود #${code}`
+              : isEnglish
+                ? `غرفة English Trivia مفتوحة بالكود #${code}`
+                : `غرفة شلتنا مفتوحة بالكود #${code}`,
       'gold'
     );
   } catch (err) {
-    gameStore.setState({ isKids: false, isEnglish: false, isSpy: false, connecting: false, errorMsg: err.message });
+    gameStore.setState({ isKids: false, isEnglish: false, isSpy: false, isMostLikely: false, isTaboo: false, connecting: false, errorMsg: err.message });
   }
+}
+
+function handleSpinVipWheel() {
+  const s = gameStore.state;
+  const w = s.vipWheelState || {};
+  if (w.spinning) return;
+  const segIdx = Math.floor(Math.random() * VIP_WHEEL_SEGMENTS.length);
+  const seg = VIP_WHEEL_SEGMENTS[segIdx];
+  const slice = 360 / VIP_WHEEL_SEGMENTS.length;
+  const targetOffset = 360 - (segIdx * slice + slice / 2);
+  const baseAngle = Math.ceil((w.angle || 0) / 360) * 360;
+  const nextAngle = baseAngle + 1440 + targetOffset + (Math.random() * 16 - 8);
+
+  const usedSet = new Set(w.usedKeys || []);
+  const picked = pickWheelPrompt(seg.id, usedSet);
+  usedSet.add(picked.key);
+  const roster = s.players.length ? s.players : [{ name: s.myName || 'أنت' }];
+  const targetPlayer = roster[Math.floor(Math.random() * roster.length)].name;
+
+  const spinningState = {
+    spinning: true,
+    angle: nextAngle,
+    targetPlayer,
+    segment: seg,
+    prompt: picked.text,
+    usedKeys: [...usedSet],
+  };
+  gameStore.setState({ vipWheelState: spinningState });
+  if (s.playMode === 'online' && s.role === 'host') {
+    peerRoom.broadcast('VIP_WHEEL_SPIN', spinningState);
+  }
+
+  let ticks = 0;
+  const tickId = setInterval(() => {
+    soundFx.wheelTick();
+    ticks += 1;
+    if (ticks >= 12) clearInterval(tickId);
+  }, 240);
+
+  setTimeout(() => {
+    clearInterval(tickId);
+    const settled = { ...spinningState, spinning: false };
+    gameStore.setState({ vipWheelState: settled });
+    if (s.playMode === 'online' && s.role === 'host') {
+      peerRoom.broadcast('VIP_WHEEL_SPIN', settled);
+    }
+    soundFx.match();
+    burstCelebration(30);
+  }, 3450);
 }
 
 async function joinOnlineRoom() {
@@ -1113,29 +1455,48 @@ async function handleVipGuestJoin(rawName) {
 function leaveToHome() {
   stopTimer();
   stopSpyTimer();
+  stopTabooTimer();
   stopVipTokenRotation();
   vipGuestToken = '';
   const s = gameStore.state;
+  const shouldMigrate = s.playMode === 'online' && s.role === 'host' && !s.isVip && s.players.length > 1;
   if (s.isVip && s.role === 'host' && s.vipHostToken) {
     revokeVipInviteServer(s.vipHostToken);
   }
   clearServerVipDeck();
-  peerRoom.destroy(true);
+  peerRoom.destroy(!shouldMigrate, shouldMigrate);
   joinCodeDraft = '';
   try { window.history.replaceState({}, '', window.location.pathname); } catch {}
   gameStore.setState({
     screen: 'home',
     roomCode: '',
     isVip: false,
+    vipMode: 'classic',
+    vipCustomQuestions: [],
+    showVipWheel: false,
     isKids: false,
     isEnglish: false,
     isSpy: false,
+    isMostLikely: false,
+    isTaboo: false,
+    isDaily: false,
+    isSpectator: false,
+    spectators: [],
     showKidsGate: false,
     showEnglishGate: false,
     showSpyGate: false,
+    showMostLikelyGate: false,
+    showTabooGate: false,
+    showDailyModal: false,
     spyState: null,
+    tabooState: null,
     fiftyEliminated: [],
     personalDoubles: {},
+    buzzerHolder: null,
+    buzzerLockedOut: [],
+    buzzerDeadline: 0,
+    buzzerWinner: null,
+    buzzerPenalties: {},
     vipSlot: null,
     vipHostToken: '',
     vipInviteKey: '',

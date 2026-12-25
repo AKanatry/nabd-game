@@ -43,6 +43,7 @@ function sanitizePlayers(list, fallback = []) {
     streak: safeInt(p?.streak, 0, 0, 200),
     bestStreak: safeInt(p?.bestStreak, 0, 0, 200),
     correctCount: safeInt(p?.correctCount, 0, 0, 200),
+    clutchCount: safeInt(p?.clutchCount, 0, 0, 200),
     totalSpeedMs: safeInt(p?.totalSpeedMs, 0, 0, 10000000),
     speedSamples: safeInt(p?.speedSamples, 0, 0, 200),
     spotlightCount: safeInt(p?.spotlightCount, 0, 0, 200),
@@ -55,6 +56,7 @@ function sanitizeQuestion(q, idx = 0) {
     cat: sanitizeText(q?.cat || 'general', 24),
     kidsCat: q?.kidsCat ? sanitizeText(q.kidsCat, 24) : undefined,
     engCat: q?.engCat ? sanitizeText(q.engCat, 24) : undefined,
+    mlCat: q?.mlCat ? sanitizeText(q.mlCat, 24) : undefined,
     vibe: q?.vibe ? sanitizeText(q.vibe, 24) : undefined,
     diff: ['easy', 'medium', 'hard'].includes(q?.diff) ? q.diff : undefined,
     type: ALLOWED_Q_TYPES.has(q?.type) ? q.type : 'trivia',
@@ -67,6 +69,7 @@ function sanitizeQuestion(q, idx = 0) {
     artDesc: q?.artDesc ? sanitizeText(q.artDesc, 160) : undefined,
     wildcard: q?.wildcard === 'double' || q?.wildcard === 'lightning' ? q.wildcard : null,
     isTieBreaker: Boolean(q?.isTieBreaker),
+    isCompat: Boolean(q?.isCompat),
   };
 }
 
@@ -85,10 +88,17 @@ function sanitizeRoundResult(res) {
         label: sanitizeText(v?.label ?? 'لم يجب', 140),
         won: Boolean(v?.won),
         earned: safeInt(v?.earned, 0, 0, 10000),
+        penalty: safeInt(v?.penalty, 0, 0, 10000),
         doubled: Boolean(v?.doubled),
         lostHeart: Boolean(v?.lostHeart),
         eliminated: Boolean(v?.eliminated),
       };
+    }
+  }
+  const cleanTally = {};
+  if (res.tally && typeof res.tally === 'object') {
+    for (const [k, v] of Object.entries(res.tally).slice(0, 16)) {
+      cleanTally[sanitizeText(k, 140)] = safeInt(v, 0, 0, 50);
     }
   }
   return {
@@ -96,6 +106,8 @@ function sanitizeRoundResult(res) {
     type: ALLOWED_Q_TYPES.has(res.type) ? res.type : 'trivia',
     cat: sanitizeText(res.cat || '', 24),
     wildcard: res.wildcard === 'double' || res.wildcard === 'lightning' ? res.wildcard : null,
+    tally: cleanTally,
+    compatMatched: Boolean(res.compatMatched),
     headline: sanitizeText(res.headline || '', 180),
     perPlayer: cleanPerPlayer,
   };
@@ -105,16 +117,23 @@ export function syncLobbyToAllGuests() {
   const s = gameStore.state;
   peerRoom.broadcast('LOBBY_SYNC', {
     players: s.players,
+    spectators: s.spectators || [],
     selectedCats: s.selectedCats,
     gameMode: s.gameMode,
     difficulty: s.difficulty,
     customTimerSec: s.customTimerSec,
     vipVibe: s.vipVibe,
+    vipMode: s.vipMode,
     isVip: s.isVip,
     isKids: s.isKids,
     kidsCat: s.kidsCat,
     isEnglish: s.isEnglish,
     engCat: s.engCat,
+    isMostLikely: s.isMostLikely,
+    mostLikelyCat: s.mostLikelyCat,
+    isTaboo: s.isTaboo,
+    tabooCat: s.tabooCat,
+    tabooDurationSec: s.tabooDurationSec,
     isSpy: s.isSpy,
     spyCat: s.spyCat,
     spyDurationSec: s.spyDurationSec,
@@ -123,27 +142,37 @@ export function syncLobbyToAllGuests() {
   });
 }
 
-export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, patchAnswerProgress, onHostSpyVote, onHostSpyGuess, onHostSpyLeave, onGuestSpyTimerStart, onSpyTimerStop }) {
+export function bindRoomHandlers({
+  startTimer,
+  stopTimer,
+  triggerHostReveal,
+  patchAnswerProgress,
+  onHostSpyVote,
+  onHostSpyGuess,
+  onHostSpyLeave,
+  onGuestSpyTimerStart,
+  onSpyTimerStop,
+  onHostTabooAction,
+  onGuestTabooTimerStart,
+  onTabooTimerStop,
+}) {
   peerRoom.setHandlers({
     onHostGuestJoin(peerId) {
-      const s = gameStore.state;
-      const alreadyInRoom = s.players.some((p) => p.id === peerId);
-      if (s.screen !== 'lobby' && !alreadyInRoom) {
-        peerRoom.kickGuest(peerId, 'الجولة بدأت بالفعل — انتظر الجولة القادمة');
-        return;
-      }
-      if (!alreadyInRoom && s.players.length >= s.maxPlayers) {
-        peerRoom.kickGuest(peerId, `الغرفة مكتملة (${s.maxPlayers}/${s.maxPlayers})`);
-        return;
-      }
+      // Allow latecomers or overflow guests to enter as live Spectators instead of kicking!
       soundFx.joined();
     },
 
     onHostGuestLeave(peerId, intentional = true) {
       const s = gameStore.state;
-      const leftPlayer = s.players.find((p) => p.id === peerId);
+      const wasSpec = (s.spectators || []).some((sp) => sp.id === peerId);
+      if (wasSpec) {
+        const nextSpecs = (s.spectators || []).filter((sp) => sp.id !== peerId);
+        gameStore.setState({ spectators: nextSpecs });
+        if (s.screen === 'lobby') syncLobbyToAllGuests();
+        return;
+      }
 
-      // If a guest drops unexpectedly mid-match (e.g. 4G blip / WhatsApp switch), keep them in roster so REJOIN_SYNC works!
+      const leftPlayer = s.players.find((p) => p.id === peerId);
       if (s.screen !== 'lobby' && !intentional) {
         if (leftPlayer) {
           showToast(`انقطع اتصال ${leftPlayer.name} مؤقتاً — بانتظار عودته تلقائياً...`, 'gold');
@@ -274,7 +303,47 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
               });
               return;
             }
-            peerRoom.kickGuest(fromPeerId, 'الجولة بدأت بالفعل');
+            // Admit latecomer as a live Spectator (Audience Mode) instead of kicking!
+            if (s.isVip) {
+              const validInvite = Boolean(s.vipInviteKey && data.inviteKey === s.vipInviteKey);
+              if (!validInvite) {
+                peerRoom.kickGuest(fromPeerId, 'دعوة غرفة كبار الشخصيات غير صالحة أو منتهية');
+                return;
+              }
+            }
+            const specName = sanitizeText(data.name || 'متفرّج', 18) || 'متفرّج';
+            const nextSpecs = [...(s.spectators || []).filter((sp) => sp.id !== fromPeerId), { id: fromPeerId, name: specName }];
+            gameStore.setState({ spectators: nextSpecs });
+            const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
+            const remainingSec = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
+            peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
+              isSpectator: true,
+              spectators: nextSpecs,
+              screen: s.screen,
+              phase: s.phase,
+              gameMode: s.gameMode,
+              isVip: s.isVip,
+              vipMode: s.vipMode,
+              isKids: s.isKids,
+              kidsCat: s.kidsCat,
+              isEnglish: s.isEnglish,
+              engCat: s.engCat,
+              isMostLikely: s.isMostLikely,
+              mostLikelyCat: s.mostLikelyCat,
+              isSpy: s.isSpy,
+              spyCat: s.spyCat,
+              difficulty: s.difficulty,
+              customTimerSec: s.customTimerSec,
+              players: s.players,
+              deck: s.deck,
+              currentIndex: s.currentIndex,
+              answers: s.phase === 'reveal' ? s.answers : {},
+              openVotes: s.openVotes,
+              lastRoundResult: s.lastRoundResult,
+              remainingSec,
+              roundDurationSec: s.roundDurationSec,
+            });
+            showToast(`انضم ${specName} كمتفرّج في الجمهور 👁️`, 'gold');
             return;
           }
           if (s.isVip) {
@@ -285,6 +354,15 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
             }
           }
           const cleanName = sanitizeText(data.name || 'ضيف', 18) || 'ضيف';
+          // If lobby is full, admit smoothly as a Spectator!
+          if (!exists && s.players.length >= s.maxPlayers) {
+            const nextSpecs = [...(s.spectators || []).filter((sp) => sp.id !== fromPeerId), { id: fromPeerId, name: cleanName }];
+            gameStore.setState({ spectators: nextSpecs });
+            peerRoom.sendToGuest(fromPeerId, 'SPECTATOR_MODE', { isSpectator: true });
+            syncLobbyToAllGuests();
+            showToast(`الغرفة ممتلئة — انضم ${cleanName} كمتفرّج 👁️`, 'gold');
+            return;
+          }
           const guestBadge = s.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null;
           const nextPlayers = exists
             ? s.players.map((p) => (p.id === fromPeerId ? { ...p, name: cleanName } : p))
@@ -297,9 +375,29 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           return;
         }
 
-        // Ignore packets from players not in the active roster
+        // Allow spectators to send Live Reactions (throttled)!
+        const specSender = (s.spectators || []).find((sp) => sp.id === fromPeerId);
+        if (type === 'REACTION' && specSender) {
+          const now = Date.now();
+          if (now - (lastReactionAt.get(fromPeerId) || 0) < 700) return;
+          lastReactionAt.set(fromPeerId, now);
+          const reactionId = String(data.reactionId || '');
+          soundFx.pop();
+          spawnReaction(reactionId, `${specSender.name} (جمهور)`);
+          peerRoom.broadcast('REACTION', { reactionId, senderName: `${specSender.name} (جمهور)` }, fromPeerId);
+          return;
+        }
+
+        // Ignore packets from non-players
         const sender = s.players.find((p) => p.id === fromPeerId);
         if (!sender) return;
+
+        if (type === 'TABOO_ACTION' && s.isTaboo && s.screen === 'play') {
+          if (typeof onHostTabooAction === 'function') {
+            onHostTabooAction(sanitizeText(data.kind || '', 16));
+          }
+          return;
+        }
 
         if (type === 'SUBMIT_ANSWER' && s.screen === 'play' && s.phase === 'question') {
           // Anti-glitch: reject stale answers from a previous round!
@@ -443,21 +541,144 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
         return;
       }
 
+      if (type === 'SPECTATOR_MODE') {
+        gameStore.setState({ isSpectator: Boolean(data.isSpectator) });
+        if (data.isSpectator) showToast('انضممت في وضع الجمهور (مشاهدة وتفاعل حي 👁️)', 'gold');
+        return;
+      }
+
+      if (type === 'HOST_MIGRATED') {
+        const newHostId = sanitizeText(data.newHostId || '', 48);
+        if (!newHostId) return;
+        const iAmNewHost = newHostId === s.myId || newHostId === peerRoom.myPeerId;
+        if (iAmNewHost) {
+          peerRoom.role = 'host';
+        } else if (s.role === 'host') {
+          peerRoom.role = 'guest';
+        }
+        const updatedPlayers = s.players.map((p) => ({ ...p, isHost: p.id === newHostId }));
+        const newHostName = updatedPlayers.find((p) => p.id === newHostId)?.name || 'قائد جديد';
+        gameStore.setState({
+          role: iAmNewHost ? 'host' : 'guest',
+          players: updatedPlayers,
+        });
+        soundFx.joined();
+        showToast(iAmNewHost ? 'أصبحت أنت قائد الغرفة الآن! 👑' : `انتقلت قيادة الغرفة إلى ${newHostName} 👑`, 'gold');
+        return;
+      }
+
+      if (type === 'BUZZ_LOCKED') {
+        if (s.screen !== 'play' || s.phase !== 'question') return;
+        if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
+        const holderId = sanitizeText(data.holderId || '', 48);
+        const holderName = sanitizeText(data.holderName || '', 18);
+        const lockedOut = Array.isArray(data.lockedOut) ? data.lockedOut.map((id) => sanitizeText(id, 48)) : s.buzzerLockedOut;
+        soundFx.buzzer();
+        gameStore.setState({
+          buzzerHolder: holderId,
+          buzzerLockedOut: lockedOut,
+          buzzerDeadline: Number(data.deadline) || Date.now() + 7000,
+        });
+        showToast(holderId === s.myId ? '🔔 الجرس لك! أجب خلال 7 ثوانٍ!' : `🔔 ${holderName} ضغط الجرس أولاً!`, 'gold');
+        return;
+      }
+
+      if (type === 'BUZZ_REOPEN') {
+        if (s.screen !== 'play' || s.phase !== 'question') return;
+        if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
+        const lockedOut = Array.isArray(data.lockedOut) ? data.lockedOut.map((id) => sanitizeText(id, 48)) : [];
+        soundFx.mismatch();
+        gameStore.setState({
+          buzzerHolder: null,
+          buzzerDeadline: 0,
+          buzzerLockedOut: lockedOut,
+          buzzerPenalties: data.penalties && typeof data.penalties === 'object' ? data.penalties : s.buzzerPenalties,
+        });
+        showToast('إجابة خاطئة (-50)! الجرس مفتوح للبقية الآن 🔔', 'error');
+        return;
+      }
+
+      if (type === 'TABOO_SYNC') {
+        const dur = safeInt(data.turnDurationSec, 60, 20, 180);
+        const phase = ['ready', 'turn', 'turn_end', 'done'].includes(data.phase) ? data.phase : 'ready';
+        if (phase !== 'turn' && typeof onTabooTimerStop === 'function') onTabooTimerStop();
+        gameStore.setState({
+          screen: 'play',
+          isTaboo: true,
+          players: sanitizePlayers(data.players, s.players),
+          tabooState: {
+            phase,
+            roundNum: safeInt(data.roundNum, 1, 1, 20),
+            totalRounds: safeInt(data.totalRounds, 4, 1, 20),
+            activeTeam: data.activeTeam === 'gold' ? 'gold' : 'red',
+            describerId: sanitizeText(data.describerId || '', 48),
+            describerName: sanitizeText(data.describerName || '', 18),
+            redScore: safeInt(data.redScore, 0, 0, 500),
+            goldScore: safeInt(data.goldScore, 0, 0, 500),
+            turnHits: safeInt(data.turnHits, 0, 0, 100),
+            turnFaults: safeInt(data.turnFaults, 0, 0, 100),
+            turnSkips: safeInt(data.turnSkips, 0, 0, 100),
+            turnDurationSec: dur,
+            turnStartedAt: Number(data.turnStartedAt) || Date.now(),
+            timeLeft: safeInt(data.timeLeft, dur, 0, dur),
+            cards: data.card ? [data.card] : [],
+            cardIndex: 0,
+            canSeeCard: Boolean(data.canSeeCard),
+            isDescriber: Boolean(data.isDescriber),
+          },
+        });
+        if (phase === 'turn' && typeof onGuestTabooTimerStart === 'function') onGuestTabooTimerStart();
+        if (phase === 'done') {
+          soundFx.fanfare();
+          burstCelebration(55);
+        }
+        return;
+      }
+
+      if (type === 'VIP_WHEEL_SPIN') {
+        soundFx.wheelTick();
+        gameStore.setState({
+          showVipWheel: true,
+          vipWheelState: {
+            ...s.vipWheelState,
+            spinning: Boolean(data.spinning),
+            angle: Number(data.angle) || 0,
+            targetPlayer: data.targetPlayer ? sanitizeText(data.targetPlayer, 18) : null,
+            segment: data.segment || null,
+            prompt: sanitizeText(data.prompt || '', 240),
+          },
+        });
+        return;
+      }
+
       if (type === 'LOBBY_SYNC') {
         if (s.screen !== 'play' && typeof onSpyTimerStop === 'function') onSpyTimerStop();
+        if (s.screen !== 'play' && typeof onTabooTimerStop === 'function') onTabooTimerStop();
+        const nextPlayers = sanitizePlayers(data.players, s.players);
+        const iAmActivePlayer = nextPlayers.some((p) => p.id === s.myId);
         gameStore.setState({
           screen: s.screen === 'summary' ? 'lobby' : s.screen,
-          players: sanitizePlayers(data.players, s.players),
+          players: nextPlayers,
+          spectators: Array.isArray(data.spectators)
+            ? data.spectators.slice(0, 15).map((sp) => ({ id: sanitizeText(sp?.id || '', 48), name: sanitizeText(sp?.name || 'متفرّج', 18) }))
+            : s.spectators,
+          isSpectator: iAmActivePlayer ? false : s.isSpectator,
           selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats.slice(0, 15).map((c) => sanitizeText(c, 24)) : s.selectedCats,
-          gameMode: ['classic', 'teams', 'survival'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           difficulty: ['all', 'easy', 'medium', 'hard'].includes(data.difficulty) ? data.difficulty : s.difficulty,
           customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
           vipVibe: sanitizeText(data.vipVibe || s.vipVibe, 24),
+          vipMode: data.vipMode === 'compat' ? 'compat' : 'classic',
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
           isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
           kidsCat: sanitizeText(data.kidsCat || s.kidsCat, 24),
           isEnglish: typeof data.isEnglish === 'boolean' ? data.isEnglish : s.isEnglish,
           engCat: sanitizeText(data.engCat || s.engCat, 24),
+          isMostLikely: typeof data.isMostLikely === 'boolean' ? data.isMostLikely : s.isMostLikely,
+          mostLikelyCat: sanitizeText(data.mostLikelyCat || s.mostLikelyCat, 24),
+          isTaboo: typeof data.isTaboo === 'boolean' ? data.isTaboo : s.isTaboo,
+          tabooCat: sanitizeText(data.tabooCat || s.tabooCat, 24),
+          tabooDurationSec: safeInt(data.tabooDurationSec, s.tabooDurationSec, 30, 120),
           isSpy: typeof data.isSpy === 'boolean' ? data.isSpy : s.isSpy,
           spyCat: sanitizeText(data.spyCat || s.spyCat, 24),
           spyDurationSec: safeInt(data.spyDurationSec, s.spyDurationSec, 60, 600),
@@ -474,14 +695,21 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
         const dur = safeInt(data.roundDurationSec, 15, 5, 60);
         const rem = safeInt(data.remainingSec, dur, 0, dur);
         gameStore.setState({
+          isSpectator: Boolean(data.isSpectator),
+          spectators: Array.isArray(data.spectators)
+            ? data.spectators.slice(0, 15).map((sp) => ({ id: sanitizeText(sp?.id || '', 48), name: sanitizeText(sp?.name || 'متفرّج', 18) }))
+            : s.spectators,
           screen: cleanScreen,
           phase: cleanPhase,
-          gameMode: ['classic', 'teams', 'survival'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
+          vipMode: data.vipMode === 'compat' ? 'compat' : 'classic',
           isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
           kidsCat: sanitizeText(data.kidsCat || s.kidsCat, 24),
           isEnglish: typeof data.isEnglish === 'boolean' ? data.isEnglish : s.isEnglish,
           engCat: sanitizeText(data.engCat || s.engCat, 24),
+          isMostLikely: typeof data.isMostLikely === 'boolean' ? data.isMostLikely : s.isMostLikely,
+          mostLikelyCat: sanitizeText(data.mostLikelyCat || s.mostLikelyCat, 24),
           isSpy: typeof data.isSpy === 'boolean' ? data.isSpy : s.isSpy,
           spyCat: sanitizeText(data.spyCat || s.spyCat, 24),
           difficulty: ['all', 'easy', 'medium', 'hard'].includes(data.difficulty) ? data.difficulty : s.difficulty,
@@ -497,6 +725,7 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
           timeLeft: rem,
           connected: true,
         });
+        if (data.isSpectator) showToast('انضممت في وضع الجمهور — مشاهدة وتفاعل حي 👁️', 'gold');
         if (cleanScreen === 'play' && cleanPhase === 'question') startTimer();
         else stopTimer();
         return;
@@ -564,7 +793,14 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
 
       if (type === 'START_MATCH') {
         soundFx.joined();
-        gameStore.setState({ players: sanitizePlayers(data.players, s.players) });
+        const nextPlayers = sanitizePlayers(data.players, s.players);
+        const stillSpec = !nextPlayers.some((p) => p.id === s.myId);
+        gameStore.setState({
+          players: nextPlayers,
+          isSpectator: stillSpec,
+          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
+        });
         gameStore.startMatch(sanitizeDeck(data.deck));
         startTimer();
         return;
@@ -667,13 +903,16 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       if (type === 'NEXT_ROUND') {
         if (data.finished) {
           stopTimer();
+          if (data.players) gameStore.state = { ...gameStore.state, players: sanitizePlayers(data.players, s.players) };
+          gameStore.recordMatchCompletion();
           gameStore.setState({
             screen: 'summary',
-            players: data.players ? sanitizePlayers(data.players, s.players) : s.players,
             fiftyEliminated: [],
             personalDoubles: {},
+            buzzerHolder: null,
+            buzzerLockedOut: [],
           });
-          soundFx.match();
+          soundFx.fanfare();
           burstCelebration(60);
           return;
         }

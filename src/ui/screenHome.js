@@ -2,7 +2,10 @@ import { CATEGORIES, DIFFICULTIES, TIMER_OPTIONS } from '../data/categories.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { loadDailyState, getTodayDailyResult } from '../engine/dailyChallenge.js';
 import { renderSpyGateModal } from './screenSpy.js';
+import { renderTabooGateModal } from './screenTaboo.js';
+import { renderDailyModal, renderMostLikelyGateModal } from './modalDaily.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
@@ -11,6 +14,7 @@ export function renderGameModePicker(gameMode = 'classic', editable = true, acti
     { id: 'classic', label: 'فردي', ic: 'trophy' },
     { id: 'teams', label: 'فرق', ic: 'shield' },
     { id: 'survival', label: 'البقاء (3 قلوب)', ic: 'heart' },
+    { id: 'buzzer', label: 'الجرس السريع', ic: 'bell' },
   ];
   return `
     <div class="row-between" style="flex-wrap:wrap;gap:8px">
@@ -81,6 +85,8 @@ export function renderTimerPicker(customTimerSec = 0, editable = true, activeBtn
 export function renderHome(state, initialJoinCode = '') {
   const isOnline = state.playMode === 'online';
   const seenCount = sessionMemory.getSeenCount();
+  const dailyState = loadDailyState();
+  const todayDone = Boolean(getTodayDailyResult());
 
   return `
     <section class="screen" aria-label="الصفحة الرئيسية">
@@ -124,6 +130,39 @@ export function renderHome(state, initialJoinCode = '') {
         ${isOnline ? renderOnlineHome(state, initialJoinCode) : renderLocalHome(state, seenCount)}
       </div>
 
+      <button type="button" class="daily-entry-card" data-action="open-daily-modal">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="daily-badge-box">${icon('calendar', 24, 2.2)}</span>
+          <div>
+            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#34d399">تحدي اليوم العالمي</strong>
+            <span style="font-size:0.78rem;color:var(--text-secondary)">${todayDone ? `أنهيت تحدي اليوم! سلسلتك: ${dailyState.currentStreak} يوم 🔥` : '10 أسئلة يومية موحّدة لكل اللاعبين — نافس الجميع!'}</span>
+          </div>
+        </div>
+        <span class="pill ${todayDone ? 'is-live' : 'is-gold'} tabular" style="flex-shrink:0">${todayDone ? 'مكتمل ✓' : `🔥 ${dailyState.currentStreak}`}</span>
+      </button>
+
+      <button type="button" class="ml-entry-card" data-action="open-ml-gate">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="ml-badge-box">${icon('users', 24, 2.2)}</span>
+          <div>
+            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:#d8b4fe">مين فينا؟ — التصويت الجماعي</strong>
+            <span style="font-size:0.78rem;color:var(--text-secondary)">100 موقف ضحك وصراحة — صوّتوا على الشخص الأنسب بالشلة!</span>
+          </div>
+        </div>
+        <span style="color:#d8b4fe;flex-shrink:0">${icon('sparkles', 20)}</span>
+      </button>
+
+      <button type="button" class="taboo-entry-card" data-action="open-taboo-gate">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="taboo-badge-box">${icon('ban', 24, 2.2)}</span>
+          <div>
+            <strong style="display:block;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">الكلمة الممنوعة — بدون كلام</strong>
+            <span style="font-size:0.78rem;color:var(--text-secondary)">100 بطاقة — اشرح الكلمة لفريقك بدون نطق الكلمات الممنوعة!</span>
+          </div>
+        </div>
+        <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('flame', 20)}</span>
+      </button>
+
       <button type="button" class="spy-entry-card" data-action="open-spy-gate">
         <div style="display:flex;align-items:center;gap:12px">
           <span class="spy-badge-box">${icon('eye', 24, 2.2)}</span>
@@ -165,6 +204,9 @@ export function renderHome(state, initialJoinCode = '') {
         <span style="color:var(--accent-gold-bright);flex-shrink:0">${icon('lock', 20)}</span>
       </button>
 
+      ${state.showDailyModal ? renderDailyModal(state) : ''}
+      ${state.showMostLikelyGate ? renderMostLikelyGateModal(state) : ''}
+      ${state.showTabooGate ? renderTabooGateModal(state) : ''}
       ${state.showSpyGate ? renderSpyGateModal(state) : ''}
       ${state.showKidsGate ? renderKidsGateModal(state) : ''}
       ${state.showEnglishGate ? renderEnglishGateModal(state) : ''}
@@ -539,6 +581,17 @@ function renderVipGateModal(state) {
             <span>VIP على نفس الجهاز</span>
           </button>
         </div>
+
+        ${!isOnline ? `
+          <div class="segmented" role="tablist">
+            <button type="button" class="segmented-btn ${state.vipMode !== 'compat' ? 'is-active' : ''}" data-action="select-vip-mode" data-mode="classic">
+              ${icon('flame', 15)} <span>أسئلة VIP</span>
+            </button>
+            <button type="button" class="segmented-btn ${state.vipMode === 'compat' ? 'is-active' : ''}" data-action="select-vip-mode" data-mode="compat">
+              ${icon('heart', 15)} <span>مقياس التوافق %</span>
+            </button>
+          </div>
+        ` : ''}
 
         ${state.vipGateError ? `
           <div class="pill" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:#fca5a5;padding:10px 12px;border-radius:11px;justify-content:center;text-align:center">

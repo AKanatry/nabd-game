@@ -1,4 +1,4 @@
-// Synthesized tactile audio via Web Audio API (zero external audio files, 100% exception-safe)
+// Synthesized cinematic tactile audio via Web Audio API (zero external files, 100% exception-safe)
 
 class SoundEngine {
   constructor() {
@@ -68,12 +68,36 @@ class SoundEngine {
   }
 
   tick(urgent = false) {
-    this.tone({
-      freq: urgent ? 880 : 620,
-      duration: 0.045,
-      type: urgent ? 'triangle' : 'sine',
-      gain: urgent ? 0.09 : 0.045,
+    if (urgent) {
+      this.heartbeat();
+      return;
+    }
+    this.tone({ freq: 620, duration: 0.045, type: 'sine', gain: 0.045 });
+  }
+
+  // Cinematic double-thump heartbeat for the final 5 seconds
+  heartbeat() {
+    this.tone({ freq: 115, endFreq: 58, duration: 0.09, type: 'sine', gain: 0.16 });
+    this.tone({ freq: 145, endFreq: 65, duration: 0.11, type: 'sine', gain: 0.12, delay: 0.12 });
+    this.tone({ freq: 920, duration: 0.035, type: 'triangle', gain: 0.05 });
+  }
+
+  // Game-show punchy buzzer slam
+  buzzer() {
+    this.tone({ freq: 640, endFreq: 960, duration: 0.12, type: 'sawtooth', gain: 0.09 });
+    this.tone({ freq: 960, endFreq: 1280, duration: 0.16, type: 'triangle', gain: 0.11, delay: 0.07 });
+  }
+
+  // Shimmering power-up cue for tactical lifelines
+  lifeline() {
+    [523.25, 659.25, 880, 1174.66].forEach((f, idx) => {
+      this.tone({ freq: f, duration: 0.14, type: 'sine', gain: 0.08, delay: idx * 0.045 });
     });
+  }
+
+  // Crisp roulette peg click while spinning VIP wheel
+  wheelTick() {
+    this.tone({ freq: 760, endFreq: 320, duration: 0.032, type: 'triangle', gain: 0.075 });
   }
 
   match() {
@@ -84,8 +108,17 @@ class SoundEngine {
   }
 
   mismatch() {
-    this.tone({ freq: 370, endFreq: 310, duration: 0.16, type: 'sine', gain: 0.09 });
-    this.tone({ freq: 310, endFreq: 260, duration: 0.22, type: 'sine', gain: 0.09, delay: 0.11 });
+    this.tone({ freq: 370, endFreq: 280, duration: 0.16, type: 'sawtooth', gain: 0.07 });
+    this.tone({ freq: 280, endFreq: 210, duration: 0.22, type: 'sine', gain: 0.09, delay: 0.11 });
+  }
+
+  // Celebratory multi-chord winner fanfare
+  fanfare() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, idx) => {
+      this.tone({ freq: f, duration: 0.32, type: 'triangle', gain: 0.1, delay: idx * 0.08 });
+    });
+    this.tone({ freq: 1046.5, duration: 0.5, type: 'sine', gain: 0.09, delay: 0.36 });
   }
 
   pop() {

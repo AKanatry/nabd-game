@@ -3,8 +3,27 @@ import { VIP_ART_MAP } from '../data/qVip.js';
 import { KIDS_CAT_MAP } from '../data/qKids.js';
 import { ENG_CAT_MAP } from '../data/qEnglish.js';
 import { renderSpyPlay } from './screenSpy.js';
+import { renderTabooPlay } from './screenTaboo.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
+
+function renderLiveReactionDock() {
+  return `
+    <div class="reaction-bar is-compact" aria-label="تفاعلات مباشرة">
+      ${REACTIONS.map((r) => `
+        <button
+          type="button"
+          class="reaction-btn"
+          data-action="send-reaction"
+          data-reaction="${r.id}"
+          aria-label="${r.label}"
+          title="${r.label}"
+          style="color:${r.color}"
+        >${icon(r.icon, 17, 2.2)}</button>
+      `).join('')}
+    </div>
+  `;
+}
 
 function renderHearts(hearts = 3) {
   const n = Math.max(0, Math.min(3, hearts));
@@ -15,6 +34,7 @@ function renderHearts(hearts = 3) {
 
 export function renderPlay(state, store) {
   if (state.isSpy) return renderSpyPlay(state);
+  if (state.isTaboo) return renderTabooPlay(state);
   const q = store.currentQuestion;
   if (!q) return '';
 
@@ -187,11 +207,103 @@ function renderAnswerArea(state, store, q) {
   const myPlayer = state.players.find((p) => p.id === myId);
   const alreadyLocked = state.playMode === 'online' && state.answers[myId] !== undefined;
 
+  if (state.isSpectator) {
+    return `
+      <div class="panel stack-sm" style="text-align:center;border-color:rgba(168,85,247,0.4)">
+        <span class="pill is-violet" style="margin:0 auto">${icon('eye', 15)} <span>وضع الجمهور — مشاهدة حية</span></span>
+        <p class="hero-sub" style="margin:0">أرسل تفاعلاتك الحية لتشجيع الشلة، وستدخل كلاعب تلقائياً في الجولة القادمة!</p>
+      </div>
+      ${renderLiveReactionDock()}
+    `;
+  }
+
   if (myPlayer?.eliminated) {
     return `
       <div class="panel stack-sm" style="text-align:center;border-color:rgba(239,68,68,0.4)">
         <span class="pill is-crimson" style="margin:0 auto">${icon('skull', 15)} <span>نفدت قلوبك — وضع المشاهدة</span></span>
         <p class="hero-sub">شاهد بقية الشلة وهم يتنافسون على البقاء حتى إعلان البطل!</p>
+      </div>
+      ${renderLiveReactionDock()}
+    `;
+  }
+
+  // --- BUZZER MODE (أسرع إجابة / الجرس السريع) ---
+  if (state.gameMode === 'buzzer' && q.type === 'trivia') {
+    const holderId = state.buzzerHolder;
+    const lockedOut = state.buzzerLockedOut || [];
+    const options = store.getOptionsForQuestion(q);
+    const isEng = q.cat === 'english' || state.isEnglish;
+    const singleCol = options.length > 4 || options.some((o) => String(o.label || '').length > 36);
+
+    if (!holderId) {
+      if (state.playMode === 'local') {
+        return `
+          <div class="panel stack-sm" style="text-align:center">
+            <span class="pill is-gold" style="margin:0 auto">${icon('bell', 15)} <span>اضغط اسمك أولاً لخطف الجرس (نقاط مضاعفة!)</span></span>
+            <div class="grid-2">
+              ${state.players.map((p) => {
+                const blocked = lockedOut.includes(p.id);
+                return `
+                  <button
+                    type="button"
+                    class="buzzer-player-btn ${blocked ? 'is-locked' : ''}"
+                    style="--buzz-color:${safeColor(p.color)}"
+                    data-action="buzz-claim"
+                    data-player="${escapeHtml(p.id)}"
+                    ${blocked ? 'disabled' : ''}
+                  >
+                    ${icon('bell', 18)}
+                    <span>${escapeHtml(p.name)}${blocked ? ' (مُقفل)' : ''}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      const iAmLocked = lockedOut.includes(state.myId);
+      return `
+        <div class="panel stack-sm" style="text-align:center">
+          <button
+            type="button"
+            class="buzzer-slam-btn ${iAmLocked ? 'is-locked' : ''}"
+            data-action="buzz-claim"
+            data-player="${escapeHtml(state.myId)}"
+            ${iAmLocked ? 'disabled' : ''}
+          >
+            ${icon('bell', 30, 2.4)}
+            <span>${iAmLocked ? 'أخطأت (-50) — بانتظار البقية' : 'اضغط الجرس الآن!'}</span>
+            <small>${iAmLocked ? 'لا يمكنك الضغط مجدداً هذه الجولة' : 'أسرع ضغطة تخطف نقاط ×2 — الخطأ بخصم -50'}</small>
+          </button>
+        </div>
+        ${renderLiveReactionDock()}
+      `;
+    }
+
+    const holder = state.players.find((p) => p.id === holderId);
+    const canAnswer = state.playMode === 'local' || holderId === state.myId;
+    if (!canAnswer) {
+      return `
+        <div class="panel stack-sm" style="text-align:center;border-color:var(--accent-gold-border)">
+          <span class="pill is-gold" style="margin:0 auto">${icon('bell', 15)} <span>${escapeHtml(holder?.name || 'لاعب')} خطف الجرس!</span></span>
+          <p class="hero-sub" style="margin:0">بانتظار إجابته خلال ثوانٍ — لو أخطأ سيُفتح الجرس لك فوراً!</p>
+        </div>
+        ${renderLiveReactionDock()}
+      `;
+    }
+
+    return `
+      <div class="wildcard-strip" style="background:var(--accent-gold-soft);border-color:var(--accent-gold-border);color:var(--accent-gold-bright)">
+        ${icon('bell', 17)}
+        <span>الجرس لك يا ${escapeHtml(holder?.name || '')}! اختر الإجابة الصحيحة الآن (×2 نقاط)</span>
+      </div>
+      <div class="options-grid ${singleCol ? 'is-single-col' : ''}" ${isEng ? 'dir="ltr"' : ''}>
+        ${options.map((opt) => `
+          <button type="button" class="option-btn" data-action="buzz-answer" data-value="${escapeHtml(opt.id)}">
+            <span>${escapeHtml(opt.label)}</span>
+          </button>
+        `).join('')}
       </div>
     `;
   }
@@ -294,13 +406,41 @@ function renderAnswerArea(state, store, q) {
         `;
       }).join('')}
     </div>
+    ${state.playMode === 'online' ? renderLiveReactionDock() : ''}
+  `;
+}
+
+function renderVoteBars(q, res, store) {
+  if ((q.type !== 'who' && q.type !== 'poll') || !res?.tally) return '';
+  const entries = Object.entries(res.tally).sort((a, b) => b[1] - a[1]);
+  const totalVotes = entries.reduce((sum, [, c]) => sum + c, 0);
+  if (totalVotes === 0) return '';
+  return `
+    <div class="panel stack-xs" style="padding:14px">
+      <span class="field-label">توزيع أصوات الشلة (${totalVotes})</span>
+      ${entries.map(([key, count], idx) => {
+        const pct = Math.round((count / totalVotes) * 100);
+        const label = store.resolveLabel(q, key);
+        return `
+          <div class="vote-bar-row">
+            <div class="row-between" style="font-size:0.84rem">
+              <strong>${escapeHtml(label)}</strong>
+              <span class="tabular" style="color:${idx === 0 ? 'var(--accent-gold-bright)' : 'var(--text-secondary)'}">${pct}% (${count})</span>
+            </div>
+            <div class="vote-bar-track">
+              <div class="vote-bar-fill ${idx === 0 ? 'is-top' : ''}" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
   `;
 }
 
 function renderRevealArea(state, store, q) {
   const res = state.lastRoundResult;
   if (!res) return '';
-  const canAdvance = state.playMode === 'local' || state.role === 'host';
+  const canAdvance = !state.isSpectator && (state.playMode === 'local' || state.role === 'host');
   const isLast = state.currentIndex >= state.deck.length - 1;
   const myId = state.playMode === 'local' ? state.players[0]?.id : state.myId;
   const myOpenVote = state.openVotes[myId];
@@ -313,16 +453,19 @@ function renderRevealArea(state, store, q) {
         <span>${escapeHtml(res.headline)}</span>
       </div>
 
+      ${renderVoteBars(q, res, store)}
+
       <div class="answer-pill-grid">
         ${state.players.map((p) => {
-          const info = res.perPlayer?.[p.id] || { label: 'لم يجب', won: false, earned: 0 };
-          const canVoteOpen = q.type === 'open' && !myOpenVote && p.id !== myId && info.label !== 'لم يجب';
+          const info = res.perPlayer?.[p.id] || { label: 'لم يجب', won: false, earned: 0, penalty: 0 };
+          const canVoteOpen = !state.isSpectator && q.type === 'open' && !myOpenVote && p.id !== myId && info.label !== 'لم يجب';
           return `
             <div class="reveal-player-card ${info.won ? 'is-win' : ''}">
               <div class="row-between">
                 <strong style="font-size:0.84rem;color:${safeColor(p.color)}">${escapeHtml(p.name)}</strong>
                 <div style="display:flex;align-items:center;gap:4px">
                   ${info.lostHeart ? `<span class="pill is-crimson" style="padding:2px 6px;font-size:0.7rem">-1 قلب</span>` : ''}
+                  ${info.penalty > 0 ? `<span class="pill is-crimson tabular" style="padding:2px 6px;font-size:0.7rem">-${info.penalty}</span>` : ''}
                   ${info.earned > 0 ? `<span class="pill is-gold tabular" style="padding:2px 7px;font-size:0.72rem">+${info.earned}${info.doubled ? ' (×2)' : ''}</span>` : ''}
                 </div>
               </div>
@@ -369,11 +512,17 @@ function renderRevealArea(state, store, q) {
         `).join('')}
       </div>
 
-      <div class="row-between" style="gap:10px">
-        ${!state.isKids && !state.isEnglish ? `
+      <div class="row-between" style="gap:10px;flex-wrap:wrap">
+        ${!state.isSpectator && !state.isKids && !state.isEnglish && !state.isDaily ? `
           <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal">
             ${icon('plus', 15)}
             <span>سؤال من عندي</span>
+          </button>
+        ` : ''}
+        ${state.isVip ? `
+          <button type="button" class="btn btn-secondary btn-sm" data-action="open-vip-wheel">
+            ${icon('wheel', 15)}
+            <span>عجلة الأحكام</span>
           </button>
         ` : ''}
 

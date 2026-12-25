@@ -2,11 +2,26 @@ import { getPoolStats } from '../data/categories.js';
 import { VIP_VIBES, getVipPoolStats } from '../data/qVip.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
+import { MOST_LIKELY_CATS } from '../data/qMostLikely.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { renderCategoryPicker, renderDifficultyPicker, renderGameModePicker, renderTimerPicker } from './screenHome.js';
 import { renderSpyLobby } from './screenSpy.js';
+import { renderTabooLobby } from './screenTaboo.js';
+import { renderVipCustomQuestionsSection, renderVipWheelModal } from './screenVipTools.js';
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
+
+function renderSpectatorStrip(spectators = []) {
+  if (!spectators.length) return '';
+  return `
+    <div class="row-between" style="padding:8px 12px;border-radius:12px;background:var(--accent-violet-soft);border:1px solid rgba(168,85,247,0.3)">
+      <span class="pill is-violet">${icon('eye', 13)} <span>الجمهور (${spectators.length})</span></span>
+      <span style="font-size:0.78rem;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+        ${spectators.map((sp) => escapeHtml(sp.name)).join(' • ')}
+      </span>
+    </div>
+  `;
+}
 
 function renderTeamPill(p, isHost) {
   const isGold = p.team === 'gold';
@@ -27,6 +42,7 @@ function renderTeamPill(p, isHost) {
 
 export function renderLobby(state) {
   if (state.isSpy) return renderSpyLobby(state);
+  if (state.isTaboo) return renderTabooLobby(state);
   if (state.isVip) return renderVipLobby(state);
   if (state.isKids) return renderKidsLobby(state);
   if (state.isEnglish) return renderEnglishLobby(state);
@@ -100,15 +116,44 @@ export function renderLobby(state) {
                   </div>
                 </div>
                 ${state.gameMode === 'teams' ? renderTeamPill(p, isHost) : ''}
+                ${isHost && !p.isHost ? `
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    style="width:30px;height:30px"
+                    data-action="transfer-host"
+                    data-player="${escapeHtml(p.id)}"
+                    title="نقل القيادة إلى ${escapeHtml(p.name)}"
+                    aria-label="نقل القيادة"
+                  >${icon('crown', 14)}</button>
+                ` : ''}
               </div>
             `).join('')}
           </div>
+          ${renderSpectatorStrip(state.spectators)}
           ${state.gameMode === 'teams' && isHost ? `<span style="font-size:0.72rem;color:var(--text-muted)">اضغط على شارة الفريق بجانب أي لاعب لنقله بين الفريق القرمزي والذهبي.</span>` : ''}
         </div>
 
-        ${renderCategoryPicker(state.selectedCats, isHost)}
-        ${renderGameModePicker(state.gameMode, isHost, 'btn-primary')}
-        ${renderDifficultyPicker(state.difficulty, isHost, 'btn-primary')}
+        ${state.isMostLikely ? `
+          <div class="field">
+            <span class="field-label">تصنيف «مين فينا؟»</span>
+            <div class="grid-2">
+              ${MOST_LIKELY_CATS.map((c) => {
+                const active = state.mostLikelyCat === c.id;
+                return `
+                  <button type="button" class="cat-chip ${active ? 'is-selected' : ''}" data-action="select-ml-cat" data-cat="${c.id}" ${!isHost ? 'disabled' : ''}>
+                    <span style="color:${active ? '#d8b4fe' : 'var(--text-muted)'}">${icon(c.icon, 16)}</span>
+                    <span class="cat-title">${c.title}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : `
+          ${renderCategoryPicker(state.selectedCats, isHost)}
+          ${renderGameModePicker(state.gameMode, isHost, 'btn-primary')}
+          ${renderDifficultyPicker(state.difficulty, isHost, 'btn-primary')}
+        `}
         ${renderTimerPicker(state.customTimerSec, isHost, 'btn-primary')}
 
         <div class="row-between">
@@ -162,6 +207,7 @@ export function renderLobby(state) {
           `).join('')}
         </div>
       ` : ''}
+      ${state.showVipWheel ? renderVipWheelModal(state) : ''}
     </section>
   `;
 }
@@ -485,26 +531,62 @@ function renderVipLobby(state) {
           </div>
         </div>
 
-        <div class="field">
-          <span class="field-label">أقسام غرفة كبار الشخصيات</span>
-          <div class="grid-2">
-            ${VIP_VIBES.map((v) => {
-              const active = state.vipVibe === v.id;
-              return `
-                <button
-                  type="button"
-                  class="cat-chip ${active ? 'is-selected' : ''}"
-                  data-action="select-vip-vibe"
-                  data-vibe="${v.id}"
-                  ${!isHost ? 'disabled' : ''}
-                >
-                  <span style="color:${active ? 'var(--accent-gold-bright)' : 'var(--text-muted)'}">${icon(v.icon, 18)}</span>
-                  <span class="cat-title">${v.title}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
+        <div class="segmented" role="tablist" aria-label="نمط جلسة VIP">
+          <button
+            type="button"
+            class="segmented-btn ${state.vipMode !== 'compat' ? 'is-active' : ''}"
+            data-action="select-vip-mode"
+            data-mode="classic"
+            ${!isHost ? 'disabled' : ''}
+          >
+            ${icon('flame', 15)}
+            <span>أسئلة كبار الشخصيات</span>
+          </button>
+          <button
+            type="button"
+            class="segmented-btn ${state.vipMode === 'compat' ? 'is-active' : ''}"
+            data-action="select-vip-mode"
+            data-mode="compat"
+            ${!isHost ? 'disabled' : ''}
+          >
+            ${icon('heart', 15)}
+            <span>مقياس توافق الشريكين %</span>
+          </button>
         </div>
+
+        ${state.vipMode !== 'compat' ? `
+          <div class="field">
+            <span class="field-label">أقسام غرفة كبار الشخصيات</span>
+            <div class="grid-2">
+              ${VIP_VIBES.map((v) => {
+                const active = state.vipVibe === v.id;
+                return `
+                  <button
+                    type="button"
+                    class="cat-chip ${active ? 'is-selected' : ''}"
+                    data-action="select-vip-vibe"
+                    data-vibe="${v.id}"
+                    ${!isHost ? 'disabled' : ''}
+                  >
+                    <span style="color:${active ? 'var(--accent-gold-bright)' : 'var(--text-muted)'}">${icon(v.icon, 18)}</span>
+                    <span class="cat-title">${v.title}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+          ${isHost ? renderVipCustomQuestionsSection(state) : ''}
+        ` : `
+          <div class="panel" style="padding:12px;border-color:var(--accent-crimson-border);background:var(--accent-crimson-soft);text-align:center">
+            <strong style="color:var(--accent-gold-bright);font-size:0.92rem">مقياس توافق الشريكين 💘</strong>
+            <p style="margin:4px 0 0;font-size:0.78rem;color:var(--text-secondary)">يجيب كل شريك بسرّية عن نفس الأسئلة وتنكشف نسبة التوافق الحقيقية بينكما في النهاية!</p>
+          </div>
+        `}
+
+        <button type="button" class="btn btn-secondary" data-action="open-vip-wheel">
+          ${icon('wheel', 18)}
+          <span>عجلة الجرأة والأحكام السوداوية (VIP)</span>
+        </button>
 
         ${renderTimerPicker(state.customTimerSec, isHost, 'btn-gold')}
 
@@ -559,6 +641,7 @@ function renderVipLobby(state) {
           `).join('')}
         </div>
       ` : ''}
+      ${state.showVipWheel ? renderVipWheelModal(state) : ''}
     </section>
   `;
 }

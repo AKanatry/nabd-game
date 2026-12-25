@@ -37,6 +37,16 @@ import {
   Shield,
   Download,
   Scissors,
+  Bell,
+  Palette,
+  BarChart3,
+  Calendar,
+  Disc3,
+  Ban,
+  SkipForward,
+  ThumbsUp,
+  UserCheck,
+  ArrowRightLeft,
 } from 'lucide';
 
 const ICON_MAP = {
@@ -78,6 +88,16 @@ const ICON_MAP = {
   shield: Shield,
   download: Download,
   scissors: Scissors,
+  bell: Bell,
+  palette: Palette,
+  chart: BarChart3,
+  calendar: Calendar,
+  wheel: Disc3,
+  ban: Ban,
+  skip: SkipForward,
+  thumbsUp: ThumbsUp,
+  userCheck: UserCheck,
+  swap: ArrowRightLeft,
 };
 
 export function icon(name, size = 18, strokeWidth = 2.1, cls = '') {
@@ -97,8 +117,9 @@ export function icon(name, size = 18, strokeWidth = 2.1, cls = '') {
 
 export const REACTIONS = [
   { id: 'fire', label: 'نار', icon: 'flame', color: '#F43F5E' },
+  { id: 'laugh', label: 'هههه', icon: 'smile', color: '#38BDF8' },
   { id: 'crown', label: 'أسطورة', icon: 'crown', color: '#FBBF24' },
   { id: 'target', label: 'بالصميم', icon: 'target', color: '#10B981' },
-  { id: 'laugh', label: 'هههه', icon: 'smile', color: '#38BDF8' },
   { id: 'skull', label: 'قوية', icon: 'skull', color: '#A855F7' },
+  { id: 'clap', label: 'كفو', icon: 'thumbsUp', color: '#FB923C' },
 ];

@@ -76,14 +76,29 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
   let bigTitle = winner?.name || 'بطل الشلة';
   let subLine = `${winner?.score || 0} نقطة  •  ${state.history.length} جولات`;
 
-  if (state.gameMode === 'teams' && teamScores) {
+  if (state.isVip && state.vipMode === 'compat') {
+    const totalR = Math.max(1, state.history.length);
+    const matchedR = state.history.filter((h) => h.compatMatched).length;
+    const pct = Math.round((matchedR / totalR) * 100);
+    headline = 'مقياس توافق الشريكين (VIP)';
+    bigTitle = `${pct}% توافق!`;
+    subLine = `تطابق في ${matchedR} من ${totalR} جولات`;
+  } else if (state.isDaily && state.dailyResult) {
+    headline = 'تحدي اليوم العالمي — شلتنا';
+    bigTitle = `${state.dailyResult.correctCount} / ${state.dailyResult.total} صح`;
+    subLine = `${winner?.score || 0} نقطة  •  أعلى من ${state.dailyResult.percentile}%`;
+  } else if (state.gameMode === 'teams' && teamScores) {
     headline = 'بطل تحدي الفرق';
     if (teamScores.red > teamScores.gold) bigTitle = 'الفريق القرمزي';
     else if (teamScores.gold > teamScores.red) bigTitle = 'الفريق الذهبي';
     else bigTitle = 'تعادل تاريخي بين الفريقين!';
-    subLine = `القرمزي ${teamScores.red}  🆚  الذهبي ${teamScores.gold}`;
+    subLine = `القرمزي ${teamScores.red}  VS  الذهبي ${teamScores.gold}`;
+  } else if (state.gameMode === 'buzzer') {
+    headline = 'بطل الجرس السريع';
   } else if (state.gameMode === 'survival') {
     headline = 'الناجي الأخير في طور البقاء';
+  } else if (state.isMostLikely) {
+    headline = 'بطل «مين فينا؟»';
   } else if (state.isKids) {
     headline = 'بطل مغامرة الأطفال';
   } else if (state.isEnglish) {
@@ -127,6 +142,21 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
 
     y += 126;
   });
+
+  // MVP Highlights strip
+  const fastest = [...ranked]
+    .filter((p) => p.speedSamples > 0)
+    .sort((a, b) => a.totalSpeedMs / a.speedSamples - b.totalSpeedMs / b.speedSamples)[0];
+  const streakKing = [...ranked].sort((a, b) => (b.bestStreak || 0) - (a.bestStreak || 0))[0];
+  if (fastest || streakKing) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '700 28px Cairo, sans-serif';
+    const parts = [];
+    if (fastest) parts.push(`⚡ البرق: ${fastest.name}`);
+    if (streakKing && streakKing.bestStreak >= 2) parts.push(`🔥 السلسلة: ${streakKing.name} (${streakKing.bestStreak}×)`);
+    if (parts.length) ctx.fillText(parts.join('   •   '), 540, 1175);
+  }
 
   // Footer
   ctx.textAlign = 'center';

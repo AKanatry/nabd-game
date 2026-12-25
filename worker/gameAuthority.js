@@ -1,5 +1,5 @@
 // Authoritative Server-Side Match Engine inside Cloudflare Durable Object
-// Prevents even a malicious Host from forging scores, peeking answers, or rigging lifelines!
+// Prevents even a malicious Host from forging scores, peeking answers, rigging lifelines, or faking buzzer locks!
 
 const WILDCARDS = {
   double: { id: 'double', multiplier: 2, timeOverride: null },
@@ -14,6 +14,7 @@ function cleanStr(v, max = 140) {
 
 export function getServerQuestionTime(match, q) {
   if (!q) return match.customTimerSec || 15;
+  if (match.gameMode === 'buzzer' && q.type === 'trivia') return Math.max(14, match.customTimerSec || 16);
   if (match.customTimerSec > 0) {
     if (q.type === 'open') return Math.max(match.customTimerSec, 25);
     return match.customTimerSec;
@@ -41,6 +42,7 @@ export function sanitizeServerQuestion(q, idx = 0) {
     cat: cleanStr(q?.cat || 'general', 24),
     kidsCat: q?.kidsCat ? cleanStr(q.kidsCat, 24) : undefined,
     engCat: q?.engCat ? cleanStr(q.engCat, 24) : undefined,
+    mlCat: q?.mlCat ? cleanStr(q.mlCat, 24) : undefined,
     vibe: q?.vibe ? cleanStr(q.vibe, 24) : undefined,
     diff: ['easy', 'medium', 'hard'].includes(q?.diff) ? q.diff : undefined,
     type: allowedTypes.has(q?.type) ? q.type : 'trivia',
@@ -53,6 +55,7 @@ export function sanitizeServerQuestion(q, idx = 0) {
     artDesc: q?.artDesc ? cleanStr(q.artDesc, 160) : undefined,
     wildcard: q?.wildcard === 'double' || q?.wildcard === 'lightning' ? q.wildcard : null,
     isTieBreaker: Boolean(q?.isTieBreaker),
+    isCompat: Boolean(q?.isCompat),
   };
 }
 
@@ -73,18 +76,22 @@ export function initServerMatch(data) {
     streak: 0,
     bestStreak: 0,
     correctCount: 0,
+    clutchCount: 0,
     totalSpeedMs: 0,
     speedSamples: 0,
     spotlightCount: 0,
   }));
 
+  const allowedModes = ['classic', 'teams', 'survival', 'buzzer'];
   const match = {
     active: deck.length > 0 && players.length > 0,
-    gameMode: ['classic', 'teams', 'survival'].includes(data.gameMode) ? data.gameMode : 'classic',
+    gameMode: allowedModes.includes(data.gameMode) ? data.gameMode : 'classic',
     customTimerSec: Math.max(0, Math.min(60, Math.round(Number(data.customTimerSec) || 0))),
     isVip: Boolean(data.isVip),
     isKids: Boolean(data.isKids),
     isEnglish: Boolean(data.isEnglish),
+    isMostLikely: Boolean(data.isMostLikely),
+    isCompat: Boolean(data.isCompat),
     deck,
     players,
     currentIndex: 0,
@@ -94,10 +101,69 @@ export function initServerMatch(data) {
     answers: {},
     openVotes: {},
     personalDoubles: {},
+    buzzerHolder: null,
+    buzzerLockedOut: [],
+    buzzerDeadline: 0,
+    buzzerWinner: null,
+    buzzerPenalties: {},
     lastRoundResult: null,
   };
   match.roundDurationSec = getServerQuestionTime(match, deck[0]);
   return match;
+}
+
+export function claimServerBuzzer(match, actorId) {
+  if (!match || !match.active || match.phase !== 'question' || match.gameMode !== 'buzzer') return null;
+  const q = match.deck[match.currentIndex];
+  if (!q || q.type !== 'trivia') return null;
+  const player = match.players.find((p) => p.id === actorId);
+  if (!player || player.eliminated) return null;
+  if (match.buzzerHolder || (match.buzzerLockedOut || []).includes(actorId)) return null;
+
+  match.buzzerHolder = actorId;
+  match.buzzerDeadline = Date.now() + 7000;
+  return {
+    holderId: actorId,
+    holderName: player.name,
+    deadline: match.buzzerDeadline,
+    lockedOut: match.buzzerLockedOut || [],
+  };
+}
+
+export function submitServerBuzzerAnswer(match, actorId, rawValue) {
+  if (!match || !match.active || match.phase !== 'question' || match.gameMode !== 'buzzer') return null;
+  if (match.buzzerHolder !== actorId) return null;
+  const q = match.deck[match.currentIndex];
+  if (!q || q.type !== 'trivia') return null;
+
+  const val = String(rawValue ?? '');
+  const validOpts = new Set(q.options || []);
+  const cleanVal = validOpts.has(val) ? val : '';
+  const elapsedMs = Math.max(250, Date.now() - (match.roundStartedAt || Date.now()));
+  match.answers[actorId] = { value: cleanVal, timeMs: elapsedMs };
+
+  if (cleanVal && cleanVal === q.answer) {
+    match.buzzerWinner = actorId;
+    match.buzzerHolder = null;
+    match.buzzerDeadline = 0;
+    return { resolved: true, correct: true };
+  }
+
+  // Wrong or timed-out buzzer answer: -50 penalty and lock player out of this round's buzzer
+  match.buzzerPenalties = match.buzzerPenalties || {};
+  match.buzzerPenalties[actorId] = (match.buzzerPenalties[actorId] || 0) + 50;
+  match.buzzerLockedOut = [...new Set([...(match.buzzerLockedOut || []), actorId])];
+  match.buzzerHolder = null;
+  match.buzzerDeadline = 0;
+
+  const activeIds = match.players.filter((p) => !p.eliminated).map((p) => p.id);
+  const allLocked = activeIds.every((id) => match.buzzerLockedOut.includes(id));
+  return {
+    resolved: allLocked,
+    correct: false,
+    failedId: actorId,
+    lockedOut: match.buzzerLockedOut,
+  };
 }
 
 function resolveLabel(match, q, val) {
@@ -116,14 +182,21 @@ export function evaluateServerRound(match) {
   const mult = q.wildcard && WILDCARDS[q.wildcard] ? WILDCARDS[q.wildcard].multiplier : 1;
   const maxTimeMs = Math.max(5000, (match.roundDurationSec || 15) * 1000);
   const isSurvival = match.gameMode === 'survival' && !match.isVip;
+  const isBuzzer = match.gameMode === 'buzzer' && q.type === 'trivia';
 
   let winningKey = null;
   let headline = '';
   const tally = {};
+  let compatMatched = false;
 
   if (q.type === 'trivia') {
     winningKey = q.answer;
-    headline = `الإجابة الصحيحة: ${q.answer}`;
+    if (isBuzzer && match.buzzerWinner) {
+      const bw = match.players.find((p) => p.id === match.buzzerWinner);
+      headline = `🔔 ${bw?.name || 'بطل الجرس'} خطف الإجابة: ${q.answer}`;
+    } else {
+      headline = `الإجابة الصحيحة: ${q.answer}`;
+    }
   } else if (q.type === 'who' || q.type === 'poll') {
     for (const p of match.players) {
       if (p.eliminated) continue;
@@ -134,7 +207,14 @@ export function evaluateServerRound(match) {
     const topCount = counts.length ? Math.max(...counts) : 0;
     const topKeys = Object.keys(tally).filter((k) => tally[k] === topCount && topCount > 0);
     winningKey = topKeys;
-    if (topKeys.length === 1) {
+
+    if (q.isCompat || match.isCompat) {
+      const answeredVals = Object.values(answers).map((a) => a?.value).filter(Boolean);
+      compatMatched = answeredVals.length >= 2 && new Set(answeredVals).size === 1;
+      headline = compatMatched
+        ? `✨ تطابقت إجابتكما بالكامل! (${answeredVals[0]})`
+        : 'اختلفتما هذه الجولة — فرصة رائعة للتعارف أكثر!';
+    } else if (topKeys.length === 1) {
       headline = q.type === 'who'
         ? `الأغلبية اختارت: ${resolveLabel(match, q, topKeys[0])}`
         : `إجماع الشلة: ${topKeys[0]}`;
@@ -165,28 +245,44 @@ export function evaluateServerRound(match) {
     const val = ans?.value ?? '';
     let won = false;
     let earned = 0;
-    let spotlight = p.spotlightCount;
+    let spotlight = p.spotlightCount || 0;
+    let clutchHit = false;
 
     if (q.type === 'trivia') {
-      won = val === q.answer;
-      if (won) {
-        const speedRatio = Math.max(0, 1 - (ans.timeMs || maxTimeMs) / maxTimeMs);
-        const speedBonus = Math.round(speedRatio * 50);
-        const nextStreak = p.streak + 1;
-        const streakBonus = nextStreak >= 2 ? 25 * (nextStreak - 1) : 0;
-        earned = Math.round((100 + speedBonus + streakBonus) * mult);
+      if (isBuzzer) {
+        won = match.buzzerWinner === p.id;
+        if (won) {
+          const speedRatio = Math.max(0, 1 - (ans?.timeMs || maxTimeMs) / maxTimeMs);
+          earned = Math.round((220 + Math.round(speedRatio * 80)) * mult);
+        }
+      } else {
+        won = val === q.answer;
+        if (won) {
+          const speedRatio = Math.max(0, 1 - (ans.timeMs || maxTimeMs) / maxTimeMs);
+          const speedBonus = Math.round(speedRatio * 50);
+          const nextStreak = p.streak + 1;
+          const streakBonus = nextStreak >= 2 ? 25 * (nextStreak - 1) : 0;
+          earned = Math.round((100 + speedBonus + streakBonus) * mult);
+          if (maxTimeMs - (ans.timeMs || 0) <= 2500) clutchHit = true;
+        }
       }
     } else if (q.type === 'who' || q.type === 'poll') {
-      won = Array.isArray(winningKey) && winningKey.includes(val);
-      if (won) earned = Math.round(100 * mult);
-      if (q.type === 'who' && Array.isArray(winningKey) && winningKey.includes(p.id)) {
-        spotlight += 1;
+      if (q.isCompat || match.isCompat) {
+        won = compatMatched && Boolean(val);
+        if (won) earned = 120;
+      } else {
+        won = Array.isArray(winningKey) && winningKey.includes(val);
+        if (won) earned = Math.round(100 * mult);
+        if (q.type === 'who' && Array.isArray(winningKey) && winningKey.includes(p.id)) {
+          spotlight += 1;
+        }
       }
     } else {
       won = Boolean(val);
       if (won) earned = 50;
     }
 
+    const penalty = isBuzzer ? (match.buzzerPenalties?.[p.id] || 0) : 0;
     const personalMult = match.personalDoubles?.[p.id] ? 2 : 1;
     if (earned > 0 && personalMult > 1) earned *= personalMult;
 
@@ -200,11 +296,13 @@ export function evaluateServerRound(match) {
     }
 
     const nextStreak = won ? p.streak + 1 : 0;
+    const nextScore = Math.max(0, (p.score || 0) + earned - penalty);
     perPlayer[p.id] = {
       value: val,
       label: resolveLabel(match, q, val),
       won,
       earned,
+      penalty,
       doubled: personalMult > 1 && earned > 0,
       lostHeart,
       eliminated: nowEliminated,
@@ -214,12 +312,13 @@ export function evaluateServerRound(match) {
       ...p,
       hearts: nextHearts,
       eliminated: nowEliminated,
-      score: p.score + earned,
+      score: nextScore,
       streak: nextStreak,
-      bestStreak: Math.max(p.bestStreak, nextStreak),
-      correctCount: p.correctCount + (q.type === 'trivia' && won ? 1 : 0),
-      totalSpeedMs: p.totalSpeedMs + (won && ans?.timeMs ? ans.timeMs : 0),
-      speedSamples: p.speedSamples + (won && ans?.timeMs ? 1 : 0),
+      bestStreak: Math.max(p.bestStreak || 0, nextStreak),
+      correctCount: (p.correctCount || 0) + (q.type === 'trivia' && won ? 1 : 0),
+      clutchCount: (p.clutchCount || 0) + (clutchHit ? 1 : 0),
+      totalSpeedMs: (p.totalSpeedMs || 0) + (won && ans?.timeMs ? ans.timeMs : 0),
+      speedSamples: (p.speedSamples || 0) + (won && ans?.timeMs ? 1 : 0),
       spotlightCount: spotlight,
     };
   });
@@ -230,11 +329,15 @@ export function evaluateServerRound(match) {
     cat: q.cat,
     wildcard: q.wildcard,
     winningKey,
+    tally,
+    compatMatched,
     headline,
     perPlayer,
     serverVerified: true,
   };
   match.phase = 'reveal';
+  match.buzzerHolder = null;
+  match.buzzerDeadline = 0;
   match.lastRoundResult = result;
   return result;
 }

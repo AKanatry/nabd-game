@@ -91,7 +91,11 @@ export class PeerRoom {
   }
 
   _stampEnvelope(payloadObj) {
-    if (payloadObj._sys === 'CLOSE_ROOM' || payloadObj._sys === 'LEAVE') {
+    if (
+      payloadObj._sys === 'CLOSE_ROOM' ||
+      payloadObj._sys === 'LEAVE' ||
+      payloadObj._sys === 'LEAVE_KEEP_ROOM'
+    ) {
       return JSON.stringify(payloadObj);
     }
     this._seq += 1;
@@ -319,12 +323,14 @@ export class PeerRoom {
     }
   }
 
-  destroy(closeRoomIfHost = true) {
+  destroy(closeRoomIfHost = true, migrateIfHost = false) {
     this._intentionalClose = true;
     this._clearTimers();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
-        if (this.role === 'host' && closeRoomIfHost) {
+        if (this.role === 'host' && migrateIfHost && !this.isVip) {
+          this.ws.send(JSON.stringify({ _sys: 'LEAVE_KEEP_ROOM' }));
+        } else if (this.role === 'host' && closeRoomIfHost) {
           this.ws.send(JSON.stringify({ _sys: 'CLOSE_ROOM' }));
         } else if (this.role === 'guest') {
           this.ws.send(JSON.stringify({ _sys: 'LEAVE' }));

@@ -1,66 +1,129 @@
 import { REACTIONS, icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
 
+function getCompatTier(pct) {
+  if (pct >= 85) return { label: 'توأم روح حقيقي 💘', desc: 'تطابق استثنائي في الذوق والمشاعر والتفاصيل!' };
+  if (pct >= 65) return { label: 'كيمياء نارية 🔥', desc: 'انسجام قوي جداً وتفاهم واضح بينكما!' };
+  if (pct >= 45) return { label: 'انسجام جميل ✨', desc: 'نقاط التقاء رائعة مع اختلافات ممتعة تكمل بعضكما!' };
+  return { label: 'عالم من المفاجآت 🌙', desc: 'اختلافات مثيرة تفتح باباً لسهرات اكتشاف جديدة!' };
+}
+
 export function renderSummary(state, store) {
   const ranked = store.getRankedPlayers();
   const winner = ranked[0];
-  const canRestart = state.playMode === 'local' || state.role === 'host';
+  const canRestart = !state.isSpectator && (state.playMode === 'local' || state.role === 'host');
   const isTeams = state.gameMode === 'teams' && !state.isVip;
   const isSurvival = state.gameMode === 'survival' && !state.isVip;
+  const isBuzzer = state.gameMode === 'buzzer' && !state.isVip;
+  const isCompat = state.isVip && state.vipMode === 'compat';
   const teamScores = isTeams ? store.getTeamScores() : null;
   const winningTeamText = isTeams
     ? (teamScores.red > teamScores.gold ? 'الفريق القرمزي' : teamScores.gold > teamScores.red ? 'الفريق الذهبي' : 'تعادل الفريقين!')
     : '';
-  const titleBadge = isTeams
-    ? 'بطل تحدي الفرق'
-    : isSurvival
-      ? 'الناجي الأخير في طور البقاء'
-      : state.isKids
-        ? 'بطل مغامرة الأطفال'
-        : state.isEnglish
-          ? 'English Trivia Champion'
-          : 'زعيم الشلة لهذه الجلسة';
 
-  // Compute fun group awards
+  const totalRounds = Math.max(1, state.history.length);
+  const compatMatches = isCompat ? state.history.filter((h) => h.compatMatched).length : 0;
+  const compatPct = isCompat ? Math.round((compatMatches / totalRounds) * 100) : 0;
+  const compatTier = isCompat ? getCompatTier(compatPct) : null;
+
+  const titleBadge = isCompat
+    ? 'نتيجة مقياس التوافق (VIP)'
+    : state.isDaily
+      ? 'تحدي اليوم العالمي'
+      : state.isMostLikely
+        ? 'نتائج «مين فينا؟»'
+        : isBuzzer
+          ? 'بطل الجرس السريع'
+          : isTeams
+            ? 'بطل تحدي الفرق'
+            : isSurvival
+              ? 'الناجي الأخير في طور البقاء'
+              : state.isKids
+                ? 'بطل مغامرة الأطفال'
+                : state.isEnglish
+                  ? 'English Trivia Champion'
+                  : 'زعيم الشلة لهذه الجلسة';
+
+  // Rich dynamic MVP awards
   const fastest = [...ranked]
     .filter((p) => p.speedSamples > 0)
     .sort((a, b) => a.totalSpeedMs / a.speedSamples - b.totalSpeedMs / b.speedSamples)[0];
+  const sniper = [...ranked]
+    .filter((p) => p.correctCount > 0)
+    .sort((a, b) => b.correctCount - a.correctCount)[0];
   const streakKing = [...ranked].sort((a, b) => b.bestStreak - a.bestStreak)[0];
-  const spotlightStar = [...ranked].sort((a, b) => b.spotlightCount - a.spotlightCount)[0];
+  const clutchHero = [...ranked].sort((a, b) => (b.clutchCount || 0) - (a.clutchCount || 0))[0];
+  const spotlightStar = [...ranked].sort((a, b) => (b.spotlightCount || 0) - (a.spotlightCount || 0))[0];
 
   const top3 = [ranked[1] || null, ranked[0] || null, ranked[2] || null];
+  const rewards = state.lastMatchRewards;
 
   return `
     <section class="screen" aria-label="نتائج شلتنا">
       <div class="panel stack-md">
         <div class="hero-header">
-          <span class="pill ${state.isKids ? 'is-kids' : state.isEnglish ? 'is-eng' : 'is-gold'}">
-            ${icon(isTeams ? 'shield' : isSurvival ? 'heart' : state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
+          <span class="pill ${state.isDaily ? 'is-live' : state.isKids ? 'is-kids' : state.isEnglish ? 'is-eng' : 'is-gold'}">
+            ${icon(isCompat ? 'heart' : state.isDaily ? 'calendar' : isBuzzer ? 'bell' : isTeams ? 'shield' : isSurvival ? 'heart' : state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
             <span>${titleBadge}</span>
           </span>
-          <h1 class="hero-title"><span>${escapeHtml(isTeams ? winningTeamText : (winner?.name || 'بطل الشلة'))}</span></h1>
+          <h1 class="hero-title">
+            <span>${escapeHtml(isCompat ? `${compatPct}% توافق!` : isTeams ? winningTeamText : (winner?.name || 'بطل الشلة'))}</span>
+          </h1>
           <p class="hero-sub tabular">
-            ${isTeams
-              ? `القرمزي ${teamScores.red} نقطة — الذهبي ${teamScores.gold} نقطة`
-              : `جمع ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!`}
+            ${isCompat
+              ? `${compatTier.label} — تطابقت إجابتكما في ${compatMatches} من أصل ${totalRounds} أسئلة!`
+              : isTeams
+                ? `القرمزي ${teamScores.red} نقطة — الذهبي ${teamScores.gold} نقطة`
+                : `جمع ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!`}
           </p>
         </div>
 
-        ${isTeams && teamScores ? `
-          <div class="team-scoreboard">
-            <div class="team-score-pill is-red-team">
-              <span>الفريق القرمزي</span>
-              <strong class="tabular">${teamScores.red}</strong>
+        ${isCompat ? `
+          <div class="compat-meter-box">
+            <div class="compat-ring" style="--compat-pct:${compatPct}%">
+              <div class="compat-ring-inner">
+                <strong class="tabular">${compatPct}%</strong>
+                <span>${compatMatches}/${totalRounds} تطابق</span>
+              </div>
             </div>
-            <span style="font-size:0.8rem;color:var(--text-muted);font-weight:900">VS</span>
-            <div class="team-score-pill is-gold-team">
-              <span>الفريق الذهبي</span>
-              <strong class="tabular">${teamScores.gold}</strong>
-            </div>
+            <p style="margin:6px 0 0;font-size:0.86rem;color:var(--text-secondary);text-align:center">${compatTier.desc}</p>
           </div>
         ` : ''}
 
-        ${ranked.length >= 2 ? `
+        ${state.isDaily && state.dailyResult ? `
+          <div class="panel stack-sm" style="text-align:center;border-color:var(--status-success-border);background:var(--status-success-soft)">
+            <div style="font-size:1.45rem;letter-spacing:2px">${(state.dailyResult.pattern || []).map((ok) => (ok ? '🟩' : '🟥')).join('')}</div>
+            <strong class="tabular">نتيجتك أعلى من ${state.dailyResult.percentile}% من لاعبي اليوم! 🔥 سلسلتك: ${state.dailyResult.streak || 1} يوم</strong>
+            <button type="button" class="btn btn-gold btn-sm" style="margin:0 auto" data-action="share-daily-result">
+              ${icon('copy', 15)} <span>نسخ نتيجة تحدي اليوم للمشاركة</span>
+            </button>
+          </div>
+        ` : ''}
+
+        ${rewards ? `
+          <div class="row-between" style="padding:10px 14px;border-radius:14px;background:var(--accent-gold-soft);border:1px solid var(--accent-gold-border);flex-wrap:wrap;gap:8px">
+            <span class="pill is-gold tabular">${icon('sparkles', 14)} <span>+${rewards.earnedXp} XP لملفك</span></span>
+            ${rewards.newlyUnlocked?.length ? `
+              <span style="font-size:0.8rem;color:var(--accent-gold-bright);font-weight:700">
+                وسام جديد: ${rewards.newlyUnlocked.map((b) => b.title).join('، ')} 🏆
+              </span>
+            ` : `
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:4px 10px" data-action="open-stats-modal">
+                <span>عرض ملفك ورتبتك</span>
+              </button>
+            `}
+          </div>
+        ` : ''}
+
+        ${isTeams && teamScores ? `
+          <div class="team-scoreboard">
+            <div class="team-score-pill is-red-team"><span>الفريق القرمزي</span><strong class="tabular">${teamScores.red}</strong></div>
+            <span style="font-size:0.8rem;color:var(--text-muted);font-weight:900">VS</span>
+            <div class="team-score-pill is-gold-team"><span>الفريق الذهبي</span><strong class="tabular">${teamScores.gold}</strong></div>
+          </div>
+        ` : ''}
+
+        ${!isCompat && ranked.length >= 2 ? `
           <div class="podium-grid">
             ${top3.map((p, slot) => {
               const rank = slot === 1 ? 1 : (slot === 0 ? 2 : 3);
@@ -78,26 +141,34 @@ export function renderSummary(state, store) {
           </div>
         ` : ''}
 
-        <div class="grid-3">
-          <div class="reveal-player-card" style="text-align:center;align-items:center">
-            <span style="color:var(--accent-gold-bright)">${icon('zap', 18)}</span>
-            <span class="field-label" style="font-size:0.74rem">أسرع أصبع</span>
-            <strong style="font-size:0.86rem">${escapeHtml(fastest?.name || '—')}</strong>
-            ${fastest ? `<span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${(fastest.totalSpeedMs / fastest.speedSamples / 1000).toFixed(1)}ث</span>` : ''}
+        ${!isCompat ? `
+          <div class="grid-2">
+            <div class="reveal-player-card" style="text-align:center;align-items:center">
+              <span style="color:var(--accent-gold-bright)">${icon('zap', 18)}</span>
+              <span class="field-label" style="font-size:0.74rem">⚡ البرق (أسرع مجيب)</span>
+              <strong style="font-size:0.86rem">${escapeHtml(fastest?.name || '—')}</strong>
+              ${fastest ? `<span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${(fastest.totalSpeedMs / fastest.speedSamples / 1000).toFixed(1)}ث</span>` : ''}
+            </div>
+            <div class="reveal-player-card" style="text-align:center;align-items:center">
+              <span style="color:var(--status-success)">${icon('target', 18)}</span>
+              <span class="field-label" style="font-size:0.74rem">🎯 القنّاص (أعلى دقة)</span>
+              <strong style="font-size:0.86rem">${escapeHtml(sniper?.name || winner?.name || '—')}</strong>
+              <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${sniper ? `${Math.round((sniper.correctCount / totalRounds) * 100)}% دقة` : `${winner?.score || 0} نقطة`}</span>
+            </div>
+            <div class="reveal-player-card" style="text-align:center;align-items:center">
+              <span style="color:var(--accent-crimson-hover)">${icon('flame', 18)}</span>
+              <span class="field-label" style="font-size:0.74rem">🔥 ملك السلسلة</span>
+              <strong style="font-size:0.86rem">${escapeHtml(streakKing?.name || '—')}</strong>
+              <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${streakKing?.bestStreak || 0} متتالية</span>
+            </div>
+            <div class="reveal-player-card" style="text-align:center;align-items:center">
+              <span style="color:var(--accent-violet)">${icon('sparkles', 18)}</span>
+              <span class="field-label" style="font-size:0.74rem">${clutchHero?.clutchCount ? '🍀 المحظوظ (آخر ثانية)' : '😈 نجم الأضواء'}</span>
+              <strong style="font-size:0.86rem">${escapeHtml((clutchHero?.clutchCount ? clutchHero.name : (spotlightStar?.spotlightCount ? spotlightStar.name : winner?.name)) || '—')}</strong>
+              <span style="font-size:0.72rem;color:var(--text-muted)">${clutchHero?.clutchCount ? `${clutchHero.clutchCount} حاسمة` : 'الأكثر حضوراً'}</span>
+            </div>
           </div>
-          <div class="reveal-player-card" style="text-align:center;align-items:center">
-            <span style="color:var(--accent-crimson-hover)">${icon('flame', 18)}</span>
-            <span class="field-label" style="font-size:0.74rem">ملك السلسلة</span>
-            <strong style="font-size:0.86rem">${escapeHtml(streakKing?.name || '—')}</strong>
-            <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${streakKing?.bestStreak || 0} متتالية</span>
-          </div>
-          <div class="reveal-player-card" style="text-align:center;align-items:center">
-            <span style="color:var(--status-success)">${icon('sparkles', 18)}</span>
-            <span class="field-label" style="font-size:0.74rem">نجم الشلة</span>
-            <strong style="font-size:0.86rem">${escapeHtml((spotlightStar?.spotlightCount ? spotlightStar.name : winner?.name) || '—')}</strong>
-            <span style="font-size:0.72rem;color:var(--text-muted)">الأكثر حضوراً</span>
-          </div>
-        </div>
+        ` : ''}
 
         <div class="stack-xs">
           ${ranked.map((p, idx) => `
@@ -135,16 +206,16 @@ export function renderSummary(state, store) {
             ${icon('download', 18)}
             <span>مشاركة / حفظ بطاقة الفوز (صورة)</span>
           </button>
-          ${canRestart ? `
+          ${canRestart && !state.isDaily ? `
             <button type="button" class="btn btn-primary" data-action="rematch">
               ${icon('replay', 18)}
-              <span>جلسة جديدة بأسئلة جديدة كلياً</span>
+              <span>تحدي الثأر الفوري (بأسئلة جديدة كلياً)</span>
             </button>
-          ` : `
+          ` : (!state.isDaily ? `
             <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
-              <span>بانتظار قائد الغرفة يبدأ جلسة جديدة...</span>
+              <span>بانتظار قائد الغرفة يبدأ جولة الثأر...</span>
             </div>
-          `}
+          ` : '')}
           ${state.playMode === 'online' && state.role === 'host' ? `
             <button type="button" class="btn btn-secondary" data-action="back-lobby">
               <span>تغيير التصنيفات بالغرفة</span>
