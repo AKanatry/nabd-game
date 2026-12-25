@@ -29,17 +29,28 @@ export const CAROUSEL_MODES = [
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g stroke="currentColor" stroke-linecap="square" fill="none">
-          <circle cx="90" cy="56" r="24" stroke-width="2.2" />
-          <circle cx="90" cy="56" r="11" fill="currentColor" fill-opacity="0.18" stroke-width="1.6" />
-          <line x1="90" y1="8" x2="90" y2="24" stroke-width="2.4" />
-          <line x1="90" y1="88" x2="90" y2="104" stroke-width="2.4" />
-          <line x1="42" y1="56" x2="58" y2="56" stroke-width="2.4" />
-          <line x1="122" y1="56" x2="138" y2="56" stroke-width="2.4" />
-          <line x1="56" y1="22" x2="67" y2="33" stroke-width="1.8" opacity="0.75" />
-          <line x1="113" y1="79" x2="124" y2="90" stroke-width="1.8" opacity="0.75" />
-          <line x1="124" y1="22" x2="113" y2="33" stroke-width="1.8" opacity="0.75" />
-          <line x1="67" y1="79" x2="56" y2="90" stroke-width="1.8" opacity="0.75" />
-          <path d="M 18 56 A 72 72 0 0 1 162 56" stroke-width="1" stroke-dasharray="4 6" opacity="0.45" />
+          <!-- Outer slowly rotating concentric orbital ring + pulsing spark ticks -->
+          <g class="kc-orbit-outer">
+            <circle cx="90" cy="56" r="44" stroke-width="1.25" stroke-dasharray="6 6" opacity="0.58" />
+            <polygon class="kc-orbit-spark s1" points="90,8 93,12 90,16 87,12" fill="currentColor" stroke="none" />
+            <polygon class="kc-orbit-spark s2" points="134,53 138,56 134,59 130,56" fill="currentColor" stroke="none" />
+            <polygon class="kc-orbit-spark s3" points="90,96 93,100 90,104 87,100" fill="currentColor" stroke="none" />
+            <polygon class="kc-orbit-spark s4" points="46,53 50,56 46,59 42,56" fill="currentColor" stroke="none" />
+          </g>
+          <!-- Inner counter-rotating concentric orbital ring + spark ticks -->
+          <g class="kc-orbit-inner">
+            <circle cx="90" cy="56" r="32" stroke-width="1.4" stroke-dasharray="14 6 3 6" opacity="0.82" />
+            <rect class="kc-orbit-spark s2" x="111" y="31" width="4" height="4" transform="rotate(45 113 33)" fill="currentColor" stroke="none" />
+            <rect class="kc-orbit-spark s4" x="65" y="77" width="4" height="4" transform="rotate(45 67 79)" fill="currentColor" stroke="none" />
+          </g>
+          <!-- Minimalist geometric sun / planet center -->
+          <circle cx="90" cy="56" r="18" stroke-width="2.1" fill="currentColor" fill-opacity="0.14" />
+          <ellipse cx="90" cy="56" rx="18" ry="7" stroke-width="1.2" opacity="0.65" />
+          <circle cx="90" cy="56" r="6.5" fill="currentColor" stroke="none" />
+          <line x1="90" y1="28" x2="90" y2="34" stroke-width="2" opacity="0.9" />
+          <line x1="90" y1="78" x2="90" y2="84" stroke-width="2" opacity="0.9" />
+          <line x1="62" y1="56" x2="68" y2="56" stroke-width="2" opacity="0.9" />
+          <line x1="112" y1="56" x2="118" y2="56" stroke-width="2" opacity="0.9" />
         </g>
       </svg>
     `,
@@ -110,17 +121,24 @@ export const CAROUSEL_MODES = [
     `,
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
+        <!-- Broadcast audio meter baseline & dB guide rails -->
+        <line x1="18" y1="56" x2="162" y2="56" stroke="currentColor" stroke-width="1" stroke-dasharray="3 5" opacity="0.34" />
+        <line x1="22" y1="94" x2="158" y2="94" stroke="currentColor" stroke-width="1.1" opacity="0.42" />
         <g fill="currentColor">
-          <rect class="kc-wave-bar b1" x="34" y="42" width="7" height="28" rx="3" opacity="0.55" />
-          <rect class="kc-wave-bar b2" x="49" y="28" width="7" height="56" rx="3" opacity="0.8" />
-          <rect class="kc-wave-bar b3" x="64" y="18" width="7" height="76" rx="3" />
-          <rect class="kc-wave-bar b4" x="79" y="34" width="7" height="44" rx="3" opacity="0.7" />
-          <rect class="kc-wave-bar b5" x="94" y="22" width="7" height="68" rx="3" />
-          <rect class="kc-wave-bar b6" x="109" y="36" width="7" height="40" rx="3" opacity="0.75" />
-          <rect class="kc-wave-bar b7" x="124" y="26" width="7" height="60" rx="3" opacity="0.9" />
-          <rect class="kc-wave-bar b8" x="139" y="44" width="7" height="24" rx="3" opacity="0.5" />
+          <rect class="kc-wave-bar b1"  x="24"  y="40" width="6.5" height="32" rx="2.5" />
+          <rect class="kc-wave-bar b2"  x="36"  y="26" width="6.5" height="60" rx="2.5" />
+          <rect class="kc-wave-bar b3"  x="48"  y="16" width="6.5" height="80" rx="2.5" />
+          <rect class="kc-wave-bar b4"  x="60"  y="32" width="6.5" height="48" rx="2.5" />
+          <rect class="kc-wave-bar b5"  x="72"  y="20" width="6.5" height="72" rx="2.5" />
+          <rect class="kc-wave-bar b6"  x="84"  y="12" width="6.5" height="88" rx="2.5" />
+          <rect class="kc-wave-bar b7"  x="96"  y="24" width="6.5" height="64" rx="2.5" />
+          <rect class="kc-wave-bar b8"  x="108" y="34" width="6.5" height="44" rx="2.5" />
+          <rect class="kc-wave-bar b9"  x="120" y="18" width="6.5" height="76" rx="2.5" />
+          <rect class="kc-wave-bar b10" x="132" y="28" width="6.5" height="56" rx="2.5" />
+          <rect class="kc-wave-bar b11" x="144" y="42" width="6.5" height="28" rx="2.5" />
         </g>
-        <line x1="36" y1="96" x2="144" y2="16" stroke="currentColor" stroke-width="3" stroke-linecap="square" opacity="0.95" />
+        <!-- Crisp broadcast mute/forbidden slash -->
+        <line x1="30" y1="96" x2="150" y2="16" stroke="currentColor" stroke-width="2.8" stroke-linecap="square" opacity="0.92" />
       </svg>
     `,
   },
@@ -152,15 +170,26 @@ export const CAROUSEL_MODES = [
     svg: `
       <svg viewBox="0 0 180 112" class="kc-art-svg" aria-hidden="true">
         <g fill="none" stroke="currentColor">
-          <circle cx="90" cy="56" r="42" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.65" />
-          <circle cx="90" cy="56" r="28" stroke-width="2" />
-          <circle cx="90" cy="56" r="12" stroke-width="2" />
-          <circle cx="90" cy="56" r="3.5" fill="currentColor" />
-          <path class="kc-radar-sweep" d="M 90 56 L 90 14 A 42 42 0 0 1 128 38 Z" fill="currentColor" fill-opacity="0.22" stroke="none" />
-          <line x1="36" y1="56" x2="54" y2="56" stroke-width="2" />
-          <line x1="126" y1="56" x2="144" y2="56" stroke-width="2" />
-          <line x1="90" y1="6" x2="90" y2="20" stroke-width="2" />
-          <line x1="90" y1="92" x2="90" y2="106" stroke-width="2" />
+          <!-- Expanding sonar pulse rings (scale 0.6 -> 1.4, opacity 0.7 -> 0) -->
+          <circle class="kc-radar-pulse p1" cx="90" cy="56" r="34" stroke-width="1.8" />
+          <circle class="kc-radar-pulse p2" cx="90" cy="56" r="34" stroke-width="1.4" />
+          <!-- Static concentric radar target rings -->
+          <circle cx="90" cy="56" r="42" stroke-width="1.4" stroke-dasharray="5 5" opacity="0.62" />
+          <circle cx="90" cy="56" r="27" stroke-width="1.7" opacity="0.82" />
+          <circle cx="90" cy="56" r="12" stroke-width="1.9" />
+          <circle cx="90" cy="56" r="3.5" fill="currentColor" stroke="none" />
+          <!-- Slowly sweeping radar scan beam + trailing wedge -->
+          <g class="kc-radar-sweep">
+            <path d="M 90 56 L 90 14 A 42 42 0 0 1 128 38 Z" fill="currentColor" fill-opacity="0.24" stroke="none" />
+            <line x1="90" y1="56" x2="90" y2="14" stroke-width="2.2" stroke-linecap="square" />
+          </g>
+          <!-- Subtle blinking target blip -->
+          <circle class="kc-radar-blip" cx="111" cy="39" r="3" fill="currentColor" stroke="none" />
+          <!-- Tactical crosshair ticks -->
+          <line x1="34" y1="56" x2="52" y2="56" stroke-width="2" />
+          <line x1="128" y1="56" x2="146" y2="56" stroke-width="2" />
+          <line x1="90" y1="5" x2="90" y2="19" stroke-width="2" />
+          <line x1="90" y1="93" x2="90" y2="107" stroke-width="2" />
         </g>
       </svg>
     `,
