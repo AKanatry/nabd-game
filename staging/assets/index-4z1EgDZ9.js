@@ -1285,9 +1285,9 @@ ${s}
         </svg>
 
         <div class="kc-track" id="kc-track">
-          ${Gt.map((s,a)=>{const n=s.id==="daily"&&t?`مكتمل اليوم — سلسلتك ${e.currentStreak} يوم`:s.subtitle;return`
+          ${Gt.map((s,a)=>{const n=s.id==="daily"&&t?`مكتمل اليوم — سلسلتك ${e.currentStreak} يوم`:s.subtitle,o=s.id==="daily"||s.id==="spy"||s.id==="vip"?"is-icon-spin":"is-icon-slide";return`
               <article
-                class="kc-card ${s.themeClass}"
+                class="kc-card ${s.themeClass} ${o}"
                 data-kc-index="${a}"
                 data-kc-action="${s.action}"
                 role="group"
@@ -1295,59 +1295,65 @@ ${s}
               >
                 <div class="kc-card-scene">
                   <div class="kc-card-inner">
-                    <!-- Layer 1 (Back): Matte dark recessed base + parallax geometric vector pattern -->
-                    <div class="kc-layer-back" aria-hidden="true">
-                      <div class="kc-back-pattern">${s.patternSvg}</div>
-                      <div class="kc-back-vignette"></div>
-                    </div>
-
-                    <!-- Layer 2 (Frame): Crisp matte dark hollow punch-card frame with 1px border & tear-line -->
-                    <div class="kc-layer-frame" aria-hidden="true">
-                      <span class="kc-border-shimmer"></span>
-                      <span class="kc-ticket-tear"></span>
-                      <span class="kc-frame-corner tl"></span>
-                      <span class="kc-frame-corner tr"></span>
-                      <span class="kc-frame-corner bl"></span>
-                      <span class="kc-frame-corner br"></span>
-                      <div class="kc-frame-sheen"></div>
-                    </div>
-
-                    <!-- Layer 3 (Front): Floating icon, title & UI accents suspended above surface -->
-                    <div class="kc-layer-front">
-                      <div class="kc-card-top">
-                        <span class="kc-status-badge tabular">
-                          <span class="kc-status-dot" aria-hidden="true"></span>
-                          <span>${m(s.statusBadge)}</span>
-                        </span>
-                        <span class="kc-accent-rail kc-float-breathe-line" style="--float-delay:${(a*.42).toFixed(2)}s" aria-hidden="true"></span>
-                        <span class="kc-card-tag">${m(s.id==="daily"&&t?"مكتمل ✓":s.tag)}</span>
+                    <!-- Bottom / Back Plate: Contrasting Rich Colored Mechanical Sliding Drawer -->
+                    <div class="kc-mech-drawer">
+                      <div class="kc-drawer-rail" aria-hidden="true">
+                        <span class="kc-drawer-grip"></span>
+                        <span class="kc-drawer-meta">${m(s.metaStrip)}</span>
                       </div>
-                      <div class="kc-art-frame">
-                        <div class="kc-icon-parallax">
-                          <div class="kc-icon-bounce">
-                            <div class="kc-float-breathe" style="--float-delay:${(a*.37).toFixed(2)}s">
-                              ${s.svg}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="kc-card-body">
-                        <h3 class="kc-card-title">${m(s.title)}</h3>
-                        <p class="kc-card-sub">${m(n)}</p>
-                      </div>
+                      <p class="kc-card-sub">${m(n)}</p>
                       <button
                         type="button"
                         class="kc-card-cta"
                         data-action="${s.action}"
                       >
-                        <span>${m(s.cta)}</span>
+                        <span>ابدأ التحدي</span>
                         <span aria-hidden="true">←</span>
                       </button>
+                    </div>
 
-                      <!-- Hover-Revealed Compact Ticket Metadata Stub Strip (zero layout shift) -->
-                      <div class="kc-ticket-meta" aria-hidden="true">
-                        <span class="kc-meta-code">${s.indexLabel}</span>
-                        <span class="kc-meta-text">${m(s.metaStrip)}</span>
+                    <!-- Top / Front Plate: Clean Matte Dark Architectural Cover (Title + Icon) -->
+                    <div class="kc-mech-cover">
+                      <div class="kc-layer-back" aria-hidden="true">
+                        <div class="kc-back-pattern">${s.patternSvg}</div>
+                        <div class="kc-back-vignette"></div>
+                      </div>
+
+                      <div class="kc-layer-frame" aria-hidden="true">
+                        <span class="kc-border-shimmer"></span>
+                        <span class="kc-frame-corner tl"></span>
+                        <span class="kc-frame-corner tr"></span>
+                        <span class="kc-frame-corner bl"></span>
+                        <span class="kc-frame-corner br"></span>
+                        <div class="kc-frame-sheen"></div>
+                      </div>
+
+                      <div class="kc-layer-front">
+                        <div class="kc-card-top">
+                          <span class="kc-status-badge tabular">
+                            <span class="kc-status-dot" aria-hidden="true"></span>
+                            <span>${m(s.statusBadge)}</span>
+                          </span>
+                          <span class="kc-accent-rail kc-float-breathe-line" style="--float-delay:${(a*.42).toFixed(2)}s" aria-hidden="true"></span>
+                          <span class="kc-card-tag">${m(s.id==="daily"&&t?"مكتمل ✓":s.tag)}</span>
+                        </div>
+
+                        <div class="kc-art-frame">
+                          <div class="kc-icon-parallax">
+                            <div class="kc-icon-mech">
+                              <div class="kc-float-breathe" style="--float-delay:${(a*.37).toFixed(2)}s">
+                                ${s.svg}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="kc-card-body">
+                          <h3 class="kc-card-title">${m(s.title)}</h3>
+                          <div class="kc-cover-latch" aria-hidden="true">
+                            <span></span>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1368,7 +1374,7 @@ ${s}
         `).join("")}
       </div>
     </section>
-  `}function On({onLaunchAction:e}={}){fe&&(fe(),fe=null);const t=document.getElementById("kc-stage"),s=document.getElementById("kc-track");if(!t||!s){Be();return}const a=Array.from(s.querySelectorAll(".kc-card")),n=Array.from(document.querySelectorAll("#kc-dots .kc-dot")),o=document.querySelector('[data-kc-dir="prev"]'),l=document.querySelector('[data-kc-dir="next"]'),u=document.getElementById("kc-vortex-ring"),d=a.length,b=window.matchMedia("(prefers-reduced-motion: reduce)").matches,h={pos:$t};let w=null,E=!1;function $(S){return(Math.round(S)%d+d)%d}function c(S,P){let V=S-P;for(;V>d/2;)V-=d;for(;V<-d/2;)V+=d;return V}function M(S,P){const V=t.clientWidth||360,O=V<520?Math.min(218,V*.62):Math.min(258,V*.32),K=V<520?28:38,W=c(S,P),F=Math.abs(W);return{d:W,absD:F,x:-W*O,y:F*F*K,rotation:-W*9.5,rotationY:W*15,scale:Math.max(.74,1.04-F*.11),opacity:F>2.35?0:Math.max(.24,1-Math.max(0,F-.9)*.38),zIndex:30-Math.round(F*6),isCenter:F<.36}}function r(){if(E)return;const S=$(h.pos);$t=S,a.forEach((P,V)=>{const O=M(V,h.pos);N.set(P,{x:O.x,y:O.y,rotation:O.rotation,rotationY:O.rotationY,scale:O.scale,opacity:O.opacity,zIndex:O.zIndex,force3D:!0}),P.classList.toggle("is-centered",O.isCenter),P.style.pointerEvents=O.absD>2.1?"none":"auto"}),n.forEach((P,V)=>{P.classList.toggle("is-active",V===S)})}function I(S){w&&w.kill();const P=Math.round(S);if(b){h.pos=P,r();return}w=N.to(h,{pos:P,duration:.62,ease:"back.out(1.25)",onUpdate:r,onComplete:()=>{h.pos=$(h.pos),r()}})}function D(S){I(Math.round(h.pos)+S)}let z=!1,f=0,g=0,v=0,x=0,L=0,T=0;const A=S=>{if(!E&&!S.target.closest("button.kc-card-cta")){w&&w.kill(),Is(),z=!0,f=0,g=S.clientX,x=S.clientX,L=performance.now(),v=h.pos,T=0,t.classList.add("is-dragging");try{t.setPointerCapture(S.pointerId)}catch{}}},j=S=>{if(!z)return;const P=S.clientX-g;f=Math.max(f,Math.abs(P));const V=t.clientWidth||360,O=V<520?Math.min(224,V*.64):Math.min(266,V*.34),K=performance.now(),W=Math.max(8,K-L);T=(S.clientX-x)/W,x=S.clientX,L=K,h.pos=v+P/O,r()},ie=S=>{if(!z)return;z=!1,t.classList.remove("is-dragging");try{t.releasePointerCapture(S.pointerId)}catch{}if(f<8){const V=S.target.closest(".kc-card");if(V){const O=Number(V.dataset.kcIndex),K=c(O,h.pos);Math.abs(K)>.35?I(h.pos+K):typeof e=="function"&&e(V.dataset.kcAction)}return}const P=Math.max(-2,Math.min(2,T*1.45));I(h.pos+P)};let ue=null;const te=S=>{if(E)return;const P=Math.abs(S.deltaX),V=Math.abs(S.deltaY);if(P<4&&!S.shiftKey)return;S.preventDefault(),w&&w.kill();const O=P>=V?S.deltaX:S.deltaY;h.pos-=O/260,r(),clearTimeout(ue),ue=setTimeout(()=>I(h.pos),120)},re=S=>{if(S.key==="ArrowLeft")S.preventDefault(),D(1);else if(S.key==="ArrowRight")S.preventDefault(),D(-1);else if(S.key==="Enter"||S.key===" "){const P=a[$(h.pos)];P&&typeof e=="function"&&(S.preventDefault(),e(P.dataset.kcAction))}},B=()=>D(-1),ce=()=>D(1),_e=n.map((S,P)=>{const V=()=>{const O=c(P,h.pos);I(h.pos+O)};return S.addEventListener("click",V),{dot:S,fn:V}}),Ge=()=>r(),ut=[],Is=()=>{ut.forEach(({reset:S})=>S())};b||a.forEach(S=>{const P=S.querySelector(".kc-card-inner"),V=S.querySelector(".kc-back-pattern"),O=S.querySelector(".kc-icon-parallax");if(!P)return;const K=N.quickTo(P,"rotationX",{duration:.42,ease:"power3.out"}),W=N.quickTo(P,"rotationY",{duration:.42,ease:"power3.out"}),F=V?N.quickTo(V,"x",{duration:.46,ease:"power3.out"}):null,ye=V?N.quickTo(V,"y",{duration:.46,ease:"power3.out"}):null,be=O?N.quickTo(O,"x",{duration:.36,ease:"power3.out"}):null,he=O?N.quickTo(O,"y",{duration:.36,ease:"power3.out"}):null;let le=!1;const Se=(de=!1)=>{if(!(!le&&!de)){if(le=!1,S.classList.remove("is-tilting"),N.killTweensOf([P,V,O].filter(Boolean)),de){N.set(P,{rotationX:0,rotationY:0}),V&&N.set(V,{x:0,y:0}),O&&N.set(O,{x:0,y:0});return}N.to(P,{rotationX:0,rotationY:0,duration:.72,ease:"elastic.out(1, 0.58)"}),V&&N.to(V,{x:0,y:0,duration:.72,ease:"elastic.out(1, 0.58)"}),O&&N.to(O,{x:0,y:0,duration:.72,ease:"elastic.out(1, 0.58)"})}},Fe=de=>{if(de.pointerType==="touch"||z||E)return;const Z=S.getBoundingClientRect();if(!Z.width||!Z.height)return;const De=Math.max(0,Math.min(1,(de.clientX-Z.left)/Z.width)),Ke=Math.max(0,Math.min(1,(de.clientY-Z.top)/Z.height)),me=De*2-1,X=Ke*2-1;le||(le=!0,S.classList.add("is-tilting")),K(-X*10),W(me*10),P.style.setProperty("--mx",`${(De*100).toFixed(1)}%`),P.style.setProperty("--my",`${(Ke*100).toFixed(1)}%`),F&&ye&&(F(-me*13),ye(-X*11)),be&&he&&(be(me*10),he(X*8))},xe=()=>Se(!1);S.addEventListener("pointermove",Fe),S.addEventListener("pointerleave",xe),S.addEventListener("pointercancel",xe),ut.push({reset:Se,destroy:()=>{S.removeEventListener("pointermove",Fe),S.removeEventListener("pointerleave",xe),S.removeEventListener("pointercancel",xe),N.killTweensOf([P,V,O].filter(Boolean))}})}),t.addEventListener("pointerdown",A),t.addEventListener("pointermove",j),t.addEventListener("pointerup",ie),t.addEventListener("pointercancel",ie),t.addEventListener("wheel",te,{passive:!1}),t.addEventListener("keydown",re),o==null||o.addEventListener("click",B),l==null||l.addEventListener("click",ce),window.addEventListener("resize",Ge);let G=null,yt=null;const At=[];if(!Ft&&!b){Ft=!0,E=!0;const S=document.getElementById("app-splash"),P=S==null?void 0:S.querySelector(".sh-splash-crest"),V=S==null?void 0:S.querySelector(".sh-splash-word"),O=S==null?void 0:S.querySelector(".sh-splash-sub"),K=S==null?void 0:S.querySelector(".sh-splash-bar span"),W=document.querySelector(".bc-topbar"),F=document.querySelector(".bc-hero"),ye=document.querySelector(".bc-console-wrap"),be=document.querySelector(".kc-header"),he=document.querySelector(".kc-dots"),le=t.querySelector(".kc-arc-track"),Se=t.clientWidth||360,Fe=Se<520?84:118,xe=Se<520?52:70,de=Se<520?58:66,Z={angle:0,alpha:0,scale:.25},De=new Set,Ke=a.map((X,se)=>({card:X,idx:se,d:c(se,h.pos)})).sort((X,se)=>Math.abs(X.d)-Math.abs(se.d)),me=()=>{a.forEach((X,se)=>{if(De.has(se))return;const ke=Z.angle+se/d*Math.PI*2,bt=Math.cos(ke)*Fe,q=de+Math.sin(ke)*xe,ht=ke*180/Math.PI+90;N.set(X,{x:bt,y:q,rotation:ht,rotationY:0,scale:Z.scale,opacity:Z.alpha,zIndex:25+Math.round(Math.sin(ke)*6),force3D:!0})})};W&&N.set(W,{opacity:0,y:-16}),F&&N.set(F,{opacity:0,y:-18,scale:.94}),ye&&N.set(ye,{opacity:0,scale:.18,rotation:-720,y:-24,transformOrigin:"center center"}),be&&N.set(be,{opacity:0,y:14}),he&&N.set(he,{opacity:0,y:10}),le&&N.set(le,{opacity:0}),u&&N.set(u,{opacity:0,scale:.4,rotation:0}),me(),S&&(S.classList.remove("is-hidden"),P&&N.set(P,{opacity:0,scale:.4,rotation:-45}),V&&N.set(V,{opacity:0,scale:.68,y:20}),O&&N.set(O,{opacity:0,y:14}),K&&N.set(K,{scaleX:0})),yt=requestAnimationFrame(()=>{G=N.timeline(),S&&(P&&G.to(P,{opacity:1,scale:1,rotation:0,duration:.45,ease:"back.out(1.8)"},.04),V&&G.to(V,{opacity:1,scale:1,y:0,duration:.52,ease:"back.out(1.45)"},.1),O&&G.to(O,{opacity:1,y:0,duration:.36,ease:"power2.out"},.28),K&&G.to(K,{scaleX:1,duration:.78,ease:"power2.inOut"},.18),G.to(S,{opacity:0,scale:1.14,duration:.34,ease:"power3.in",onComplete:()=>Be()},1)),W&&G.to(W,{opacity:1,y:0,duration:.34,ease:"power3.out",clearProps:"transform,opacity"},1.16),F&&G.to(F,{opacity:1,y:0,scale:1,duration:.42,ease:"power3.out",clearProps:"transform,opacity"},1.2),ye&&G.to(ye,{opacity:1,scale:1,rotation:0,y:0,duration:.94,ease:"power3.out",clearProps:"transform,opacity"},1.32),be&&G.to(be,{opacity:1,y:0,duration:.32,ease:"power2.out",clearProps:"transform,opacity"},2.04),u&&(G.to(u,{opacity:.85,scale:1,duration:.35,ease:"power2.out"},2.08),G.to(u,{rotation:540,duration:1.65,ease:"none"},2.08)),G.to(Z,{alpha:1,scale:.48,duration:.32,ease:"back.out(1.6)",onUpdate:me},2.08),G.to(Z,{angle:Math.PI*6.4,duration:1.68,ease:"power1.inOut",onUpdate:me},2.1),le&&G.to(le,{opacity:1,duration:.45,ease:"power2.out",clearProps:"opacity"},2.78),Ke.forEach(({card:X,idx:se},ke)=>{const bt=2.8+ke*.105;G.call(()=>{De.add(se);const q=M(se,h.pos);X.classList.toggle("is-centered",q.isCenter),X.style.pointerEvents=q.absD>2.1?"none":"auto";const ht=N.to(X,{x:q.x,y:q.y,rotation:q.rotation,rotationY:q.rotationY,scale:q.scale,opacity:q.opacity,zIndex:q.zIndex,duration:.64,ease:"back.out(1.38)",force3D:!0});At.push(ht)},null,bt)}),u&&G.to(u,{opacity:0,scale:1.35,duration:.35,ease:"power2.in"},3.5),he&&G.to(he,{opacity:1,y:0,duration:.32,ease:"power2.out",clearProps:"transform,opacity"},3.58),G.call(()=>{E=!1,r()},null,4.12)})}else Be(),r();fe=()=>{E=!1,yt&&cancelAnimationFrame(yt),G&&G.kill(),At.forEach(S=>S.kill()),w&&w.kill(),clearTimeout(ue),t.removeEventListener("pointerdown",A),t.removeEventListener("pointermove",j),t.removeEventListener("pointerup",ie),t.removeEventListener("pointercancel",ie),t.removeEventListener("wheel",te),t.removeEventListener("keydown",re),o==null||o.removeEventListener("click",B),l==null||l.removeEventListener("click",ce),window.removeEventListener("resize",Ge),_e.forEach(({dot:S,fn:P})=>S.removeEventListener("click",P)),ut.forEach(({destroy:S})=>S())}}function rt(e="classic",t=!0,s="btn-primary"){return`
+  `}function On({onLaunchAction:e}={}){fe&&(fe(),fe=null);const t=document.getElementById("kc-stage"),s=document.getElementById("kc-track");if(!t||!s){Be();return}const a=Array.from(s.querySelectorAll(".kc-card")),n=Array.from(document.querySelectorAll("#kc-dots .kc-dot")),o=document.querySelector('[data-kc-dir="prev"]'),l=document.querySelector('[data-kc-dir="next"]'),u=document.getElementById("kc-vortex-ring"),d=a.length,b=window.matchMedia("(prefers-reduced-motion: reduce)").matches,h={pos:$t};let w=null,E=!1;function $(S){return(Math.round(S)%d+d)%d}function c(S,P){let V=S-P;for(;V>d/2;)V-=d;for(;V<-d/2;)V+=d;return V}function M(S,P){const V=t.clientWidth||360,O=V<520?Math.min(218,V*.62):Math.min(258,V*.32),K=V<520?28:38,W=c(S,P),F=Math.abs(W);return{d:W,absD:F,x:-W*O,y:F*F*K,rotation:-W*9.5,rotationY:W*15,scale:Math.max(.74,1.04-F*.11),opacity:F>2.35?0:Math.max(.24,1-Math.max(0,F-.9)*.38),zIndex:30-Math.round(F*6),isCenter:F<.36}}function r(){if(E)return;const S=$(h.pos);$t=S,a.forEach((P,V)=>{const O=M(V,h.pos);N.set(P,{x:O.x,y:O.y,rotation:O.rotation,rotationY:O.rotationY,scale:O.scale,opacity:O.opacity,zIndex:O.zIndex,force3D:!0}),P.classList.toggle("is-centered",O.isCenter),P.style.pointerEvents=O.absD>2.1?"none":"auto"}),n.forEach((P,V)=>{P.classList.toggle("is-active",V===S)})}function I(S){w&&w.kill();const P=Math.round(S);if(b){h.pos=P,r();return}w=N.to(h,{pos:P,duration:.62,ease:"back.out(1.25)",onUpdate:r,onComplete:()=>{h.pos=$(h.pos),r()}})}function D(S){I(Math.round(h.pos)+S)}let z=!1,f=0,g=0,v=0,x=0,L=0,T=0;const A=S=>{if(!E&&!S.target.closest("button.kc-card-cta")){w&&w.kill(),Is(),z=!0,f=0,g=S.clientX,x=S.clientX,L=performance.now(),v=h.pos,T=0,t.classList.add("is-dragging");try{t.setPointerCapture(S.pointerId)}catch{}}},j=S=>{if(!z)return;const P=S.clientX-g;f=Math.max(f,Math.abs(P));const V=t.clientWidth||360,O=V<520?Math.min(224,V*.64):Math.min(266,V*.34),K=performance.now(),W=Math.max(8,K-L);T=(S.clientX-x)/W,x=S.clientX,L=K,h.pos=v+P/O,r()},ie=S=>{if(!z)return;z=!1,t.classList.remove("is-dragging");try{t.releasePointerCapture(S.pointerId)}catch{}if(f<8){const V=S.target.closest(".kc-card");if(V){const O=Number(V.dataset.kcIndex),K=c(O,h.pos);Math.abs(K)>.35?I(h.pos+K):typeof e=="function"&&e(V.dataset.kcAction)}return}const P=Math.max(-2,Math.min(2,T*1.45));I(h.pos+P)};let ue=null;const te=S=>{if(E)return;const P=Math.abs(S.deltaX),V=Math.abs(S.deltaY);if(P<4&&!S.shiftKey)return;S.preventDefault(),w&&w.kill();const O=P>=V?S.deltaX:S.deltaY;h.pos-=O/260,r(),clearTimeout(ue),ue=setTimeout(()=>I(h.pos),120)},re=S=>{if(S.key==="ArrowLeft")S.preventDefault(),D(1);else if(S.key==="ArrowRight")S.preventDefault(),D(-1);else if(S.key==="Enter"||S.key===" "){const P=a[$(h.pos)];P&&typeof e=="function"&&(S.preventDefault(),e(P.dataset.kcAction))}},B=()=>D(-1),ce=()=>D(1),_e=n.map((S,P)=>{const V=()=>{const O=c(P,h.pos);I(h.pos+O)};return S.addEventListener("click",V),{dot:S,fn:V}}),Ge=()=>r(),ut=[],Is=()=>{ut.forEach(({reset:S})=>S())};b||a.forEach(S=>{const P=S.querySelector(".kc-card-inner"),V=S.querySelector(".kc-back-pattern"),O=S.querySelector(".kc-icon-parallax");if(!P)return;const K=N.quickTo(P,"rotationX",{duration:.42,ease:"power3.out"}),W=N.quickTo(P,"rotationY",{duration:.42,ease:"power3.out"}),F=V?N.quickTo(V,"x",{duration:.46,ease:"power3.out"}):null,ye=V?N.quickTo(V,"y",{duration:.46,ease:"power3.out"}):null,be=O?N.quickTo(O,"x",{duration:.36,ease:"power3.out"}):null,he=O?N.quickTo(O,"y",{duration:.36,ease:"power3.out"}):null;let le=!1;const Se=(de=!1)=>{if(!(!le&&!de)){if(le=!1,S.classList.remove("is-tilting"),N.killTweensOf([P,V,O].filter(Boolean)),de){N.set(P,{rotationX:0,rotationY:0}),V&&N.set(V,{x:0,y:0}),O&&N.set(O,{x:0,y:0});return}N.to(P,{rotationX:0,rotationY:0,duration:.72,ease:"elastic.out(1, 0.58)"}),V&&N.to(V,{x:0,y:0,duration:.72,ease:"elastic.out(1, 0.58)"}),O&&N.to(O,{x:0,y:0,duration:.72,ease:"elastic.out(1, 0.58)"})}},Fe=de=>{if(de.pointerType==="touch"||z||E)return;const Z=S.getBoundingClientRect();if(!Z.width||!Z.height)return;const De=Math.max(0,Math.min(1,(de.clientX-Z.left)/Z.width)),Ke=Math.max(0,Math.min(1,(de.clientY-Z.top)/Z.height)),me=De*2-1,X=Ke*2-1;le||(le=!0,S.classList.add("is-tilting")),K(-X*7.5),W(me*7.5),P.style.setProperty("--mx",`${(De*100).toFixed(1)}%`),P.style.setProperty("--my",`${(Ke*100).toFixed(1)}%`),F&&ye&&(F(-me*13),ye(-X*11)),be&&he&&(be(me*10),he(X*8))},xe=()=>Se(!1);S.addEventListener("pointermove",Fe),S.addEventListener("pointerleave",xe),S.addEventListener("pointercancel",xe),ut.push({reset:Se,destroy:()=>{S.removeEventListener("pointermove",Fe),S.removeEventListener("pointerleave",xe),S.removeEventListener("pointercancel",xe),N.killTweensOf([P,V,O].filter(Boolean))}})}),t.addEventListener("pointerdown",A),t.addEventListener("pointermove",j),t.addEventListener("pointerup",ie),t.addEventListener("pointercancel",ie),t.addEventListener("wheel",te,{passive:!1}),t.addEventListener("keydown",re),o==null||o.addEventListener("click",B),l==null||l.addEventListener("click",ce),window.addEventListener("resize",Ge);let G=null,yt=null;const At=[];if(!Ft&&!b){Ft=!0,E=!0;const S=document.getElementById("app-splash"),P=S==null?void 0:S.querySelector(".sh-splash-crest"),V=S==null?void 0:S.querySelector(".sh-splash-word"),O=S==null?void 0:S.querySelector(".sh-splash-sub"),K=S==null?void 0:S.querySelector(".sh-splash-bar span"),W=document.querySelector(".bc-topbar"),F=document.querySelector(".bc-hero"),ye=document.querySelector(".bc-console-wrap"),be=document.querySelector(".kc-header"),he=document.querySelector(".kc-dots"),le=t.querySelector(".kc-arc-track"),Se=t.clientWidth||360,Fe=Se<520?84:118,xe=Se<520?52:70,de=Se<520?58:66,Z={angle:0,alpha:0,scale:.25},De=new Set,Ke=a.map((X,se)=>({card:X,idx:se,d:c(se,h.pos)})).sort((X,se)=>Math.abs(X.d)-Math.abs(se.d)),me=()=>{a.forEach((X,se)=>{if(De.has(se))return;const ke=Z.angle+se/d*Math.PI*2,bt=Math.cos(ke)*Fe,q=de+Math.sin(ke)*xe,ht=ke*180/Math.PI+90;N.set(X,{x:bt,y:q,rotation:ht,rotationY:0,scale:Z.scale,opacity:Z.alpha,zIndex:25+Math.round(Math.sin(ke)*6),force3D:!0})})};W&&N.set(W,{opacity:0,y:-16}),F&&N.set(F,{opacity:0,y:-18,scale:.94}),ye&&N.set(ye,{opacity:0,scale:.18,rotation:-720,y:-24,transformOrigin:"center center"}),be&&N.set(be,{opacity:0,y:14}),he&&N.set(he,{opacity:0,y:10}),le&&N.set(le,{opacity:0}),u&&N.set(u,{opacity:0,scale:.4,rotation:0}),me(),S&&(S.classList.remove("is-hidden"),P&&N.set(P,{opacity:0,scale:.4,rotation:-45}),V&&N.set(V,{opacity:0,scale:.68,y:20}),O&&N.set(O,{opacity:0,y:14}),K&&N.set(K,{scaleX:0})),yt=requestAnimationFrame(()=>{G=N.timeline(),S&&(P&&G.to(P,{opacity:1,scale:1,rotation:0,duration:.45,ease:"back.out(1.8)"},.04),V&&G.to(V,{opacity:1,scale:1,y:0,duration:.52,ease:"back.out(1.45)"},.1),O&&G.to(O,{opacity:1,y:0,duration:.36,ease:"power2.out"},.28),K&&G.to(K,{scaleX:1,duration:.78,ease:"power2.inOut"},.18),G.to(S,{opacity:0,scale:1.14,duration:.34,ease:"power3.in",onComplete:()=>Be()},1)),W&&G.to(W,{opacity:1,y:0,duration:.34,ease:"power3.out",clearProps:"transform,opacity"},1.16),F&&G.to(F,{opacity:1,y:0,scale:1,duration:.42,ease:"power3.out",clearProps:"transform,opacity"},1.2),ye&&G.to(ye,{opacity:1,scale:1,rotation:0,y:0,duration:.94,ease:"power3.out",clearProps:"transform,opacity"},1.32),be&&G.to(be,{opacity:1,y:0,duration:.32,ease:"power2.out",clearProps:"transform,opacity"},2.04),u&&(G.to(u,{opacity:.85,scale:1,duration:.35,ease:"power2.out"},2.08),G.to(u,{rotation:540,duration:1.65,ease:"none"},2.08)),G.to(Z,{alpha:1,scale:.48,duration:.32,ease:"back.out(1.6)",onUpdate:me},2.08),G.to(Z,{angle:Math.PI*6.4,duration:1.68,ease:"power1.inOut",onUpdate:me},2.1),le&&G.to(le,{opacity:1,duration:.45,ease:"power2.out",clearProps:"opacity"},2.78),Ke.forEach(({card:X,idx:se},ke)=>{const bt=2.8+ke*.105;G.call(()=>{De.add(se);const q=M(se,h.pos);X.classList.toggle("is-centered",q.isCenter),X.style.pointerEvents=q.absD>2.1?"none":"auto";const ht=N.to(X,{x:q.x,y:q.y,rotation:q.rotation,rotationY:q.rotationY,scale:q.scale,opacity:q.opacity,zIndex:q.zIndex,duration:.64,ease:"back.out(1.38)",force3D:!0});At.push(ht)},null,bt)}),u&&G.to(u,{opacity:0,scale:1.35,duration:.35,ease:"power2.in"},3.5),he&&G.to(he,{opacity:1,y:0,duration:.32,ease:"power2.out",clearProps:"transform,opacity"},3.58),G.call(()=>{E=!1,r()},null,4.12)})}else Be(),r();fe=()=>{E=!1,yt&&cancelAnimationFrame(yt),G&&G.kill(),At.forEach(S=>S.kill()),w&&w.kill(),clearTimeout(ue),t.removeEventListener("pointerdown",A),t.removeEventListener("pointermove",j),t.removeEventListener("pointerup",ie),t.removeEventListener("pointercancel",ie),t.removeEventListener("wheel",te),t.removeEventListener("keydown",re),o==null||o.removeEventListener("click",B),l==null||l.removeEventListener("click",ce),window.removeEventListener("resize",Ge),_e.forEach(({dot:S,fn:P})=>S.removeEventListener("click",P)),ut.forEach(({destroy:S})=>S())}}function rt(e="classic",t=!0,s="btn-primary"){return`
     <div class="row-between" style="flex-wrap:wrap;gap:8px">
       <span class="field-label">نظام اللعب</span>
       <div class="count-pills">
