@@ -93,8 +93,11 @@ function shuffle(arr) {
   return c;
 }
 
-export function buildBuzzerDeck(count = 10, difficulty = 'all', fallbackPool = []) {
-  let pool = BUZZER_QUESTIONS;
+export function buildBuzzerDeck(count = 10, difficulty = 'all', fallbackPool = [], selectedCats = ['all']) {
+  const filterCats = Array.isArray(selectedCats) && selectedCats.length > 0 && !selectedCats.includes('all');
+  const catSet = filterCats ? new Set(selectedCats) : null;
+
+  let pool = catSet ? BUZZER_QUESTIONS.filter((q) => catSet.has(q.cat)) : BUZZER_QUESTIONS;
   if (difficulty && difficulty !== 'all') {
     const matched = pool.filter((q) => q.diff === difficulty);
     if (matched.length >= count) pool = matched;
@@ -104,8 +107,23 @@ export function buildBuzzerDeck(count = 10, difficulty = 'all', fallbackPool = [
   let candidates = [...shuffle(unseen), ...shuffle(previouslySeen)];
 
   if (candidates.length < count && Array.isArray(fallbackPool) && fallbackPool.length) {
-    const shortExtras = fallbackPool.filter((q) => q.type === 'trivia' && (q.text || '').length <= 68);
-    candidates = [...candidates, ...shuffle(shortExtras)];
+    let extras = fallbackPool.filter((q) => q.type === 'trivia' && (!catSet || catSet.has(q.cat)));
+    if (difficulty && difficulty !== 'all') {
+      const diffExtras = extras.filter((q) => q.diff === difficulty);
+      if (diffExtras.length > 0) extras = [...diffExtras, ...extras.filter((q) => q.diff !== difficulty)];
+    }
+    const shortExtras = extras.filter((q) => (q.text || '').length <= 74);
+    const usedIds = new Set(candidates.map((c) => c.id));
+    const mergedExtras = [...shuffle(shortExtras), ...shuffle(extras)].filter((q) => {
+      if (usedIds.has(q.id)) return false;
+      usedIds.add(q.id);
+      return true;
+    });
+    candidates = [...candidates, ...mergedExtras];
+  }
+  if (candidates.length < count) {
+    const usedIds = new Set(candidates.map((c) => c.id));
+    candidates = [...candidates, ...shuffle(BUZZER_QUESTIONS).filter((q) => !usedIds.has(q.id))];
   }
 
   const picked = candidates.slice(0, count).map((q) => ({

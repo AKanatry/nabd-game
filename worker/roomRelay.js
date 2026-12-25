@@ -7,6 +7,7 @@ import {
   sanitizeServerQuestion,
   claimServerBuzzer,
   submitServerBuzzerAnswer,
+  releaseExpiredServerBuzzer,
 } from './gameAuthority.js';
 
 const ROOM_TTL_MS = 3 * 60 * 60 * 1000;
@@ -217,8 +218,8 @@ export class RoomRelay extends DurableObject {
     const activePlayerIds = this._match?.active ? new Set(this._match.players.map((p) => p.id)) : null;
     const eligible = activePlayerIds
       ? guests.filter((g) => {
-          const pid = (g.deserializeAttachment() || {}).peerId;
-          const mapped = /^(host-|vhost-)/.test(String(pid || '')) ? 'host' : pid;
+          const gAtt = g.deserializeAttachment() || {};
+          const mapped = gAtt.isOrigHost ? 'host' : gAtt.peerId;
           return activePlayerIds.has(mapped);
         })
       : guests;
@@ -523,14 +524,41 @@ export class RoomRelay extends DurableObject {
       return;
     }
     if (att.role === 'host' && msg._sys === 'LEAVE_KEEP_ROOM') {
+      const leavingId = att.isOrigHost ? 'host' : att.peerId;
       const migrated = this._migrateHost('');
       if (!migrated) {
         this._closeRoom('ROOM_CLOSED');
         return;
       }
       if (this._match?.active) {
-        this._match.players = this._match.players.filter((p) => p.id !== 'host' && p.id !== att.peerId);
+        const wasBuzzerHolder = this._match.buzzerHolder === leavingId;
+        this._match.players = this._match.players.filter((p) => p.id !== leavingId);
+        if (wasBuzzerHolder) {
+          this._match.buzzerHolder = null;
+          this._match.buzzerDeadline = 0;
+        }
         this._persistMatch();
+        if (this._match.phase === 'question') {
+          if (wasBuzzerHolder && this._match.gameMode === 'buzzer') {
+            const activeIds = this._match.players.filter((p) => !p.eliminated).map((p) => p.id);
+            const allLocked = activeIds.length === 0 || activeIds.every((id) => (this._match.buzzerLockedOut || []).includes(id));
+            if (allLocked) this._triggerServerReveal();
+            else {
+              this._broadcastAll({
+                type: 'BUZZ_REOPEN',
+                from: 'server',
+                data: {
+                  roundIndex: this._match.currentIndex,
+                  failedId: leavingId,
+                  lockedOut: this._match.buzzerLockedOut || [],
+                  penalties: this._match.buzzerPenalties || {},
+                },
+              });
+            }
+          } else if (this._allActiveAnswered(this._match)) {
+            this._triggerServerReveal();
+          }
+        }
       }
       try { ws.close(4001, 'HOST_LEFT_MIGRATED'); } catch {}
       return;
@@ -635,6 +663,29 @@ export class RoomRelay extends DurableObject {
             failedId: outcome.failedId,
             lockedOut: outcome.lockedOut,
             penalties: m.buzzerPenalties,
+          },
+        });
+      }
+      return;
+    }
+
+    if (type === 'BUZZ_TIMEOUT' && this._match?.active && this._match.phase === 'question' && this._match.gameMode === 'buzzer') {
+      const m = this._match;
+      if (typeof data.roundIndex === 'number' && data.roundIndex !== m.currentIndex) return;
+      const released = releaseExpiredServerBuzzer(m);
+      if (!released) return;
+      this._persistMatch();
+      if (released.resolved) {
+        this._triggerServerReveal();
+      } else {
+        this._broadcastAll({
+          type: 'BUZZ_REOPEN',
+          from: 'server',
+          data: {
+            roundIndex: m.currentIndex,
+            failedId: released.failedId,
+            lockedOut: released.lockedOut,
+            penalties: m.buzzerPenalties || {},
           },
         });
       }

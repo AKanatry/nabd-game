@@ -294,7 +294,7 @@ function renderEnglishGateModal(state) {
 
 function renderKidsGateModal(state) {
   const isLocal = state.kidsGateMode !== 'online';
-  const count = Math.min(4, Math.max(1, state.localPlayerCount || 1));
+  const count = Math.min(4, Math.max(1, state.kidsPlayerCount || 1));
   return `
     <div class="modal-backdrop" data-action="close-kids-gate-bg">
       <div class="modal-card" style="border-color:rgba(45, 212, 191, 0.45)" role="dialog" aria-modal="true" aria-labelledby="kids-gate-title">
@@ -379,7 +379,7 @@ function renderKidsGateModal(state) {
                 <button
                   type="button"
                   class="btn btn-sm ${count === n ? 'btn-kids' : 'btn-ghost'} tabular"
-                  data-action="select-local-count"
+                  data-action="select-kids-count"
                   data-count="${n}"
                 >${n === 1 ? 'لاعب 1' : n}</button>
               `).join('')}

@@ -245,6 +245,12 @@ export function renderSpyPlay(state) {
     if (!spy.cardVisible) {
       return `
         <section class="screen" aria-label="كشف البطاقة السرية">
+          <div class="row-between" style="margin-bottom:-4px">
+            <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
+              ${icon('arrowLeft', 13)} <span>خروج</span>
+            </button>
+            <span class="pill is-crimson tabular">${spy.revealIdx + 1} / ${state.players.length}</span>
+          </div>
           <div class="privacy-shield">
             <span class="player-dot" style="width:54px;height:54px;border-radius:16px;font-size:1.35rem;background:${safeColor(curPlayer?.color)}">
               ${spy.revealIdx + 1}
@@ -294,7 +300,12 @@ export function renderSpyPlay(state) {
       <section class="screen" aria-label="مرحلة النقاش">
         <div class="panel stack-md">
           <div class="row-between">
-            <span class="pill is-crimson">${icon('eye', 14)} <span>التصنيف: ${escapeHtml(spy.categoryLabel)}</span></span>
+            <div style="display:flex;align-items:center;gap:7px">
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
+                ${icon('arrowLeft', 13)} <span>خروج</span>
+              </button>
+              <span class="pill is-crimson">${icon('eye', 14)} <span>التصنيف: ${escapeHtml(spy.categoryLabel)}</span></span>
+            </div>
             <span id="spy-timer-pill" class="pill timer-pill tabular ${spy.timeLeft <= 20 ? 'is-urgent' : ''}">
               ${icon('clock', 14)}
               <span id="spy-timer-val">${mins}:${secs}</span>
@@ -354,7 +365,12 @@ export function renderSpyPlay(state) {
       <section class="screen" aria-label="التصويت لكشف الجاسوس">
         <div class="panel stack-md">
           <div class="row-between">
-            <span class="pill is-crimson">${icon('target', 14)} <span>صوّت: مين الجاسوس؟</span></span>
+            <div style="display:flex;align-items:center;gap:7px">
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
+                ${icon('arrowLeft', 13)} <span>خروج</span>
+              </button>
+              <span class="pill is-crimson">${icon('target', 14)} <span>صوّت: مين الجاسوس؟</span></span>
+            </div>
             ${!isLocal ? `<span class="pill tabular">${votedCount}/${state.players.length}</span>` : ''}
           </div>
 

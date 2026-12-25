@@ -58,6 +58,7 @@ let vipWheelTickId = null;
 let vipWheelDoneId = null;
 let vipGuestToken = '';
 let lastLocalReactionAt = 0;
+let lastBuzzTimeoutSentDeadline = 0;
 let actionLock = false;
 let deferredInstallPrompt = null;
 
@@ -164,6 +165,10 @@ function startTimer() {
           }
         } else if (s.buzzerHolder === s.myId) {
           peerRoom.sendToServer('BUZZ_ANSWER', { value: '', roundIndex: s.currentIndex });
+        } else if (s.role === 'host' && Date.now() >= s.buzzerDeadline + 1200 && lastBuzzTimeoutSentDeadline !== s.buzzerDeadline) {
+          // Deadlock guard: if buzzer holder's device froze or dropped silently, Host nudges server to release lock
+          lastBuzzTimeoutSentDeadline = s.buzzerDeadline;
+          peerRoom.sendToServer('BUZZ_TIMEOUT', { roundIndex: s.currentIndex });
         }
       }
       // Pause main round countdown while active buzzer holder is answering within their 7s window
@@ -739,8 +744,14 @@ appEl.addEventListener('click', async (e) => {
     soundFx.tap();
     gameStore.setState({ tabooDurationSec: Number(btn.dataset.seconds) || 60 });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-taboo-count') {
+    soundFx.tap();
+    const raw = Number(btn.dataset.count) || 4;
+    const even = [2, 4, 6, 8].includes(raw) ? raw : 4;
+    gameStore.setState({ tabooPlayerCount: even });
   } else if (action === 'start-taboo-local') {
-    const count = Math.min(8, Math.max(2, s.localPlayerCount || 4));
+    const rawCount = s.tabooPlayerCount || 4;
+    const count = [2, 4, 6, 8].includes(rawCount) ? rawCount : 4;
     const players = Array.from({ length: count }, (_, i) =>
       makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
     );
@@ -1040,7 +1051,8 @@ appEl.addEventListener('click', async (e) => {
     startTimer();
   } else if (action === 'open-kids-gate') {
     soundFx.tap();
-    gameStore.setState({ showKidsGate: true, errorMsg: '' });
+    // Keep Kids defaults gentle so adult difficulty/timer from Home never ambush Kids mode
+    gameStore.setState({ showKidsGate: true, difficulty: 'all', customTimerSec: 0, errorMsg: '' });
   } else if (action === 'close-kids-gate' || (action === 'close-kids-gate-bg' && e.target === btn)) {
     gameStore.setState({ showKidsGate: false });
   } else if (action === 'set-kids-gate-mode') {
@@ -1050,9 +1062,12 @@ appEl.addEventListener('click', async (e) => {
     soundFx.tap();
     gameStore.setState({ kidsCat: btn.dataset.cat });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
+  } else if (action === 'select-kids-count') {
+    soundFx.tap();
+    gameStore.setState({ kidsPlayerCount: Math.min(4, Math.max(1, Number(btn.dataset.count) || 1)) });
   } else if (action === 'start-kids-local') {
     soundFx.joined();
-    const count = Math.min(4, Math.max(1, s.localPlayerCount || 1));
+    const count = Math.min(4, Math.max(1, s.kidsPlayerCount || 1));
     const players = Array.from({ length: count }, (_, i) =>
       makePlayer(`local-${i}`, s.localNames[i] || `بطل ${i + 1}`, i, i === 0)
     );
@@ -1114,7 +1129,8 @@ appEl.addEventListener('click', async (e) => {
       const remainingSpecs = [];
       for (const sp of s.spectators) {
         if (merged.length < s.maxPlayers && !merged.some((p) => p.id === sp.id)) {
-          merged.push(makePlayer(sp.id, sp.name, merged.length, false));
+          const badge = s.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null;
+          merged.push(makePlayer(sp.id, sp.name, merged.length, false, badge));
         } else {
           remainingSpecs.push(sp);
         }

@@ -5,7 +5,8 @@ import { escapeHtml, safeColor } from './effects.js';
 
 export function renderTabooGateModal(state) {
   const isLocal = state.tabooGateMode !== 'online';
-  const count = Math.min(8, Math.max(2, state.localPlayerCount || 4));
+  const rawCount = state.tabooPlayerCount || 4;
+  const count = [2, 4, 6, 8].includes(rawCount) ? rawCount : 4;
   return `
     <div class="modal-backdrop" data-action="close-taboo-gate-bg">
       <div class="modal-card" style="border-color:rgba(245,158,11,0.45)" role="dialog" aria-modal="true" aria-labelledby="taboo-gate-title">
@@ -64,7 +65,7 @@ export function renderTabooGateModal(state) {
             <span class="field-label">عدد اللاعبين (فريقين)</span>
             <div class="count-pills">
               ${[2, 4, 6, 8].map((n) => `
-                <button type="button" class="btn btn-sm ${count === n ? 'btn-gold' : 'btn-ghost'} tabular" data-action="select-local-count" data-count="${n}">${n}</button>
+                <button type="button" class="btn btn-sm ${count === n ? 'btn-gold' : 'btn-ghost'} tabular" data-action="select-taboo-count" data-count="${n}">${n}</button>
               `).join('')}
             </div>
           </div>
@@ -138,9 +139,9 @@ export function renderTabooLobby(state) {
         </div>
 
         ${isHost ? `
-          <button type="button" class="btn btn-gold" data-action="start-taboo-online">
+          <button type="button" class="btn btn-gold" data-action="start-taboo-online" ${count < 2 ? 'disabled' : ''}>
             ${icon('flame', 19)}
-            <span>ابدأ اللعب الآن (${count} لاعبين)</span>
+            <span>${count >= 2 ? `ابدأ اللعب الآن (${count} لاعبين)` : 'بانتظار لاعب آخر على الأقل (الحد الأدنى 2)'}</span>
           </button>
         ` : `
           <div class="pill is-gold" style="justify-content:center;padding:13px;border-radius:14px">
@@ -190,7 +191,13 @@ export function renderTabooPlay(state) {
   return `
     <section class="screen" aria-label="ساحة الكلمة الممنوعة">
       <div class="hud-bar">
-        <span class="pill is-gold tabular">الدور ${tb.roundNum} / ${tb.totalRounds}</span>
+        <div style="display:flex;align-items:center;gap:7px">
+          <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من الجولة">
+            ${icon('arrowLeft', 13)}
+            <span>خروج</span>
+          </button>
+          <span class="pill is-gold tabular">الدور ${tb.roundNum} / ${tb.totalRounds}</span>
+        </div>
         <span class="pill ${tb.activeTeam === 'gold' ? 'is-gold' : 'is-crimson'}">${teamLabel}</span>
         <div id="taboo-timer-pill" class="pill timer-pill tabular ${tb.phase === 'turn' && tb.timeLeft <= 8 ? 'is-urgent' : ''}">
           ${icon('clock', 14)}

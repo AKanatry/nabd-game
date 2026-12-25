@@ -14,11 +14,11 @@ function cleanStr(v, max = 140) {
 
 export function getServerQuestionTime(match, q) {
   if (!q) return match.customTimerSec || 15;
-  if (match.gameMode === 'buzzer' && q.type === 'trivia') return Math.max(14, match.customTimerSec || 16);
   if (match.customTimerSec > 0) {
     if (q.type === 'open') return Math.max(match.customTimerSec, 25);
     return match.customTimerSec;
   }
+  if (match.gameMode === 'buzzer' && q.type === 'trivia') return 16;
   if (match.isKids || q.cat === 'kids') return 22;
   if (match.isEnglish || q.cat === 'english') return 18;
   if (q.wildcard && WILDCARDS[q.wildcard]?.timeOverride) {

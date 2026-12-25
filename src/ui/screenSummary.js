@@ -22,6 +22,7 @@ export function renderSummary(state, store) {
     : '';
 
   const totalRounds = Math.max(1, state.history.length);
+  const hasTriviaRounds = state.history.some((h) => h?.type === 'trivia');
   const compatMatches = isCompat ? state.history.filter((h) => h.compatMatched).length : 0;
   const compatPct = isCompat ? Math.round((compatMatches / totalRounds) * 100) : 0;
   const compatTier = isCompat ? getCompatTier(compatPct) : null;
@@ -180,7 +181,7 @@ export function renderSummary(state, store) {
                 ${isSurvival ? `<span class="pill ${p.eliminated ? 'is-crimson' : 'is-live'}" style="padding:1px 6px;font-size:0.7rem">${p.eliminated ? 'مُقصى' : `❤ ${p.hearts}`}</span>` : ''}
               </div>
               <div style="display:flex;align-items:center;gap:8px">
-                <span class="pill tabular" style="font-size:0.74rem">صح: ${p.correctCount}</span>
+                ${hasTriviaRounds ? `<span class="pill tabular" style="font-size:0.74rem">صح: ${p.correctCount}</span>` : ''}
                 <strong class="tabular" style="color:var(--accent-gold-bright)">${p.score}</strong>
               </div>
             </div>

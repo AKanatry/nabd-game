@@ -98,6 +98,7 @@ export function createInitialState() {
     isTaboo: false,
     tabooCat: 'tb_all',
     tabooDurationSec: 60,
+    tabooPlayerCount: 4,
     showTabooGate: false,
     tabooGateMode: 'local', // 'local' | 'online'
     tabooState: null,
@@ -119,6 +120,7 @@ export function createInitialState() {
     // Dedicated Kids Educational & Riddles Section
     isKids: false,
     kidsCat: 'kids_all',
+    kidsPlayerCount: 1,
     showKidsGate: false,
     kidsGateMode: 'local', // 'local' | 'online'
 
@@ -219,11 +221,11 @@ export class GameStore {
 
   getQuestionTime(q) {
     if (!q) return this.state.customTimerSec || 15;
-    if (this.state.gameMode === 'buzzer' && q.type === 'trivia') return Math.max(14, this.state.customTimerSec || 16);
     if (this.state.customTimerSec > 0) {
       if (q.type === 'open') return Math.max(this.state.customTimerSec, 25);
       return this.state.customTimerSec;
     }
+    if (this.state.gameMode === 'buzzer' && q.type === 'trivia') return 16;
     if (this.state.isKids || q.cat === 'kids') return 22;
     if (this.state.isEnglish || q.cat === 'english') return 18;
     if (q.wildcard && WILDCARDS[q.wildcard]?.timeOverride) {
@@ -358,7 +360,7 @@ export class GameStore {
       return buildEnglishDeck(this.state.engCat, this.state.roundCount, this.state.difficulty);
     }
     if (this.state.gameMode === 'buzzer') {
-      return buildBuzzerDeck(this.state.roundCount, this.state.difficulty, getFullQuestionPool());
+      return buildBuzzerDeck(this.state.roundCount, this.state.difficulty, getFullQuestionPool(), this.state.selectedCats);
     }
     return buildFreshDeck(this.state.selectedCats, this.state.roundCount, this.state.difficulty, this.state.players.length);
   }

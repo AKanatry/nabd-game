@@ -192,7 +192,7 @@ function renderQuestionSection(state, store, q) {
               <span class="pill is-diff-${q.diff}">${DIFF_LABELS[q.diff]}</span>
             ` : ''}
           </div>
-          ${state.playMode === 'local' && !isReveal && activePlayer ? `
+          ${state.playMode === 'local' && !isReveal && state.gameMode !== 'buzzer' && activePlayer ? `
             <span class="pill is-gold">دور: ${escapeHtml(activePlayer.name)}</span>
           ` : ''}
         </div>

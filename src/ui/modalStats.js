@@ -89,21 +89,21 @@ export function renderSettingsModal(state) {
             </span>
           </div>
 
-          <div class="grid-3">
-            <div class="reveal-player-card" style="align-items:center;text-align:center">
-              <span class="field-label" style="font-size:0.72rem">الانتصارات</span>
-              <strong class="tabular" style="font-size:1.25rem;color:var(--accent-gold-bright)">${stats.wins}</strong>
-              <span style="font-size:0.7rem;color:var(--text-muted)">من ${stats.matches} جلسة</span>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+            <div class="reveal-player-card" style="align-items:center;text-align:center;padding:10px 6px">
+              <span class="field-label" style="font-size:0.7rem">الانتصارات</span>
+              <strong class="tabular" style="font-size:1.18rem;color:var(--accent-gold-bright)">${stats.wins}</strong>
+              <span style="font-size:0.68rem;color:var(--text-muted)">من ${stats.matches}</span>
             </div>
-            <div class="reveal-player-card" style="align-items:center;text-align:center">
-              <span class="field-label" style="font-size:0.72rem">دقة الإجابة</span>
-              <strong class="tabular" style="font-size:1.25rem;color:var(--status-success)">${accuracy}%</strong>
-              <span style="font-size:0.7rem;color:var(--text-muted)">${stats.totalCorrect} صح</span>
+            <div class="reveal-player-card" style="align-items:center;text-align:center;padding:10px 6px">
+              <span class="field-label" style="font-size:0.7rem">دقة الإجابة</span>
+              <strong class="tabular" style="font-size:1.18rem;color:var(--status-success)">${accuracy}%</strong>
+              <span style="font-size:0.68rem;color:var(--text-muted)">${stats.totalCorrect} صح</span>
             </div>
-            <div class="reveal-player-card" style="align-items:center;text-align:center">
-              <span class="field-label" style="font-size:0.72rem">أفضل سلسلة</span>
-              <strong class="tabular" style="font-size:1.25rem;color:var(--accent-crimson-hover)">${stats.bestStreak}×</strong>
-              <span style="font-size:0.7rem;color:var(--text-muted)">يومي: ${daily.currentStreak}</span>
+            <div class="reveal-player-card" style="align-items:center;text-align:center;padding:10px 6px">
+              <span class="field-label" style="font-size:0.7rem">أفضل سلسلة</span>
+              <strong class="tabular" style="font-size:1.18rem;color:var(--accent-crimson-hover)">${stats.bestStreak}×</strong>
+              <span style="font-size:0.68rem;color:var(--text-muted)">يومي: ${daily.currentStreak}</span>
             </div>
           </div>
 
