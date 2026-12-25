@@ -369,6 +369,19 @@ appEl.addEventListener('keydown', (e) => {
   }
 });
 
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const s = gameStore.state;
+  if (s.showSpyGate) gameStore.setState({ showSpyGate: false });
+  else if (s.showKidsGate) gameStore.setState({ showKidsGate: false });
+  else if (s.showEnglishGate) gameStore.setState({ showEnglishGate: false });
+  else if (s.showVipGate) gameStore.setState({ showVipGate: false, vipGateError: '' });
+  else if (s.pendingVipInvite) {
+    try { window.history.replaceState({}, '', window.location.pathname); } catch {}
+    gameStore.setState({ pendingVipInvite: '', vipGateError: '' });
+  } else if (s.showCustomModal) gameStore.setState({ showCustomModal: false });
+});
+
 appEl.addEventListener('submit', (e) => {
   const form = e.target.closest('form');
   if (!form) return;

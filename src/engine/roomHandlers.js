@@ -139,13 +139,22 @@ export function bindRoomHandlers({ startTimer, stopTimer, triggerHostReveal, pat
       soundFx.joined();
     },
 
-    onHostGuestLeave(peerId) {
-      lastReactionAt.delete(peerId);
+    onHostGuestLeave(peerId, intentional = true) {
       const s = gameStore.state;
       const leftPlayer = s.players.find((p) => p.id === peerId);
+
+      // If a guest drops unexpectedly mid-match (e.g. 4G blip / WhatsApp switch), keep them in roster so REJOIN_SYNC works!
+      if (s.screen !== 'lobby' && !intentional) {
+        if (leftPlayer) {
+          showToast(`انقطع اتصال ${leftPlayer.name} مؤقتاً — بانتظار عودته تلقائياً...`, 'gold');
+        }
+        return;
+      }
+
+      lastReactionAt.delete(peerId);
       const remaining = s.players.filter((p) => p.id !== peerId);
       gameStore.setState({ players: remaining });
-      syncLobbyToAllGuests();
+      if (s.screen === 'lobby') syncLobbyToAllGuests();
 
       if (leftPlayer) {
         showToast(`خرج ${leftPlayer.name} من الغرفة`, 'error');

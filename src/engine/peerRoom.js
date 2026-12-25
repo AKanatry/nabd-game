@@ -207,10 +207,9 @@ export class PeerRoom {
         }
 
         if (msg._sys === 'GUEST_LEAVE' && msg.peerId) {
-          if (this.guests.has(msg.peerId)) {
-            this.guests.delete(msg.peerId);
-            this.handlers.onHostGuestLeave(msg.peerId);
-          }
+          const intentional = msg.intentional !== false;
+          if (intentional) this.guests.delete(msg.peerId);
+          this.handlers.onHostGuestLeave(msg.peerId, intentional);
           return;
         }
 

@@ -273,7 +273,7 @@ function renderAnswerArea(state, store, q) {
   }
 
   const options = store.getOptionsForQuestion(q);
-  const singleCol = options.length > 4;
+  const singleCol = options.length > 4 || options.some((o) => String(o.label || '').length > 36);
   const isEng = q.cat === 'english' || state.isEnglish;
 
   return `

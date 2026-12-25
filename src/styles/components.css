@@ -150,6 +150,8 @@
   border-radius: var(--radius-pill);
   font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
@@ -980,6 +982,19 @@
 }
 
 @media (max-width: 460px) {
+  .hud-bar {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .hud-bar .pill {
+    padding: 4px 8px;
+    font-size: 0.74rem;
+    gap: 4px;
+  }
+  .timer-pill {
+    min-width: 54px;
+    font-size: 0.88rem;
+  }
   .cat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

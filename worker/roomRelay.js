@@ -341,8 +341,15 @@ export class RoomRelay extends DurableObject {
       return;
     }
     if (att.role === 'guest' && msg._sys === 'LEAVE') {
+      if (this._match?.active) {
+        this._match.players = this._match.players.filter((p) => p.id !== att.peerId);
+        this._persistMatch();
+        if (this._match.phase === 'question' && this._allActiveAnswered(this._match)) {
+          this._triggerServerReveal();
+        }
+      }
       const hostWs = this._getActiveHostSocket();
-      if (hostWs) { try { hostWs.send(JSON.stringify({ _sys: 'GUEST_LEAVE', peerId: att.peerId })); } catch {} }
+      if (hostWs) { try { hostWs.send(JSON.stringify({ _sys: 'GUEST_LEAVE', peerId: att.peerId, intentional: true })); } catch {} }
       try { ws.close(4001, 'GUEST_LEFT'); } catch {}
       return;
     }
@@ -590,15 +597,9 @@ export class RoomRelay extends DurableObject {
       this._msgRate.delete(att.peerId);
       const remaining = this.ctx.getWebSockets(att.peerId).filter((s) => s !== ws);
       if (remaining.length === 0) {
-        if (this._match?.active) {
-          this._match.players = this._match.players.filter((p) => p.id !== att.peerId);
-          this._persistMatch();
-          if (this._match.phase === 'question' && this._allActiveAnswered(this._match)) {
-            this._triggerServerReveal();
-          }
-        }
+        // Keep guest inside active match roster during brief network blips so REJOIN_SYNC succeeds seamlessly!
         const hostWs = this._getActiveHostSocket();
-        if (hostWs) this._safeSend(hostWs, { _sys: 'GUEST_LEAVE', peerId: att.peerId });
+        if (hostWs) this._safeSend(hostWs, { _sys: 'GUEST_LEAVE', peerId: att.peerId, intentional: !this._match?.active });
       }
     }
   }
