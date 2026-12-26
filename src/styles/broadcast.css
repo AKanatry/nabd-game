@@ -1912,6 +1912,18 @@
   border-width: 1.5px;
 }
 
+/* Pause ALL internal SVG & drawer animations during the 1.2s Stage 3 Vortex flight so mobile GPU runs card entry at locked 60fps! */
+.kc-stage.is-intro-animating .kc-card {
+  will-change: transform, opacity;
+}
+.kc-stage.is-intro-animating .kc-card * {
+  animation-play-state: paused !important;
+}
+.kc-stage.is-intro-animating .kc-mech-drawer,
+.kc-stage.is-intro-animating .kc-mech-cover {
+  transition: none !important;
+}
+
 /* Performance Gate: Pause infinite SVG & floating micro-animations ONLY on hidden/far cards (.is-far) so all 3 visible cards stay alive! */
 .kc-card.is-far .kc-float-breathe,
 .kc-card.is-far .kc-float-breathe-line,

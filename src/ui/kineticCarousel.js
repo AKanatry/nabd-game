@@ -636,36 +636,58 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
     const w = stage.clientWidth || 360;
     const isMobile = w < 640;
-    const vortexRx = isMobile ? 68 : 118;
-    const vortexRy = isMobile ? 40 : 70;
-    const vortexCy = isMobile ? 44 : 66;
-    const vortexState = { angle: 0, alpha: 0, scale: 0.25 };
+    const vortexRx = isMobile ? 62 : 114;
+    const vortexRy = isMobile ? 34 : 64;
+    const vortexCy = isMobile ? 42 : 62;
+    const vortexState = { angle: 0, alpha: 0, scale: 0.34 };
     const ejected = new Set();
 
-    const dealOrder = cards
-      .map((card, idx) => ({ card, idx, d: shortestDist(idx, ctrl.pos) }))
-      .sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+    // Precompute targets & animate ONLY visible orbital cards (5 cards) during vortex; keep hidden back cards off GPU!
+    const cardPlans = cards.map((card, idx) => {
+      const target = computeCardTarget(idx, ctrl.pos);
+      return { card, idx, target };
+    });
+    const visiblePlans = cardPlans
+      .filter((p) => !p.target.hidden)
+      .sort((a, b) => Math.abs(a.target.d) - Math.abs(b.target.d));
+    const hiddenPlans = cardPlans.filter((p) => p.target.hidden);
 
+    // Pre-assign static zIndex & hide far cards ONCE (never thrash zIndex/visibility per frame!)
+    hiddenPlans.forEach(({ card }) => {
+      card.style.visibility = 'hidden';
+      card.style.pointerEvents = 'none';
+      card.classList.remove('is-centered');
+      card.classList.add('is-far');
+    });
+    visiblePlans.forEach(({ card, target }, i) => {
+      card.style.visibility = 'visible';
+      card.style.zIndex = String(target.zIndex);
+      card.style.pointerEvents = 'none';
+      card.classList.remove('is-centered');
+      card.classList.toggle('is-far', target.absD > 1.35);
+      card._vortexSlot = i;
+    });
+
+    // Ultra-fast direct GPU transform updater (avoids gsap.set() overhead & layout thrashing on mobile!)
+    const visCount = visiblePlans.length || 1;
     const updateVortexCards = () => {
-      cards.forEach((card, idx) => {
-        if (ejected.has(idx)) return;
-        const theta = vortexState.angle + (idx / count) * Math.PI * 2;
+      const a = vortexState.angle;
+      const sc = vortexState.scale;
+      const op = vortexState.alpha;
+      for (let i = 0; i < visiblePlans.length; i++) {
+        const { card, idx } = visiblePlans[i];
+        if (ejected.has(idx)) continue;
+        const theta = a + (i / visCount) * Math.PI * 2;
         const vx = Math.cos(theta) * vortexRx;
         const vy = vortexCy + Math.sin(theta) * vortexRy;
         const tangDeg = (theta * 180) / Math.PI + 90;
-        card.style.visibility = 'visible';
-        gsap.set(card, {
-          x: vx,
-          y: vy,
-          rotation: reducedMotion ? 0 : tangDeg,
-          rotationY: 0,
-          scale: vortexState.scale,
-          opacity: vortexState.alpha,
-          zIndex: 25 + Math.round(Math.sin(theta) * 6),
-          force3D: true,
-        });
-      });
+        card.style.transform = `translate3d(${vx.toFixed(1)}px, ${vy.toFixed(1)}px, 0) rotate(${tangDeg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+        card.style.opacity = op.toFixed(3);
+      }
     };
+
+    // Pause heavy internal SVG animations while cards fly in so mobile GPU dedicates 100% power to silky 60fps motion!
+    stage.classList.add('is-intro-animating');
 
     // Set initial hidden states synchronously BEFORE first paint
     if (topbar) gsap.set(topbar, { opacity: 0, y: -14 });
@@ -710,78 +732,91 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       }
 
       if (reducedMotion) {
-        // Motion-safe gentle staggered deal (still visibly animated even when Android Battery Saver sets reduced-motion!)
         if (arcTrack) vortexTl.to(arcTrack, { opacity: 1, duration: 0.35, clearProps: 'opacity' }, 0.08);
-        dealOrder.forEach(({ card, idx }, orderIdx) => {
+        visiblePlans.forEach(({ card, idx, target }, orderIdx) => {
           vortexTl.call(() => {
             ejected.add(idx);
-            const target = computeCardTarget(idx, ctrl.pos);
-            card.style.visibility = target.hidden ? 'hidden' : 'visible';
-            card.classList.toggle('is-centered', target.isCenter);
-            card.style.pointerEvents = target.absD > 2.0 ? 'none' : 'auto';
             const tw = gsap.fromTo(
               card,
-              { x: target.x, y: target.y + 24, rotation: target.rotation, rotationY: target.rotationY, scale: target.scale * 0.9, opacity: 0, zIndex: target.zIndex },
-              { x: target.x, y: target.y, scale: target.scale, opacity: target.opacity, duration: 0.38, ease: 'power2.out', force3D: 'auto' }
+              { x: target.x, y: target.y + 24, rotation: target.rotation, rotationY: target.rotationY, scale: target.scale * 0.9, opacity: 0 },
+              { x: target.x, y: target.y, scale: target.scale, opacity: target.opacity, duration: 0.38, ease: 'power2.out', force3D: true }
             );
             ejectTweens.push(tw);
           }, null, 0.1 + orderIdx * 0.06);
         });
         if (kcDots) vortexTl.to(kcDots, { opacity: 1, y: 0, duration: 0.25, clearProps: 'transform,opacity' }, 0.55);
         vortexTl.call(() => {
+          stage.classList.remove('is-intro-animating');
           isVortexIntro = false;
           layout();
         }, null, 0.9);
         return;
       }
 
-      // Full Kinetic Circular Vortex -> Slingshot Ejection into Orbital Seats
-      const spinDur = isMobile ? 1.25 : 1.65;
-      const ejectStart = isMobile ? 0.62 : 0.72;
-      const ejectStep = isMobile ? 0.085 : 0.105;
-      const finishAt = isMobile ? 1.62 : 2.04;
+      // Silky 60fps Circular Vortex -> Smooth Curved Slingshot Ejection into Orbital Seats
+      const spinDur = isMobile ? 0.96 : 1.32;
+      const ejectStart = isMobile ? 0.44 : 0.58;
+      const ejectStep = isMobile ? 0.068 : 0.085;
+      const ejectDur = isMobile ? 0.52 : 0.62;
+      const finishAt = ejectStart + (visiblePlans.length - 1) * ejectStep + ejectDur + 0.06;
 
       if (vortexRing) {
-        vortexTl.to(vortexRing, { opacity: 0.85, scale: 1, duration: 0.28, ease: 'power2.out' }, 0.02);
-        vortexTl.to(vortexRing, { rotation: isMobile ? 420 : 540, duration: spinDur, ease: 'none' }, 0.02);
+        vortexTl.to(vortexRing, { opacity: 0.85, scale: 1, duration: 0.24, ease: 'power2.out' }, 0.02);
+        vortexTl.to(vortexRing, { rotation: isMobile ? 320 : 480, duration: spinDur, ease: 'power1.inOut' }, 0.02);
       }
 
       vortexTl.to(
         vortexState,
-        { alpha: 1, scale: isMobile ? 0.48 : 0.48, duration: 0.28, ease: 'back.out(1.6)', onUpdate: updateVortexCards },
+        { alpha: 1, scale: isMobile ? 0.48 : 0.5, duration: 0.24, ease: 'power2.out', onUpdate: updateVortexCards },
         0.02
       );
       vortexTl.to(
         vortexState,
-        { angle: isMobile ? Math.PI * 4.4 : Math.PI * 6.4, duration: spinDur, ease: 'power1.inOut', onUpdate: updateVortexCards },
-        0.04
+        { angle: isMobile ? Math.PI * 3.0 : Math.PI * 4.8, duration: spinDur, ease: 'power2.inOut', onUpdate: updateVortexCards },
+        0.03
       );
 
       if (arcTrack) {
-        vortexTl.to(arcTrack, { opacity: 1, duration: 0.38, ease: 'power2.out', clearProps: 'opacity' }, ejectStart - 0.02);
+        vortexTl.to(arcTrack, { opacity: 1, duration: 0.36, ease: 'power2.out', clearProps: 'opacity' }, ejectStart - 0.04);
       }
 
-      dealOrder.forEach(({ card, idx }, orderIdx) => {
+      visiblePlans.forEach(({ card, idx }, orderIdx) => {
         const launchAt = ejectStart + orderIdx * ejectStep;
         vortexTl.call(
           () => {
             ejected.add(idx);
             const target = computeCardTarget(idx, ctrl.pos);
-            card.style.visibility = 'visible';
-            card.classList.toggle('is-centered', target.isCenter);
-            card.style.pointerEvents = target.absD > 2.0 ? 'none' : 'auto';
-            const tw = gsap.to(card, {
-              x: target.x,
-              y: target.y,
-              rotation: target.rotation,
-              rotationY: target.rotationY,
-              scale: target.scale,
-              opacity: target.opacity,
-              zIndex: target.zIndex,
-              duration: isMobile ? 0.52 : 0.64,
-              ease: 'back.out(1.36)',
-              force3D: 'auto',
-            });
+            // Compute exact current vortex position so GSAP takes over seamlessly from direct transform with zero jump!
+            const theta = vortexState.angle + (orderIdx / visCount) * Math.PI * 2;
+            const curX = Math.cos(theta) * vortexRx;
+            const curY = vortexCy + Math.sin(theta) * vortexRy;
+            let curRot = ((theta * 180) / Math.PI + 90) % 360;
+            if (curRot > 180) curRot -= 360;
+            if (curRot < -180) curRot += 360;
+
+            const tw = gsap.fromTo(
+              card,
+              {
+                x: curX,
+                y: curY,
+                rotation: curRot,
+                rotationY: 0,
+                scale: vortexState.scale,
+                opacity: vortexState.alpha,
+                force3D: true,
+              },
+              {
+                x: target.x,
+                y: target.y,
+                rotation: target.rotation,
+                rotationY: target.rotationY,
+                scale: target.scale,
+                opacity: target.opacity,
+                duration: ejectDur,
+                ease: 'power3.out',
+                force3D: true,
+              }
+            );
             ejectTweens.push(tw);
           },
           null,
@@ -790,13 +825,15 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       });
 
       if (vortexRing) {
-        vortexTl.to(vortexRing, { opacity: 0, scale: 1.32, duration: 0.32, ease: 'power2.in' }, finishAt - 0.48);
+        vortexTl.to(vortexRing, { opacity: 0, scale: 1.28, duration: 0.28, ease: 'power2.in' }, Math.max(0.6, finishAt - 0.44));
       }
       if (kcDots) {
-        vortexTl.to(kcDots, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity' }, finishAt - 0.38);
+        vortexTl.to(kcDots, { opacity: 1, y: 0, duration: 0.26, ease: 'power2.out', clearProps: 'transform,opacity' }, Math.max(0.65, finishAt - 0.32));
       }
+      // Wake up internal SVG animations + slide centered card drawer smoothly ONLY AFTER cards have landed!
       vortexTl.call(
         () => {
+          stage.classList.remove('is-intro-animating');
           isVortexIntro = false;
           layout();
         },
@@ -934,6 +971,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   }
 
   activeCleanup = () => {
+    stage.classList.remove('is-intro-animating');
     introDestroyed = true;
     isVortexIntro = false;
     if (visibilityHandler) {
