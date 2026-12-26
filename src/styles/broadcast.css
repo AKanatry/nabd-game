@@ -1606,15 +1606,15 @@
   36%, 54%      { opacity: 1;    transform: scale(1.25); }
 }
 
-/* 3) Daily Challenge: Slow Concentric Rotating Orbits + Pulsing Spark Ticks */
+/* 3) Daily Challenge: Crisp Concentric Rotating Orbits + Pulsing Spark Ticks */
 .kc-orbit-outer {
   transform-origin: 90px 56px;
-  animation: kcOrbitCW 20s linear infinite;
+  animation: kcOrbitCW 12s linear infinite;
 }
 
 .kc-orbit-inner {
   transform-origin: 90px 56px;
-  animation: kcOrbitCCW 14s linear infinite;
+  animation: kcOrbitCCW 8.5s linear infinite;
 }
 
 @keyframes kcOrbitCW {
@@ -1841,10 +1841,30 @@
 }
 
 @media (hover: none) {
+  /* Trigger tactile mechanical animations on touch devices whenever a card snaps to center! */
   .kc-card.is-centered .kc-mech-drawer {
-    transform: translateY(114px) translateZ(-4px);
+    transform: translateY(100px);
     opacity: 1;
   }
+  .kc-card.is-centered .kc-border-shimmer::before {
+    animation: kcEdgeShimmer 1.05s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  }
+  .kc-vip.is-centered .kc-vip-foil::before {
+    animation: kcVipFoilSweep 1.35s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  }
+  .kc-card.is-centered .kc-icon-mech {
+    animation: kcMobileCenterPop 560ms cubic-bezier(0.34, 1.48, 0.64, 1) both;
+  }
+  .kc-card.is-centered .kc-cover-latch span {
+    width: 54px;
+    opacity: 0.95;
+  }
+}
+
+@keyframes kcMobileCenterPop {
+  0%   { transform: scale(0.86) rotate(-10deg); }
+  65%  { transform: scale(1.06) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -600,12 +600,14 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   // Stage 2: Console ticket ("إنشاء وانضمام") spins multiple full turns then locks in place
   // Stage 3: All 7 game cards spin rapidly in a circular vortex, then eject one-by-one into their orbital slots!
   let introTl = null;
+  let vortexTl = null;
   let introRaf = null;
   let introDestroyed = false;
   let visibilityHandler = null;
+  let vortexObserver = null;
   const ejectTweens = [];
 
-  if (!hasAnimatedHomeOnce && !reducedMotion) {
+  if (!hasAnimatedHomeOnce) {
     hasAnimatedHomeOnce = true;
     isVortexIntro = true;
     gsap.ticker.lagSmoothing(500, 33);
@@ -624,9 +626,9 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
     const w = stage.clientWidth || 360;
     const isMobile = w < 640;
-    const vortexRx = isMobile ? 64 : 118;
-    const vortexRy = isMobile ? 38 : 70;
-    const vortexCy = isMobile ? 42 : 66;
+    const vortexRx = isMobile ? 68 : 118;
+    const vortexRy = isMobile ? 40 : 70;
+    const vortexCy = isMobile ? 44 : 66;
     const vortexState = { angle: 0, alpha: 0, scale: 0.25 };
     const ejected = new Set();
 
@@ -641,10 +643,11 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         const vx = Math.cos(theta) * vortexRx;
         const vy = vortexCy + Math.sin(theta) * vortexRy;
         const tangDeg = (theta * 180) / Math.PI + 90;
+        card.style.visibility = 'visible';
         gsap.set(card, {
           x: vx,
           y: vy,
-          rotation: tangDeg,
+          rotation: reducedMotion ? 0 : tangDeg,
           rotationY: 0,
           scale: vortexState.scale,
           opacity: vortexState.alpha,
@@ -656,13 +659,16 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
     // Set initial hidden states synchronously BEFORE first paint
     if (topbar) gsap.set(topbar, { opacity: 0, y: -14 });
-    if (hero) gsap.set(hero, { opacity: 0, y: -14, scale: 0.95 });
+    if (hero) gsap.set(hero, { opacity: 0, y: -14, scale: 0.94 });
     if (consoleWrap) {
-      // On narrow mobile screens, use crisp spring drop-in (no 360deg rotation that clips off 375px edges)
-      gsap.set(consoleWrap, isMobile
-        ? { opacity: 0, scale: 0.9, rotation: 0, y: -22, transformOrigin: 'center center' }
-        : { opacity: 0, scale: 0.18, rotation: -720, y: -24, transformOrigin: 'center center' }
-      );
+      if (reducedMotion) {
+        gsap.set(consoleWrap, { opacity: 0, y: -16, scale: 0.96 });
+      } else if (isMobile) {
+        // Horizontal 3D coin-flip spin on mobile: dramatic spin with ZERO horizontal clipping on 375px screens!
+        gsap.set(consoleWrap, { opacity: 0, scale: 0.62, rotationY: -360, y: -24, transformPerspective: 900, transformOrigin: 'center center' });
+      } else {
+        gsap.set(consoleWrap, { opacity: 0, scale: 0.18, rotation: -720, y: -24, transformOrigin: 'center center' });
+      }
     }
     if (kcHeader) gsap.set(kcHeader, { opacity: 0, y: 12 });
     if (kcDots) gsap.set(kcDots, { opacity: 0, y: 8 });
@@ -672,11 +678,143 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
     if (splash) {
       splash.classList.remove('is-hidden');
-      if (splashCrest) gsap.set(splashCrest, { opacity: 0, scale: 0.45, rotation: -36 });
-      if (splashWord) gsap.set(splashWord, { opacity: 0, scale: 0.72, y: 16 });
+      if (splashCrest) gsap.set(splashCrest, { opacity: 0, scale: 0.42, rotation: reducedMotion ? 0 : -40 });
+      if (splashWord) gsap.set(splashWord, { opacity: 0, scale: 0.7, y: 18 });
       if (splashSub) gsap.set(splashSub, { opacity: 0, y: 12 });
       if (splashBarFill) gsap.set(splashBarFill, { scaleX: 0 });
     }
+
+    let vortexStarted = false;
+    const playStage3Vortex = () => {
+      if (introDestroyed || vortexStarted) return;
+      vortexStarted = true;
+      if (vortexObserver) {
+        vortexObserver.disconnect();
+        vortexObserver = null;
+      }
+
+      vortexTl = gsap.timeline();
+
+      if (kcHeader) {
+        vortexTl.to(kcHeader, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity' }, 0);
+      }
+
+      if (reducedMotion) {
+        // Motion-safe gentle staggered deal (still visibly animated even when Android Battery Saver sets reduced-motion!)
+        if (arcTrack) vortexTl.to(arcTrack, { opacity: 1, duration: 0.35, clearProps: 'opacity' }, 0.08);
+        dealOrder.forEach(({ card, idx }, orderIdx) => {
+          vortexTl.call(() => {
+            ejected.add(idx);
+            const target = computeCardTarget(idx, ctrl.pos);
+            card.style.visibility = target.hidden ? 'hidden' : 'visible';
+            card.classList.toggle('is-centered', target.isCenter);
+            card.style.pointerEvents = target.absD > 2.0 ? 'none' : 'auto';
+            const tw = gsap.fromTo(
+              card,
+              { x: target.x, y: target.y + 24, rotation: target.rotation, rotationY: target.rotationY, scale: target.scale * 0.9, opacity: 0, zIndex: target.zIndex },
+              { x: target.x, y: target.y, scale: target.scale, opacity: target.opacity, duration: 0.38, ease: 'power2.out', force3D: 'auto' }
+            );
+            ejectTweens.push(tw);
+          }, null, 0.1 + orderIdx * 0.06);
+        });
+        if (kcDots) vortexTl.to(kcDots, { opacity: 1, y: 0, duration: 0.25, clearProps: 'transform,opacity' }, 0.55);
+        vortexTl.call(() => {
+          isVortexIntro = false;
+          layout();
+        }, null, 0.9);
+        return;
+      }
+
+      // Full Kinetic Circular Vortex -> Slingshot Ejection into Orbital Seats
+      const spinDur = isMobile ? 1.25 : 1.65;
+      const ejectStart = isMobile ? 0.62 : 0.72;
+      const ejectStep = isMobile ? 0.085 : 0.105;
+      const finishAt = isMobile ? 1.62 : 2.04;
+
+      if (vortexRing) {
+        vortexTl.to(vortexRing, { opacity: 0.85, scale: 1, duration: 0.28, ease: 'power2.out' }, 0.02);
+        vortexTl.to(vortexRing, { rotation: isMobile ? 420 : 540, duration: spinDur, ease: 'none' }, 0.02);
+      }
+
+      vortexTl.to(
+        vortexState,
+        { alpha: 1, scale: isMobile ? 0.48 : 0.48, duration: 0.28, ease: 'back.out(1.6)', onUpdate: updateVortexCards },
+        0.02
+      );
+      vortexTl.to(
+        vortexState,
+        { angle: isMobile ? Math.PI * 4.4 : Math.PI * 6.4, duration: spinDur, ease: 'power1.inOut', onUpdate: updateVortexCards },
+        0.04
+      );
+
+      if (arcTrack) {
+        vortexTl.to(arcTrack, { opacity: 1, duration: 0.38, ease: 'power2.out', clearProps: 'opacity' }, ejectStart - 0.02);
+      }
+
+      dealOrder.forEach(({ card, idx }, orderIdx) => {
+        const launchAt = ejectStart + orderIdx * ejectStep;
+        vortexTl.call(
+          () => {
+            ejected.add(idx);
+            const target = computeCardTarget(idx, ctrl.pos);
+            card.style.visibility = 'visible';
+            card.classList.toggle('is-centered', target.isCenter);
+            card.style.pointerEvents = target.absD > 2.0 ? 'none' : 'auto';
+            const tw = gsap.to(card, {
+              x: target.x,
+              y: target.y,
+              rotation: target.rotation,
+              rotationY: target.rotationY,
+              scale: target.scale,
+              opacity: target.opacity,
+              zIndex: target.zIndex,
+              duration: isMobile ? 0.52 : 0.64,
+              ease: 'back.out(1.36)',
+              force3D: 'auto',
+            });
+            ejectTweens.push(tw);
+          },
+          null,
+          launchAt
+        );
+      });
+
+      if (vortexRing) {
+        vortexTl.to(vortexRing, { opacity: 0, scale: 1.32, duration: 0.32, ease: 'power2.in' }, finishAt - 0.48);
+      }
+      if (kcDots) {
+        vortexTl.to(kcDots, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity' }, finishAt - 0.38);
+      }
+      vortexTl.call(
+        () => {
+          isVortexIntro = false;
+          layout();
+        },
+        null,
+        finishAt
+      );
+    };
+
+    const triggerOrObserveStage3 = () => {
+      if (introDestroyed || vortexStarted) return;
+      const rect = stage.getBoundingClientRect();
+      const visibleNow = rect.top < window.innerHeight - 60 && rect.bottom > 40;
+      if (visibleNow || !('IntersectionObserver' in window)) {
+        playStage3Vortex();
+        return;
+      }
+      // On shorter mobile viewports where carousel starts below the fold, reveal header & run Vortex the instant user scrolls it into view!
+      if (kcHeader) gsap.to(kcHeader, { opacity: 1, y: 0, duration: 0.3, clearProps: 'transform,opacity' });
+      vortexObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((en) => en.isIntersecting)) {
+            playStage3Vortex();
+          }
+        },
+        { threshold: 0.08 }
+      );
+      vortexObserver.observe(stage);
+    };
 
     const startIntroTimeline = () => {
       if (introDestroyed || introTl) return;
@@ -684,34 +822,31 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         if (introDestroyed || introTl) return;
         introTl = gsap.timeline();
 
-        const splashOutAt = isMobile ? 0.78 : 1.0;
-        const ticketAt = isMobile ? 1.02 : 1.32;
-        const ticketDur = isMobile ? 0.62 : 0.94;
-        const vortexAt = isMobile ? 1.54 : 2.08;
-        const ejectStartAt = isMobile ? 2.04 : 2.8;
-        const ejectStep = isMobile ? 0.075 : 0.105;
-        const finishAt = isMobile ? 2.95 : 4.12;
+        const splashOutAt = reducedMotion ? 0.72 : (isMobile ? 1.05 : 1.05);
+        const ticketAt = reducedMotion ? 0.92 : (isMobile ? 1.28 : 1.32);
+        const ticketDur = reducedMotion ? 0.42 : (isMobile ? 0.86 : 0.94);
+        const stage3At = reducedMotion ? 1.25 : (isMobile ? 1.98 : 2.06);
 
         // --- STAGE 1: Full-Screen App Brand Splash ("شلتنا") ---
         if (splash) {
           if (splashCrest) {
-            introTl.to(splashCrest, { opacity: 1, scale: 1, rotation: 0, duration: isMobile ? 0.36 : 0.45, ease: 'back.out(1.7)' }, 0.04);
+            introTl.to(splashCrest, { opacity: 1, scale: 1, rotation: 0, duration: 0.42, ease: 'back.out(1.75)' }, 0.04);
           }
           if (splashWord) {
-            introTl.to(splashWord, { opacity: 1, scale: 1, y: 0, duration: isMobile ? 0.4 : 0.52, ease: 'back.out(1.4)' }, 0.08);
+            introTl.to(splashWord, { opacity: 1, scale: 1, y: 0, duration: 0.48, ease: 'back.out(1.45)' }, 0.1);
           }
           if (splashSub) {
-            introTl.to(splashSub, { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out' }, 0.22);
+            introTl.to(splashSub, { opacity: 1, y: 0, duration: 0.34, ease: 'power2.out' }, 0.26);
           }
           if (splashBarFill) {
-            introTl.to(splashBarFill, { scaleX: 1, duration: isMobile ? 0.58 : 0.78, ease: 'power2.inOut' }, 0.14);
+            introTl.to(splashBarFill, { scaleX: 1, duration: 0.76, ease: 'power2.inOut' }, 0.16);
           }
           introTl.to(
             splash,
             {
               opacity: 0,
-              scale: 1.1,
-              duration: 0.28,
+              scale: reducedMotion ? 1 : 1.12,
+              duration: 0.32,
               ease: 'power3.in',
               onComplete: () => hideAppSplashImmediate(),
             },
@@ -721,10 +856,10 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
         // Reveal Topbar & Hero cleanly right as splash lifts
         if (topbar) {
-          introTl.to(topbar, { opacity: 1, y: 0, duration: 0.3, ease: 'power3.out', clearProps: 'transform,opacity' }, splashOutAt + 0.12);
+          introTl.to(topbar, { opacity: 1, y: 0, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' }, splashOutAt + 0.12);
         }
         if (hero) {
-          introTl.to(hero, { opacity: 1, y: 0, scale: 1, duration: 0.36, ease: 'power3.out', clearProps: 'transform,opacity' }, splashOutAt + 0.16);
+          introTl.to(hero, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: 'power3.out', clearProps: 'transform,opacity' }, splashOutAt + 0.16);
         }
 
         // --- STAGE 2: Console Ticket Spins Smoothly Then Locks Into Place ---
@@ -735,81 +870,18 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
               opacity: 1,
               scale: 1,
               rotation: 0,
+              rotationY: 0,
               y: 0,
               duration: ticketDur,
-              ease: 'power3.out',
+              ease: isMobile && !reducedMotion ? 'back.out(1.18)' : 'power3.out',
               clearProps: 'transform,opacity',
             },
             ticketAt
           );
         }
 
-        // --- STAGE 3A: Cards Spin in a Circular Vortex ---
-        if (kcHeader) {
-          introTl.to(kcHeader, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity' }, vortexAt - 0.04);
-        }
-        if (vortexRing) {
-          introTl.to(vortexRing, { opacity: 0.82, scale: 1, duration: 0.28, ease: 'power2.out' }, vortexAt);
-          introTl.to(vortexRing, { rotation: isMobile ? 360 : 540, duration: isMobile ? 1.1 : 1.65, ease: 'none' }, vortexAt);
-        }
-
-        introTl.to(
-          vortexState,
-          { alpha: 1, scale: isMobile ? 0.44 : 0.48, duration: 0.26, ease: 'back.out(1.5)', onUpdate: updateVortexCards },
-          vortexAt
-        );
-        introTl.to(
-          vortexState,
-          { angle: isMobile ? Math.PI * 3.4 : Math.PI * 6.4, duration: isMobile ? 1.1 : 1.68, ease: 'power1.inOut', onUpdate: updateVortexCards },
-          vortexAt + 0.02
-        );
-
-        // --- STAGE 3B: Vortex Ejects Each Card Into Its Exact Orbital Seat ---
-        if (arcTrack) {
-          introTl.to(arcTrack, { opacity: 1, duration: 0.38, ease: 'power2.out', clearProps: 'opacity' }, ejectStartAt - 0.02);
-        }
-        dealOrder.forEach(({ card, idx }, orderIdx) => {
-          const launchAt = ejectStartAt + orderIdx * ejectStep;
-          introTl.call(
-            () => {
-              ejected.add(idx);
-              const target = computeCardTarget(idx, ctrl.pos);
-              card.classList.toggle('is-centered', target.isCenter);
-              card.style.pointerEvents = target.absD > 2.0 ? 'none' : 'auto';
-              const tw = gsap.to(card, {
-                x: target.x,
-                y: target.y,
-                rotation: target.rotation,
-                rotationY: target.rotationY,
-                scale: target.scale,
-                opacity: target.opacity,
-                zIndex: target.zIndex,
-                duration: isMobile ? 0.46 : 0.64,
-                ease: 'back.out(1.32)',
-                force3D: 'auto',
-              });
-              ejectTweens.push(tw);
-            },
-            null,
-            launchAt
-          );
-        });
-
-        // Fade out vortex ring, show dots & hand off seamlessly to interactive carousel
-        if (vortexRing) {
-          introTl.to(vortexRing, { opacity: 0, scale: 1.3, duration: 0.3, ease: 'power2.in' }, finishAt - 0.56);
-        }
-        if (kcDots) {
-          introTl.to(kcDots, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity' }, finishAt - 0.48);
-        }
-        introTl.call(
-          () => {
-            isVortexIntro = false;
-            layout();
-          },
-          null,
-          finishAt
-        );
+        // --- STAGE 3: Launch Vortex immediately if visible, or the instant mobile user scrolls to Carousel ---
+        introTl.call(triggerOrObserveStage3, null, stage3At);
       });
     };
 
@@ -845,9 +917,14 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       document.removeEventListener('visibilitychange', visibilityHandler);
       visibilityHandler = null;
     }
+    if (vortexObserver) {
+      vortexObserver.disconnect();
+      vortexObserver = null;
+    }
     if (introRaf) cancelAnimationFrame(introRaf);
     if (layoutRaf) cancelAnimationFrame(layoutRaf);
     if (introTl) introTl.kill();
+    if (vortexTl) vortexTl.kill();
     ejectTweens.forEach((tw) => tw.kill());
     if (activeTween) activeTween.kill();
     clearTimeout(wheelSnapId);

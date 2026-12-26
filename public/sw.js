@@ -3,7 +3,7 @@
 // Does NOT forcefully hijack open gameplay tabs on update — players finish active matches cleanly.
 
 const SCOPE_KEY = self.registration.scope.includes('/staging') ? 'staging' : 'prod';
-const CACHE_NAME = `shillatna-pwa-${SCOPE_KEY}-v4`;
+const CACHE_NAME = `shillatna-pwa-${SCOPE_KEY}-v5`;
 const STATIC_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
