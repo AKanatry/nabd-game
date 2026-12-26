@@ -211,7 +211,7 @@ export class RoomRelay extends DurableObject {
     return this.ctx.getWebSockets().filter((ws) => (ws.deserializeAttachment() || {}).role === 'guest');
   }
 
-  _migrateHost(preferredPeerId = '') {
+  _migrateHost(preferredPeerId = '', removedPlayerId = '') {
     const guests = this._getGuestSockets();
     if (!guests.length) return false;
     // Prefer active match players over Spectators when auto-migrating leadership
@@ -225,13 +225,18 @@ export class RoomRelay extends DurableObject {
       : guests;
     const pool = eligible.length ? eligible : guests;
     const chosen = preferredPeerId
-      ? guests.find((g) => (g.deserializeAttachment() || {}).peerId === preferredPeerId) || pool[0]
+      ? guests.find((g) => {
+          const gAtt = g.deserializeAttachment() || {};
+          const mapped = gAtt.isOrigHost ? 'host' : gAtt.peerId;
+          return gAtt.peerId === preferredPeerId || mapped === preferredPeerId;
+        }) || pool[0]
       : pool[0];
     if (!chosen) return false;
 
     const chosenAtt = chosen.deserializeAttachment() || {};
-    const newHostId = chosenAtt.peerId;
-    if (!newHostId) return false;
+    const newHostPeerId = chosenAtt.peerId;
+    if (!newHostPeerId) return false;
+    const newHostActorId = chosenAtt.isOrigHost ? 'host' : newHostPeerId;
 
     // Demote any existing host sockets if this was a voluntary transfer (preserving isOrigHost & lastSeq!)
     const oldHost = this._getActiveHostSocket();
@@ -240,26 +245,28 @@ export class RoomRelay extends DurableObject {
       oldHost.serializeAttachment({ ...oldAtt, role: 'guest', peerId: oldAtt.peerId || 'host' });
     }
 
-    chosen.serializeAttachment({ ...chosenAtt, role: 'host', peerId: newHostId });
+    chosen.serializeAttachment({ ...chosenAtt, role: 'host', peerId: newHostPeerId });
     this.ctx.storage.sql.exec(
       'UPDATE room_meta SET host_id = ?, last_host_seen = ? WHERE id = 1',
-      newHostId,
+      newHostPeerId,
       Date.now()
     );
 
     if (this._match?.active) {
-      this._match.players = this._match.players.map((p) => ({
-        ...p,
-        isHost: p.id === newHostId,
-      }));
+      this._match.players = this._match.players
+        .filter((p) => !removedPlayerId || p.id !== removedPlayerId)
+        .map((p) => ({
+          ...p,
+          isHost: p.id === newHostActorId,
+        }));
       this._persistMatch();
     }
 
-    this.auditWrite('host_migrated', newHostId, preferredPeerId ? 'manual' : 'auto');
+    this.auditWrite('host_migrated', newHostActorId, preferredPeerId ? 'manual' : 'auto');
     this._broadcastAll({
       type: 'HOST_MIGRATED',
       from: 'server',
-      data: { newHostId },
+      data: { newHostId: newHostActorId, ...(removedPlayerId ? { removedPlayerId } : {}) },
     });
     return true;
   }
@@ -447,20 +454,23 @@ export class RoomRelay extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    // Strict Anti-Impersonation Guard: Guests may NEVER claim reserved host peerId prefixes!
-    if (peerId === 'host' || /^(host-|vhost-)/i.test(peerId)) {
-      this.auditWrite('peer_impersonation_blocked', peerId, 'guest_claimed_host_prefix');
-      server.accept(); server.close(4003, 'INVALID_PEER_ID');
-      return new Response(null, { status: 101, webSocket: client });
-    }
-
     if (!currentlyActive) {
       server.accept(); server.close(4004, 'ROOM_NOT_FOUND');
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    // Cryptographic Per-Peer Session Binding: prevent attackers from hijacking/kicking any other player's peerId!
+    // Cryptographic Per-Peer Session Binding: allow demoted original host to reconnect with valid sessionKey,
+    // while strictly blocking unauthenticated guests from claiming reserved host prefixes!
     const existingSess = this._getPeerSession(peerId);
+    const isDemotedOrigHost = Boolean(
+      existingSess && existingSess.is_orig_host === 1 && constantTimeEq(providedSessionKey, existingSess.session_key)
+    );
+    if (!isDemotedOrigHost && (peerId === 'host' || /^(host-|vhost-)/i.test(peerId))) {
+      this.auditWrite('peer_impersonation_blocked', peerId, 'guest_claimed_host_prefix');
+      server.accept(); server.close(4003, 'INVALID_PEER_ID');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     let issuedSessionKey = '';
     if (existingSess) {
       if (!constantTimeEq(providedSessionKey, existingSess.session_key)) {
@@ -486,8 +496,8 @@ export class RoomRelay extends DurableObject {
 
     this._closeSocketsByTag(peerId, 4002, 'RECONNECTED');
     this.ctx.acceptWebSocket(server, ['guest', peerId]);
-    server.serializeAttachment({ role: 'guest', peerId, isOrigHost: false, lastSeq: 0 });
-    this._safeSend(server, { _sys: 'GUEST_READY', peerId, sessionKey: issuedSessionKey, serverAuthority: true });
+    server.serializeAttachment({ role: 'guest', peerId, isOrigHost: isDemotedOrigHost, lastSeq: 0 });
+    this._safeSend(server, { _sys: 'GUEST_READY', peerId: isDemotedOrigHost ? 'host' : peerId, sessionKey: issuedSessionKey, serverAuthority: true });
     const hostWs = this._getActiveHostSocket();
     const joinNotice = JSON.stringify({ _sys: 'GUEST_JOIN', peerId });
     if (hostWs) { try { hostWs.send(joinNotice); } catch { this._queueForHost(peerId, joinNotice); } }
@@ -525,7 +535,7 @@ export class RoomRelay extends DurableObject {
     }
     if (att.role === 'host' && msg._sys === 'LEAVE_KEEP_ROOM') {
       const leavingId = att.isOrigHost ? 'host' : att.peerId;
-      const migrated = this._migrateHost('');
+      const migrated = this._migrateHost('', leavingId);
       if (!migrated) {
         this._closeRoom('ROOM_CLOSED');
         return;
@@ -720,6 +730,7 @@ export class RoomRelay extends DurableObject {
 
       const q = m.deck[m.currentIndex];
       if (!q) return;
+      if (m.gameMode === 'buzzer' && q.type === 'trivia') return;
       let cleanVal = '';
       if (q.type === 'open') {
         cleanVal = String(data.value ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 90);
@@ -746,6 +757,7 @@ export class RoomRelay extends DurableObject {
     }
 
     if (type === 'FORCE_REVEAL' && att.role === 'host' && this._match?.active && this._match.phase === 'question') {
+      if (typeof data.roundIndex === 'number' && data.roundIndex !== this._match.currentIndex) return;
       this._triggerServerReveal();
       return;
     }
@@ -908,10 +920,10 @@ export class RoomRelay extends DurableObject {
     }
 
     if (att.role === 'guest') {
-      const envelope = JSON.stringify({ type, data, from: att.peerId });
+      const envelope = JSON.stringify({ type, data, from: actorId });
       const hostWs = this._getActiveHostSocket();
-      if (hostWs) { try { hostWs.send(envelope); } catch { this._queueForHost(att.peerId, envelope); } }
-      else this._queueForHost(att.peerId, envelope);
+      if (hostWs) { try { hostWs.send(envelope); } catch { this._queueForHost(actorId, envelope); } }
+      else this._queueForHost(actorId, envelope);
     }
   }
 
@@ -924,9 +936,10 @@ export class RoomRelay extends DurableObject {
       this._msgRate.delete(att.peerId);
       const remaining = this.ctx.getWebSockets(att.peerId).filter((s) => s !== ws);
       if (remaining.length === 0) {
-        // Keep guest inside active match roster during brief network blips so REJOIN_SYNC succeeds seamlessly!
+        // Always mark unexpected socket drop as non-intentional so Spy/Taboo/Classic players can auto-reconnect cleanly!
+        const closingActorId = att.isOrigHost ? 'host' : att.peerId;
         const hostWs = this._getActiveHostSocket();
-        if (hostWs) this._safeSend(hostWs, { _sys: 'GUEST_LEAVE', peerId: att.peerId, intentional: !this._match?.active });
+        if (hostWs) this._safeSend(hostWs, { _sys: 'GUEST_LEAVE', peerId: closingActorId, intentional: false });
       }
     }
   }

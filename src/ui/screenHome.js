@@ -27,9 +27,9 @@ export function renderGameModePicker(gameMode = 'classic', editable = true) {
   });
 }
 
-export function renderDifficultyPicker(difficulty = 'all', editable = true) {
+export function renderDifficultyPicker(difficulty = 'all', editable = true, idPrefix = '') {
   return renderSegmentedControl({
-    id: 'difficulty',
+    id: `${idPrefix}difficulty`,
     label: 'مستوى الأسئلة',
     activeValue: difficulty,
     action: 'select-difficulty',
@@ -39,9 +39,9 @@ export function renderDifficultyPicker(difficulty = 'all', editable = true) {
   });
 }
 
-export function renderTimerPicker(customTimerSec = 0, editable = true) {
+export function renderTimerPicker(customTimerSec = 0, editable = true, idPrefix = '') {
   return renderSegmentedControl({
-    id: 'timer',
+    id: `${idPrefix}timer`,
     label: 'وقت السؤال',
     activeValue: customTimerSec,
     action: 'select-timer',
@@ -54,9 +54,9 @@ export function renderTimerPicker(customTimerSec = 0, editable = true) {
   });
 }
 
-export function renderRoundsPicker(roundCount = 10, editable = true, values = [8, 10, 15, 20]) {
+export function renderRoundsPicker(roundCount = 10, editable = true, values = [8, 10, 15, 20], idPrefix = '') {
   return renderSegmentedControl({
-    id: 'rounds',
+    id: `${idPrefix}rounds`,
     label: 'عدد الأسئلة',
     activeValue: roundCount,
     action: 'select-rounds',
@@ -139,7 +139,7 @@ export function renderHome(state, initialJoinCode = '') {
 
 function renderEnglishGateModal(state) {
   const isLocal = state.engGateMode !== 'online';
-  const count = Math.min(6, Math.max(1, state.localPlayerCount || 1));
+  const count = Math.min(4, Math.max(1, state.localPlayerCount || 1));
   return `
     <div class="modal-backdrop" data-action="close-eng-gate-bg">
       <div class="modal-card mode-eng" role="dialog" aria-modal="true" aria-labelledby="eng-gate-title">
@@ -203,11 +203,11 @@ function renderEnglishGateModal(state) {
           </div>
         </div>
 
-        ${renderDifficultyPicker(state.difficulty, true)}
+        ${renderDifficultyPicker(state.difficulty, true, 'eng-')}
 
         <div class="bc-settings-pair">
-          ${renderTimerPicker(state.customTimerSec, true)}
-          ${renderRoundsPicker(state.roundCount, true, [8, 10, 15, 20])}
+          ${renderTimerPicker(state.customTimerSec, true, 'eng-')}
+          ${renderRoundsPicker(state.roundCount, true, [8, 10, 15, 20], 'eng-')}
         </div>
 
         ${isLocal ? `
@@ -329,11 +329,11 @@ function renderKidsGateModal(state) {
           </div>
         </div>
 
-        ${renderDifficultyPicker(state.difficulty, true)}
+        ${renderDifficultyPicker(state.difficulty, true, 'kids-')}
 
         <div class="bc-settings-pair">
-          ${renderTimerPicker(state.customTimerSec, true)}
-          ${renderRoundsPicker(state.roundCount, true, [8, 10, 15])}
+          ${renderTimerPicker(state.customTimerSec, true, 'kids-')}
+          ${renderRoundsPicker(state.roundCount, true, [8, 10, 15], 'kids-')}
         </div>
 
         ${isLocal ? `

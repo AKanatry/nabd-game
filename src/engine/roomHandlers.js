@@ -75,7 +75,7 @@ function sanitizeQuestion(q, idx = 0) {
 
 function sanitizeDeck(deck) {
   if (!Array.isArray(deck)) return [];
-  return deck.slice(0, 32).map((q, idx) => sanitizeQuestion(q, idx));
+  return deck.slice(0, 40).map((q, idx) => sanitizeQuestion(q, idx));
 }
 
 function sanitizeRoundResult(res) {
@@ -193,7 +193,7 @@ export function bindRoomHandlers({
         if (typeof onHostSpyLeave === 'function') onHostSpyLeave(peerId);
         return;
       }
-      if (s.screen === 'play' && s.phase === 'question' && remaining.length > 0 && gameStore.allPlayersAnswered()) {
+      if (!peerRoom.serverAuthority && s.screen === 'play' && s.phase === 'question' && remaining.length > 0 && gameStore.allPlayersAnswered()) {
         triggerHostReveal();
       }
     },
@@ -329,6 +329,34 @@ export function bindRoomHandlers({
             gameStore.setState({ spectators: nextSpecs });
             if (s.isTaboo && s.tabooState) {
               if (typeof onHostTabooSyncGuest === 'function') onHostTabooSyncGuest(fromPeerId, true);
+              showToast(`انضم ${specName} كمتفرّج في الجمهور 👁️`, 'gold');
+              return;
+            }
+            if (s.isSpy && s.spyState) {
+              const spy = s.spyState;
+              const remSec = spy.phase === 'discuss'
+                ? Math.max(0, spy.durationSec - Math.floor((Date.now() - (spy.startedAt || Date.now())) / 1000))
+                : spy.timeLeft;
+              peerRoom.sendToGuest(fromPeerId, 'SPY_ROLE', {
+                isSpectator: true,
+                isSpy: false,
+                word: '',
+                category: spy.category || '',
+                durationSec: spy.durationSec,
+                timeLeft: remSec,
+                players: s.players,
+              });
+              if (spy.phase !== 'discuss') {
+                peerRoom.sendToGuest(fromPeerId, 'SPY_STATE', {
+                  phase: spy.phase,
+                  votes: spy.votes,
+                  accusedId: spy.accusedId,
+                  spyIds: spy.phase === 'result' ? spy.spyIds : [],
+                  word: spy.phase === 'result' ? spy.word : '',
+                  result: spy.result,
+                  players: s.players,
+                });
+              }
               showToast(`انضم ${specName} كمتفرّج في الجمهور 👁️`, 'gold');
               return;
             }
@@ -576,6 +604,7 @@ export function bindRoomHandlers({
 
       if (type === 'HOST_MIGRATED') {
         const newHostId = sanitizeText(data.newHostId || '', 48);
+        const removedPlayerId = sanitizeText(data.removedPlayerId || '', 48);
         if (!newHostId) return;
         const iAmNewHost = newHostId === s.myId || newHostId === peerRoom.myPeerId;
         if (iAmNewHost) {
@@ -583,7 +612,9 @@ export function bindRoomHandlers({
         } else if (s.role === 'host') {
           peerRoom.role = 'guest';
         }
-        const updatedPlayers = s.players.map((p) => ({ ...p, isHost: p.id === newHostId }));
+        const updatedPlayers = s.players
+          .filter((p) => !removedPlayerId || p.id !== removedPlayerId)
+          .map((p) => ({ ...p, isHost: p.id === newHostId }));
         const newHostName = updatedPlayers.find((p) => p.id === newHostId)?.name || 'قائد جديد';
         gameStore.setState({
           role: iAmNewHost ? 'host' : 'guest',
@@ -600,11 +631,15 @@ export function bindRoomHandlers({
         const holderId = sanitizeText(data.holderId || '', 48);
         const holderName = sanitizeText(data.holderName || '', 18);
         const lockedOut = Array.isArray(data.lockedOut) ? data.lockedOut.map((id) => sanitizeText(id, 48)) : s.buzzerLockedOut;
+        const remMs = typeof data.remainingMs === 'number'
+          ? Math.max(1000, Math.min(15000, data.remainingMs))
+          : Math.max(1000, Math.min(15000, (Number(data.deadline) || Date.now() + 7000) - Date.now()));
         soundFx.buzzer();
         gameStore.setState({
           buzzerHolder: holderId,
           buzzerLockedOut: lockedOut,
-          buzzerDeadline: Number(data.deadline) || Date.now() + 7000,
+          buzzerPausedAt: Date.now(),
+          buzzerDeadline: Date.now() + remMs,
         });
         showToast(holderId === s.myId ? '🔔 الجرس لك! أجب خلال 7 ثوانٍ!' : `🔔 ${holderName} ضغط الجرس أولاً!`, 'gold');
         return;
@@ -614,10 +649,13 @@ export function bindRoomHandlers({
         if (s.screen !== 'play' || s.phase !== 'question') return;
         if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
         const lockedOut = Array.isArray(data.lockedOut) ? data.lockedOut.map((id) => sanitizeText(id, 48)) : [];
+        const pauseShift = s.buzzerPausedAt ? Math.max(0, Date.now() - s.buzzerPausedAt) : 0;
         soundFx.mismatch();
         gameStore.setState({
           buzzerHolder: null,
           buzzerDeadline: 0,
+          buzzerPausedAt: 0,
+          roundStartedAt: (s.roundStartedAt || Date.now()) + pauseShift,
           buzzerLockedOut: lockedOut,
           buzzerPenalties: data.penalties && typeof data.penalties === 'object' ? data.penalties : s.buzzerPenalties,
         });
@@ -627,8 +665,17 @@ export function bindRoomHandlers({
 
       if (type === 'TABOO_SYNC') {
         const dur = safeInt(data.turnDurationSec, 60, 20, 180);
+        const tl = safeInt(data.timeLeft, dur, 0, dur);
         const phase = ['ready', 'turn', 'turn_end', 'done'].includes(data.phase) ? data.phase : 'ready';
         if (phase !== 'turn' && typeof onTabooTimerStop === 'function') onTabooTimerStop();
+        const safeCard = data.card && typeof data.card === 'object'
+          ? {
+              word: sanitizeText(data.card.word || '', 60),
+              forbidden: Array.isArray(data.card.forbidden)
+                ? data.card.forbidden.slice(0, 8).map((w) => sanitizeText(w, 40))
+                : [],
+            }
+          : null;
         gameStore.setState({
           screen: 'play',
           isTaboo: true,
@@ -647,9 +694,10 @@ export function bindRoomHandlers({
             turnFaults: safeInt(data.turnFaults, 0, 0, 100),
             turnSkips: safeInt(data.turnSkips, 0, 0, 100),
             turnDurationSec: dur,
-            turnStartedAt: Number(data.turnStartedAt) || Date.now(),
-            timeLeft: safeInt(data.timeLeft, dur, 0, dur),
-            cards: data.card ? [data.card] : [],
+            // Compute local monotonic start timestamp from remaining seconds to eliminate cross-device clock skew!
+            turnStartedAt: Date.now() - (dur - tl) * 1000,
+            timeLeft: tl,
+            cards: safeCard ? [safeCard] : [],
             cardIndex: 0,
             canSeeCard: Boolean(data.canSeeCard),
             isDescriber: Boolean(data.isDescriber),
@@ -745,12 +793,15 @@ export function bindRoomHandlers({
           customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
           players: sanitizePlayers(data.players, s.players),
           deck: Array.isArray(data.deck) ? sanitizeDeck(data.deck) : s.deck,
-          currentIndex: safeInt(data.currentIndex, s.currentIndex, 0, 32),
+          currentIndex: safeInt(data.currentIndex, s.currentIndex, 0, 40),
           answers: data.answers && typeof data.answers === 'object' ? data.answers : {},
           openVotes: data.openVotes && typeof data.openVotes === 'object' ? data.openVotes : {},
           buzzerHolder: data.buzzerHolder ? sanitizeText(data.buzzerHolder, 48) : null,
           buzzerLockedOut: Array.isArray(data.buzzerLockedOut) ? data.buzzerLockedOut.map((id) => sanitizeText(id, 48)) : [],
-          buzzerDeadline: Number(data.buzzerDeadline) || 0,
+          buzzerPausedAt: data.buzzerHolder ? Date.now() : 0,
+          buzzerDeadline: typeof data.buzzerRemainingMs === 'number' && data.buzzerHolder
+            ? Date.now() + Math.max(1000, Math.min(15000, data.buzzerRemainingMs))
+            : (Number(data.buzzerDeadline) || 0),
           buzzerPenalties: data.buzzerPenalties && typeof data.buzzerPenalties === 'object' ? data.buzzerPenalties : {},
           lastRoundResult: sanitizeRoundResult(data.lastRoundResult),
           roundStartedAt: Date.now() - (dur - rem) * 1000,
@@ -905,6 +956,7 @@ export function bindRoomHandlers({
       }
 
       if (type === 'REVEAL_SYNC') {
+        if (s.screen !== 'play' || s.phase !== 'question') return;
         if (typeof data.roundIndex === 'number' && data.roundIndex !== s.currentIndex) return;
         stopTimer();
         const cleanResult = sanitizeRoundResult(data.result);
@@ -950,6 +1002,7 @@ export function bindRoomHandlers({
           burstCelebration(60);
           return;
         }
+        if (typeof data.currentIndex === 'number' && data.currentIndex <= s.currentIndex) return;
         const tbQ = data.tieBreakerQuestion ? sanitizeQuestion(data.tieBreakerQuestion, s.deck.length) : null;
         const { continued } = gameStore.nextRound(tbQ);
         if (continued) {

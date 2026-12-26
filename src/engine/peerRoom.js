@@ -106,11 +106,12 @@ export class PeerRoom {
   _flushOutbox() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this._outbox.length) return;
     const batch = this._outbox.splice(0, this._outbox.length);
-    for (const obj of batch) {
+    for (let i = 0; i < batch.length; i++) {
       try {
-        this.ws.send(this._stampEnvelope(obj));
+        this.ws.send(this._stampEnvelope(batch[i]));
       } catch {
-        this._outbox.unshift(obj);
+        // Re-queue failed message AND all remaining unsent messages in order
+        this._outbox.unshift(...batch.slice(i));
         break;
       }
     }
@@ -326,6 +327,8 @@ export class PeerRoom {
         this._clearTimers();
         if (this.role === 'guest') {
           this.handlers.onGuestDisconnected(err.message);
+        } else {
+          this.handlers.onError(err);
         }
         return;
       }

@@ -383,6 +383,14 @@ export default {
         if (!verified || verified.role !== 'host' || !verified.inviteKey) {
           return jsonResp({ error: 'غير مصرح' }, 401, origin);
         }
+        const rawInv = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${verified.inviteKey}`);
+        if (rawInv) {
+          const invData = JSON.parse(rawInv);
+          if (invData.activeHostJti && invData.activeHostJti !== verified.jti) {
+            ctx.waitUntil(writeSecurityAudit(env, 'vip_revoke_stale_jti_blocked', verified.slotId || 'host', verified.inviteKey));
+            return jsonResp({ error: 'انتهت صلاحية الجلسة' }, 401, origin);
+          }
+        }
         await env.SHILLATNA_VIP_KV.delete(`${invPrefix}${verified.inviteKey}`);
         ctx.waitUntil(writeSecurityAudit(env, 'vip_revoked', verified.slotId || 'host', verified.inviteKey));
         return jsonResp({ ok: true }, 200, origin);

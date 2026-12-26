@@ -122,8 +122,9 @@ export function recordMatchStats({
     }
   };
 
+  const triviaTotal = Array.isArray(history) ? history.filter((h) => h?.type === 'trivia').length : totalQuestions;
   if (won) grant('first_win');
-  if (totalQuestions >= 5 && correctCount === totalQuestions) grant('sniper');
+  if (triviaTotal >= 5 && correctCount >= triviaTotal) grant('sniper');
   if (stats.bestStreak >= 5) grant('streak_5');
   if (gameMode === 'buzzer' && correctCount >= 1) grant('buzzer_ace');
   if (gameMode === 'survival' && won) grant('survival_king');

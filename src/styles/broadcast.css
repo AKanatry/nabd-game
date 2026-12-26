@@ -830,8 +830,7 @@
   color: var(--text-primary);
   display: grid;
   place-items: center;
-  box-shadow: 3px 4px 0 rgba(3, 6, 14, 0.7);
-  transition: transform 95ms ease, box-shadow 95ms ease, border-color 140ms ease;
+  transition: transform 95ms ease, border-color 140ms ease;
 }
 
 .kc-arrow-btn:hover {
@@ -839,8 +838,7 @@
 }
 
 .kc-arrow-btn:active {
-  transform: translate(1.5px, 2px) scale(0.94);
-  box-shadow: 1px 1px 0 rgba(3, 6, 14, 0.7);
+  transform: scale(0.94);
 }
 
 .kc-stage {
@@ -853,26 +851,6 @@
   touch-action: pan-y;
   user-select: none;
   outline: none;
-}
-
-/* Soft edge fades so side preview cards blend smoothly instead of hard-slicing at viewport edges */
-.kc-stage::before,
-.kc-stage::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 26px;
-  pointer-events: none;
-  z-index: 35;
-}
-.kc-stage::before {
-  left: 0;
-  background: linear-gradient(to right, var(--bg-canvas) 0%, transparent 100%);
-}
-.kc-stage::after {
-  right: 0;
-  background: linear-gradient(to left, var(--bg-canvas) 0%, transparent 100%);
 }
 
 .kc-stage.is-dragging {
@@ -931,7 +909,7 @@
   --my: 50%;
 }
 
-/* ===== PART 1: Top / Front Solid Opaque Matte Mechanical Cover Plate ===== */
+/* ===== PART 1: Top / Front Solid Opaque Matte Mechanical Cover Plate (Zero outer shadow) ===== */
 .kc-mech-cover {
   position: relative;
   z-index: 3;
@@ -942,12 +920,8 @@
   overflow: hidden;
   backface-visibility: hidden;
   transform: translateZ(2px);
-  box-shadow:
-    0 14px 28px -10px rgba(0, 0, 0, 0.78),
-    0 4px 10px -2px rgba(0, 0, 0, 0.55);
-  transition:
-    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: none;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
   --notch-y: 82%;
   --notch-r: 7px;
   -webkit-mask-image:
@@ -964,13 +938,10 @@
 .kc-card.is-tilting .kc-mech-cover,
 .kc-card:focus-within .kc-mech-cover {
   transform: translateY(-6px) translateZ(10px);
-  box-shadow:
-    0 26px 46px -12px rgba(0, 0, 0, 0.86),
-    0 12px 20px -8px rgba(0, 0, 0, 0.68),
-    0 0 0 1px var(--kc-border-active, rgba(255, 255, 255, 0.28));
+  box-shadow: 0 0 0 1px var(--kc-border-active, rgba(255, 255, 255, 0.28));
 }
 
-/* ===== PART 2: Bottom / Back Contrasting Rich Colored Mechanical Drawer (strictly behind cover) ===== */
+/* ===== PART 2: Bottom / Back Contrasting Rich Colored Mechanical Drawer (strictly behind cover, zero outer shadow) ===== */
 .kc-mech-drawer {
   position: absolute;
   left: 8px;
@@ -987,15 +958,12 @@
   flex-direction: column;
   gap: 7px;
   backface-visibility: hidden;
-  box-shadow:
-    inset 0 10px 16px -8px rgba(0, 0, 0, 0.52),
-    0 16px 30px -8px rgba(0, 0, 0, 0.8);
+  box-shadow: none;
   /* Tucked strictly behind the opaque front cover so only its sleek 12px colored lip peeks below */
   transform: translateY(12px) translateZ(-10px);
   opacity: 0.96;
   transition:
     transform 460ms cubic-bezier(0.34, 1.42, 0.64, 1),
-    box-shadow 400ms ease,
     opacity 220ms ease;
 }
 
@@ -1005,9 +973,7 @@
 .kc-card:focus-within .kc-mech-drawer {
   transform: translateY(118px) translateZ(-4px);
   opacity: 1;
-  box-shadow:
-    inset 0 8px 14px -8px rgba(0, 0, 0, 0.42),
-    0 22px 40px -10px rgba(0, 0, 0, 0.86);
+  box-shadow: none;
 }
 
 .kc-drawer-rail {
@@ -1506,7 +1472,6 @@
   height: 100%;
   display: grid;
   place-items: center;
-  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.72));
   animation: kcMicroFloat 3.6s ease-in-out infinite;
   animation-delay: var(--float-delay, 0s);
   will-change: transform;
@@ -1973,7 +1938,7 @@
     -webkit-mask-image: none;
     mask-image: none;
     transform: none;
-    box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.72);
+    box-shadow: none;
   }
   .kc-card:hover .kc-mech-cover,
   .kc-card.is-tilting .kc-mech-cover,
@@ -2174,7 +2139,7 @@
     width: 33px;
     height: 33px;
     border-radius: 8px;
-    box-shadow: 2px 2.5px 0 rgba(3, 6, 14, 0.65);
+    box-shadow: none;
   }
   .kc-stage {
     height: 338px;

@@ -23,6 +23,7 @@ export function renderSummary(state, store) {
     : '';
 
   const totalRounds = Math.max(1, state.history.length);
+  const triviaRounds = Math.max(1, state.history.filter((h) => h?.type === 'trivia').length);
   const hasTriviaRounds = state.history.some((h) => h?.type === 'trivia');
   const compatMatches = isCompat ? state.history.filter((h) => h.compatMatched).length : 0;
   const compatPct = isCompat ? Math.round((compatMatches / totalRounds) * 100) : 0;
@@ -167,7 +168,7 @@ export function renderSummary(state, store) {
               <span style="color:var(--status-success)">${icon('target', 18)}</span>
               <span class="field-label" style="font-size:0.74rem">🎯 القنّاص (أعلى دقة)</span>
               <strong style="font-size:0.86rem">${escapeHtml(sniper?.name || winner?.name || '—')}</strong>
-              <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${sniper ? `${Math.round((sniper.correctCount / totalRounds) * 100)}% دقة` : `${winner?.score || 0} نقطة`}</span>
+              <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${sniper ? `${Math.min(100, Math.round((sniper.correctCount / triviaRounds) * 100))}% دقة` : `${winner?.score || 0} نقطة`}</span>
             </div>
             <div class="reveal-player-card" style="text-align:center;align-items:center">
               <span style="color:var(--accent-crimson-hover)">${icon('flame', 18)}</span>

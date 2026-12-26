@@ -178,8 +178,8 @@ export function renderTabooPlay(state) {
   const isHost = state.role === 'host';
   const card = tb.cards?.[tb.cardIndex] || null;
   const teamLabel = tb.activeTeam === 'gold' ? 'الفريق الذهبي' : 'الفريق القرمزي';
-  const canControl = isLocal || isHost || tb.isDescriber;
   const canSeeCard = isLocal || (isHost ? (tb.describerId === state.myId || state.players.find((p) => p.id === state.myId)?.team !== tb.activeTeam) : tb.canSeeCard);
+  const canControl = isLocal || tb.isDescriber || (isHost && canSeeCard);
 
   if (tb.phase === 'done') {
     const winnerText = tb.redScore > tb.goldScore

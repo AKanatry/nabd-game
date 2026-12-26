@@ -458,7 +458,7 @@ function renderRevealArea(state, store, q) {
   if (!res) return '';
   const canAdvance = !state.isSpectator && (state.playMode === 'local' || state.role === 'host');
   const isLast = state.currentIndex >= state.deck.length - 1;
-  const myId = state.playMode === 'local' ? state.players[0]?.id : state.myId;
+  const myId = state.playMode === 'local' ? 'local-group' : state.myId;
   const myOpenVote = state.openVotes[myId];
   const ranked = store.getRankedPlayers().slice(0, 5);
 
@@ -534,7 +534,7 @@ function renderRevealArea(state, store, q) {
       ${renderStickyFooter({
         screenLevel: true,
         ctaHtml: `
-          ${!state.isSpectator && !state.isKids && !state.isEnglish && !state.isDaily ? `
+          ${!state.isSpectator && !state.isKids && !state.isEnglish && !state.isDaily && !(state.isVip && state.vipMode === 'compat') ? `
             <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal" title="سؤال من عندي">
               ${icon('plus', 15)}
               <span>سؤال</span>

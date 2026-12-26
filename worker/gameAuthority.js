@@ -138,11 +138,13 @@ export function claimServerBuzzer(match, actorId) {
   if (match.buzzerHolder || (match.buzzerLockedOut || []).includes(actorId)) return null;
 
   match.buzzerHolder = actorId;
-  match.buzzerDeadline = Date.now() + 7000;
+  match.buzzerPausedAt = Date.now();
+  match.buzzerDeadline = match.buzzerPausedAt + 7000;
   return {
     holderId: actorId,
     holderName: player.name,
     deadline: match.buzzerDeadline,
+    remainingMs: 7000,
     lockedOut: match.buzzerLockedOut || [],
   };
 }
@@ -163,15 +165,19 @@ export function submitServerBuzzerAnswer(match, actorId, rawValue) {
   if (cleanVal && cleanVal === q.answer) {
     match.buzzerWinner = actorId;
     match.buzzerHolder = null;
+    match.buzzerPausedAt = 0;
     match.buzzerDeadline = 0;
     return { resolved: true, correct: true };
   }
 
-  // Wrong or timed-out buzzer answer: -50 penalty and lock player out of this round's buzzer
+  // Wrong or timed-out buzzer answer: -50 penalty, lock player out, and shift roundStartedAt to preserve paused round clock!
+  const pauseShift = match.buzzerPausedAt ? Math.max(0, Date.now() - match.buzzerPausedAt) : 0;
+  match.roundStartedAt = (match.roundStartedAt || Date.now()) + pauseShift;
   match.buzzerPenalties = match.buzzerPenalties || {};
   match.buzzerPenalties[actorId] = (match.buzzerPenalties[actorId] || 0) + 50;
   match.buzzerLockedOut = [...new Set([...(match.buzzerLockedOut || []), actorId])];
   match.buzzerHolder = null;
+  match.buzzerPausedAt = 0;
   match.buzzerDeadline = 0;
 
   const activeIds = match.players.filter((p) => !p.eliminated).map((p) => p.id);

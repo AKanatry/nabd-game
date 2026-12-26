@@ -487,6 +487,10 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   };
   const dotListeners = dots.map((dot, idx) => {
     const fn = () => {
+      if (isVortexIntro && triggerPendingVortex) {
+        triggerPendingVortex();
+        return;
+      }
       const d = shortestDist(idx, ctrl.pos);
       snapTo(ctrl.pos + d);
     };

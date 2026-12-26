@@ -423,6 +423,7 @@ export class GameStore {
     if (!p) return false;
     this.setState({
       buzzerHolder: playerId,
+      buzzerPausedAt: Date.now(),
       buzzerDeadline: Date.now() + 7000,
     });
     return true;
@@ -440,6 +441,7 @@ export class GameStore {
         answers: nextAnswers,
         buzzerWinner: playerId,
         buzzerHolder: null,
+        buzzerPausedAt: 0,
         buzzerDeadline: 0,
       });
       return { resolved: true, correct: true };
@@ -449,13 +451,16 @@ export class GameStore {
     const nextLocked = [...new Set([...(s.buzzerLockedOut || []), playerId])];
     const activeIds = s.players.filter((p) => !p.eliminated).map((p) => p.id);
     const allLocked = activeIds.every((id) => nextLocked.includes(id));
+    const pauseShift = s.buzzerPausedAt ? Math.max(0, Date.now() - s.buzzerPausedAt) : 0;
 
     this.setState({
       answers: nextAnswers,
       buzzerPenalties: nextPenalties,
       buzzerLockedOut: nextLocked,
       buzzerHolder: null,
+      buzzerPausedAt: 0,
       buzzerDeadline: 0,
+      roundStartedAt: (s.roundStartedAt || Date.now()) + pauseShift,
     });
     return { resolved: allLocked, correct: false };
   }
@@ -751,7 +756,7 @@ export class GameStore {
       ? buildKidsDeck(this.state.kidsCat, 1, this.state.difficulty)
       : this.state.isEnglish
         ? buildEnglishDeck(this.state.engCat, 1, this.state.difficulty)
-        : buildFreshDeck(this.state.selectedCats, 1, this.state.difficulty, 1);
+        : buildBuzzerDeck(1, this.state.difficulty, getFullQuestionPool(), this.state.selectedCats);
     const base = pool[0];
     if (!base) return null;
     return {
