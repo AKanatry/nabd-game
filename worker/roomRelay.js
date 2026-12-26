@@ -458,7 +458,12 @@ export class RoomRelay extends DurableObject {
       }
       this.ctx.acceptWebSocket(server, ['host', peerId]);
       server.serializeAttachment({ role: 'host', peerId, isOrigHost, lastSeq: 0 });
-      const guestIds = this._getGuestSockets().map((g) => g.deserializeAttachment()?.peerId).filter(Boolean);
+      const guestIds = this._getGuestSockets()
+        .map((g) => {
+          const gAtt = g.deserializeAttachment() || {};
+          return gAtt.isOrigHost ? 'host' : gAtt.peerId;
+        })
+        .filter(Boolean);
       this._safeSend(server, { _sys: 'HOST_READY', peerId, sessionKey: issuedSessionKey, guestIds, serverAuthority: true });
       this._flushPendingToHost(server);
       return new Response(null, { status: 101, webSocket: client });
@@ -633,8 +638,10 @@ export class RoomRelay extends DurableObject {
 
     if (att.role === 'host' && msg._sys === 'KICK' && msg.to) {
       const targetId = String(msg.to);
+      const selfActorId = att.isOrigHost ? 'host' : att.peerId;
+      if (targetId === att.peerId || targetId === selfActorId) return;
       this.auditWrite('guest_kicked', att.peerId, `target=${targetId}`);
-      const targets = this._getSocketsByActorId(targetId);
+      const targets = this._getSocketsByActorId(targetId).filter((t) => t !== ws);
       const removedIds = new Set([targetId]);
       for (const t of targets) {
         const tAtt = t.deserializeAttachment() || {};
@@ -646,7 +653,12 @@ export class RoomRelay extends DurableObject {
         this._safeSend(t, { type: 'KICKED', data: { reason: msg.reason || 'تعذر الدخول للغرفة' } });
         try { t.close(4003, 'KICKED'); } catch {}
       }
-      try { this.ctx.storage.sql.exec('DELETE FROM peer_sessions WHERE peer_id = ?', targetId); } catch {}
+      try {
+        this.ctx.storage.sql.exec('DELETE FROM peer_sessions WHERE peer_id = ?', targetId);
+        if (targetId === 'host' && !att.isOrigHost) {
+          this.ctx.storage.sql.exec('DELETE FROM peer_sessions WHERE is_orig_host = 1');
+        }
+      } catch {}
       if (this._match?.active) {
         const wasBuzzerHolder = removedIds.has(this._match.buzzerHolder);
         this._match.players = this._match.players.filter((p) => !removedIds.has(p.id));

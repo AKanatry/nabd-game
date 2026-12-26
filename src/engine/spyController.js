@@ -88,6 +88,7 @@ export function startOnlineSpyRound() {
     const isSpy = round.spyIds.includes(p.id);
     peerRoom.sendToGuest(p.id, 'SPY_ROLE', {
       isSpy,
+      isSpectator: false,
       word: isSpy ? '' : round.secretWord,
       categoryLabel: round.categoryLabel,
       starterQuestion: round.starterQuestion,

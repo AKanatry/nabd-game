@@ -196,11 +196,11 @@ export function recordTabooAction(kind) {
   broadcastTabooState();
 }
 
-export function finishTabooTurn() {
+export function finishTabooTurn(force = false) {
   stopTabooTimer();
   const s = gameStore.state;
   const tb = s.tabooState;
-  if (!tb || tb.phase !== 'turn') return;
+  if (!tb || (!force && tb.phase !== 'turn') || (force && tb.phase !== 'turn' && tb.phase !== 'ready')) return;
   const isLast = tb.roundNum >= tb.totalRounds;
   const next = {
     ...tb,
@@ -269,7 +269,7 @@ export function handleTabooPlayerLeave(leftId) {
   if (tb.describerId === leftId && (tb.phase === 'ready' || tb.phase === 'turn')) {
     stopTabooTimer();
     showToast('غادر الواصف الحالي — تم إنهاء الدور للانتقال للاعب التالي', 'gold');
-    finishTabooTurn();
+    finishTabooTurn(true);
   } else {
     broadcastTabooState();
   }

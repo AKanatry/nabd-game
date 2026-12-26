@@ -262,6 +262,7 @@ export function bindRoomHandlers({
                 const remSpy = Math.max(0, (spy.durationSec || 180) - elapsedSpy);
                 peerRoom.sendToGuest(fromPeerId, 'SPY_ROLE', {
                   isSpy: guestIsSpy,
+                  isSpectator: false,
                   word: guestIsSpy ? '' : spy.secretWord,
                   categoryLabel: spy.categoryLabel,
                   starterQuestion: spy.starterQuestion,
