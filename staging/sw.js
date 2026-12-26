@@ -3,25 +3,32 @@
 // Does NOT forcefully hijack open gameplay tabs on update — players finish active matches cleanly.
 
 const SCOPE_KEY = self.registration.scope.includes('/staging') ? 'staging' : 'prod';
-const CACHE_NAME = `shillatna-pwa-${SCOPE_KEY}-v3`;
+const CACHE_NAME = `shillatna-pwa-${SCOPE_KEY}-v4`;
 const STATIC_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   const prefix = `shillatna-pwa-${SCOPE_KEY}-`;
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => (k.startsWith(prefix) || k === 'shillatna-pwa-v1') && k !== CACHE_NAME)
-          .map((k) => caches.delete(k))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => (k.startsWith(prefix) || k === 'shillatna-pwa-v1') && k !== CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
 });
 
