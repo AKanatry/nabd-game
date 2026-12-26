@@ -473,8 +473,15 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     }
   };
 
-  const onPrev = () => spinStep(-1);
-  const onNext = () => spinStep(1);
+  let triggerPendingVortex = null;
+  const onPrev = () => {
+    if (isVortexIntro && triggerPendingVortex) triggerPendingVortex();
+    else spinStep(-1);
+  };
+  const onNext = () => {
+    if (isVortexIntro && triggerPendingVortex) triggerPendingVortex();
+    else spinStep(1);
+  };
   const dotListeners = dots.map((dot, idx) => {
     const fn = () => {
       const d = shortestDist(idx, ctrl.pos);
@@ -664,8 +671,8 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       if (reducedMotion) {
         gsap.set(consoleWrap, { opacity: 0, y: -16, scale: 0.96 });
       } else if (isMobile) {
-        // Horizontal 3D coin-flip spin on mobile: dramatic spin with ZERO horizontal clipping on 375px screens!
-        gsap.set(consoleWrap, { opacity: 0, scale: 0.62, rotationY: -360, y: -24, transformPerspective: 900, transformOrigin: 'center center' });
+        // Starts small (0.24) so a full -540deg whirl spin stays 100% inside 375px with ZERO clipping!
+        gsap.set(consoleWrap, { opacity: 0, scale: 0.24, rotation: -540, y: -28, transformOrigin: 'center center' });
       } else {
         gsap.set(consoleWrap, { opacity: 0, scale: 0.18, rotation: -720, y: -24, transformOrigin: 'center center' });
       }
@@ -798,22 +805,25 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     const triggerOrObserveStage3 = () => {
       if (introDestroyed || vortexStarted) return;
       const rect = stage.getBoundingClientRect();
-      const visibleNow = rect.top < window.innerHeight - 60 && rect.bottom > 40;
-      if (visibleNow || !('IntersectionObserver' in window)) {
+      // Require at least 45% of the carousel stage to be genuinely visible on screen so mobile users never miss Stage 3 below the fold!
+      const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+      const visibleRatio = rect.height > 0 ? visibleHeight / rect.height : 1;
+      if (visibleRatio >= 0.45 || !('IntersectionObserver' in window)) {
         playStage3Vortex();
         return;
       }
-      // On shorter mobile viewports where carousel starts below the fold, reveal header & run Vortex the instant user scrolls it into view!
+      // Show carousel header cleanly, then explode into the spinning Vortex the instant the user scrolls it into center view!
       if (kcHeader) gsap.to(kcHeader, { opacity: 1, y: 0, duration: 0.3, clearProps: 'transform,opacity' });
       vortexObserver = new IntersectionObserver(
         (entries) => {
-          if (entries.some((en) => en.isIntersecting)) {
+          if (entries.some((en) => en.isIntersecting && en.intersectionRatio >= 0.42)) {
             playStage3Vortex();
           }
         },
-        { threshold: 0.08 }
+        { threshold: [0.42, 0.55] }
       );
       vortexObserver.observe(stage);
+      triggerPendingVortex = playStage3Vortex;
     };
 
     const startIntroTimeline = () => {
@@ -864,20 +874,30 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
         // --- STAGE 2: Console Ticket Spins Smoothly Then Locks Into Place ---
         if (consoleWrap) {
-          introTl.to(
-            consoleWrap,
-            {
-              opacity: 1,
-              scale: 1,
-              rotation: 0,
-              rotationY: 0,
-              y: 0,
-              duration: ticketDur,
-              ease: isMobile && !reducedMotion ? 'back.out(1.18)' : 'power3.out',
-              clearProps: 'transform,opacity',
-            },
-            ticketAt
-          );
+          if (isMobile && !reducedMotion) {
+            // Fast compact whirl while small (zero 375px edge clip), then crisp lock-in scale pop!
+            introTl.to(consoleWrap, { opacity: 1, duration: 0.22, ease: 'power1.out' }, ticketAt);
+            introTl.to(consoleWrap, { rotation: 0, duration: 0.62, ease: 'power3.out' }, ticketAt);
+            introTl.to(
+              consoleWrap,
+              { scale: 1, y: 0, duration: 0.82, ease: 'back.out(1.22)', clearProps: 'transform,opacity' },
+              ticketAt + 0.08
+            );
+          } else {
+            introTl.to(
+              consoleWrap,
+              {
+                opacity: 1,
+                scale: 1,
+                rotation: 0,
+                y: 0,
+                duration: ticketDur,
+                ease: 'power3.out',
+                clearProps: 'transform,opacity',
+              },
+              ticketAt
+            );
+          }
         }
 
         // --- STAGE 3: Launch Vortex immediately if visible, or the instant mobile user scrolls to Carousel ---

@@ -1518,8 +1518,8 @@
 }
 
 @keyframes kcMicroFloat {
-  0%, 100% { transform: translateY(-2px); }
-  50% { transform: translateY(2px); }
+  0%, 100% { transform: translateY(-3.5px); }
+  50% { transform: translateY(3.5px); }
 }
 
 @keyframes kcMicroFloatLine {
