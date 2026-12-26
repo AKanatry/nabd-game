@@ -261,8 +261,9 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       absD,
       x: snappedZero ? 0 : -d * spacing,
       y: snappedZero ? 0 : absD * absD * arcDrop,
-      rotation: snappedZero ? 0 : -d * (isNarrow ? 7.5 : 9),
-      rotationY: snappedZero ? 0 : d * (isNarrow ? 8 : 12),
+      rotation: snappedZero ? 0 : -d * (isNarrow ? 6.5 : 9),
+      // Pure 2D GPU transforms on mobile (zero WebKit preserve-3d Z-fighting or flicker!)
+      rotationY: snappedZero || isNarrow ? 0 : d * 12,
       // Keep centered card at native 1.0 scale (never > 1.0) so Arabic typography & SVGs stay razor-sharp!
       scale: snappedZero ? 1 : Math.max(0.74, 1.0 - absD * 0.13),
       opacity: absD > 2.25 ? 0 : Math.max(0.28, 1 - Math.max(0, absD - 0.9) * 0.38),
@@ -656,7 +657,13 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     // Set initial hidden states synchronously BEFORE first paint
     if (topbar) gsap.set(topbar, { opacity: 0, y: -14 });
     if (hero) gsap.set(hero, { opacity: 0, y: -14, scale: 0.95 });
-    if (consoleWrap) gsap.set(consoleWrap, { opacity: 0, scale: isMobile ? 0.42 : 0.18, rotation: isMobile ? -360 : -720, y: -18, transformOrigin: 'center center' });
+    if (consoleWrap) {
+      // On narrow mobile screens, use crisp spring drop-in (no 360deg rotation that clips off 375px edges)
+      gsap.set(consoleWrap, isMobile
+        ? { opacity: 0, scale: 0.9, rotation: 0, y: -22, transformOrigin: 'center center' }
+        : { opacity: 0, scale: 0.18, rotation: -720, y: -24, transformOrigin: 'center center' }
+      );
+    }
     if (kcHeader) gsap.set(kcHeader, { opacity: 0, y: 12 });
     if (kcDots) gsap.set(kcDots, { opacity: 0, y: 8 });
     if (arcTrack) gsap.set(arcTrack, { opacity: 0 });

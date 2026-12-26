@@ -624,7 +624,7 @@ function renderOnlineHome(state, initialJoinCode) {
           data-action="join-room"
           ${state.connecting ? 'disabled' : ''}
         >
-          <span>${state.connecting ? 'جاري الاتصال...' : 'انضم للغرفة الآن ↳'}</span>
+          <span>${state.connecting ? 'جاري الاتصال...' : 'انضم للغرفة الآن ←'}</span>
         </button>
       </div>
     </div>
@@ -713,7 +713,7 @@ export function renderCategoryPicker(selectedCats, editable = true) {
               type="button"
               class="bc-mini-toggle"
               data-action="toggle-cat"
-              data-cat="${isAll ? 'general' : 'all'}"
+              data-cat="${isAll ? 'sports' : 'all'}"
             >${isAll ? 'تخصيص' : 'الكل'}</button>
           ` : ''}
         </div>

@@ -675,6 +675,15 @@
     -webkit-mask-image: none;
     mask-image: none;
   }
+  .bc-bp-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 3px;
+  }
+  .bc-tech-label {
+    white-space: nowrap;
+  }
   .bc-code-tile {
     width: 38px;
     height: 42px;
@@ -687,9 +696,9 @@
     gap: 6px;
   }
   .bc-invite-actions .btn {
-    min-height: 34px;
+    min-height: 36px;
     padding: 5px 8px;
-    font-size: 0.72rem;
+    font-size: 0.74rem;
   }
   .bc-invite-actions .bc-btn-whatsapp {
     grid-column: 1 / -1;
@@ -708,8 +717,8 @@
     padding: 9px 11px max(10px, env(safe-area-inset-bottom));
   }
   .bc-sticky-cta {
-    min-height: 42px;
-    font-size: 0.88rem;
+    min-height: 44px;
+    font-size: 0.9rem;
     box-shadow: 3px 3px 0 rgba(3, 6, 14, 0.8);
   }
   .bc-cat-grid {
@@ -717,17 +726,17 @@
     gap: 5px;
   }
   .bc-cat-grid .cat-chip {
-    padding: 5px 6px;
-    min-height: 34px;
+    padding: 6px 14px 6px 7px;
+    min-height: 40px;
     border-radius: 8px;
   }
   .bc-cat-grid .cat-title {
     font-size: 0.68rem;
   }
   .bc-seg-opt {
-    min-height: 30px;
-    padding: 4px 5px;
-    font-size: 0.7rem;
+    min-height: 36px;
+    padding: 4px 4px;
+    font-size: 0.72rem;
   }
   .bc-settings-pair {
     grid-template-columns: 1fr;

@@ -27,7 +27,7 @@ export function renderConsoleTopBar({
           ${icon(modeIcon, 13)}
           <span>${escapeHtml(modeLabel)}</span>
         </span>
-        ${countText ? `<span class="pill is-live tabular"><span class="live-dot"></span><span>${escapeHtml(countText)}</span></span>` : ''}
+        ${countText ? `<span class="pill is-live tabular"><span class="live-dot"></span><span dir="ltr">${escapeHtml(countText)}</span></span>` : ''}
       </div>
       <div class="bc-lobby-head-actions">
         ${isHost && seenCount > 0 ? `

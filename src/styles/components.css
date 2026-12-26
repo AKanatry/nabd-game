@@ -1483,11 +1483,17 @@
     padding: 5px 10px;
     font-size: 0.76rem;
   }
+  /* Keep inputs >= 16px on mobile so iOS Safari never auto-zooms the viewport */
   .input,
   .textarea {
     min-height: 40px;
     padding: 8px 12px;
-    font-size: 0.88rem;
+    font-size: 16px;
+  }
+  /* Odd last item spans full row cleanly instead of leaving an orphan half-row */
+  .grid-2 > :last-child:nth-child(odd),
+  .answer-pill-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .segmented {
     padding: 4px;
@@ -1560,8 +1566,8 @@
     min-height: 96px;
   }
   .reaction-btn {
-    width: 38px;
-    height: 38px;
+    width: 42px;
+    height: 42px;
     border-radius: 10px;
   }
   .privacy-shield {

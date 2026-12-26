@@ -151,7 +151,8 @@ function filterByCategories(pool, selectedCats) {
     return pool;
   }
   const set = new Set(selectedCats);
-  return pool.filter((q) => set.has(q.cat));
+  const filtered = pool.filter((q) => set.has(q.cat));
+  return filtered.length ? filtered : pool;
 }
 
 export function getPoolStats(selectedCats = ['all']) {
