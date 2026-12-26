@@ -28,7 +28,7 @@ export function unmountKineticCarousel() {
 
 export function playLobbyEntrance() {
   hideAppSplashImmediate();
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.documentElement.dataset.reducedMotion === 'true') return;
   const topbar = document.querySelector('.bc-topbar');
   const panel = document.querySelector('.screen > .panel');
   const reactionBar = document.querySelector('.screen > .reaction-bar');
@@ -230,7 +230,8 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   const nextBtn = document.querySelector('[data-kc-dir="next"]');
   const vortexRing = document.getElementById('kc-vortex-ring');
   const count = cards.length;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Controlled via explicit in-app setting so mobile Battery Saver / OS reduced-motion never silently kills game animations!
+  const reducedMotion = document.documentElement.dataset.reducedMotion === 'true';
 
   const ctrl = { pos: savedIndex };
   let activeTween = null;
@@ -297,6 +298,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         card.style.visibility = 'hidden';
         card.style.pointerEvents = 'none';
         card.classList.remove('is-centered');
+        card.classList.add('is-far');
         return;
       }
       card.style.visibility = 'visible';
@@ -311,6 +313,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         force3D: 'auto',
       });
       card.classList.toggle('is-centered', t.isCenter);
+      card.classList.toggle('is-far', t.absD > 1.35);
       card.style.pointerEvents = t.absD > 2.0 ? 'none' : 'auto';
     });
 

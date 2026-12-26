@@ -247,7 +247,7 @@ export function renderStickyFooter({ ctaHtml = '', helperText = '', screenLevel 
 
 // Smooth Shared-Layout Spring Animation for Sliding Active Pill in ALL Segmented Controls
 export function animateSegmentedThumbs(root = document) {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = document.documentElement.dataset.reducedMotion === 'true';
   const tracks = root.querySelectorAll('.bc-seg-track');
   tracks.forEach((track) => {
     const thumb = track.querySelector('.bc-seg-thumb');

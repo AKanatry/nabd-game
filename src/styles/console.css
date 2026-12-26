@@ -749,19 +749,17 @@
   }
 }
 
-/* Respect Reduced Motion Strictly */
-@media (prefers-reduced-motion: reduce) {
-  .bc-tech-dot,
-  .bc-code-tile,
-  .timer-pill.is-urgent,
-  .reveal-player-card,
-  .leaderboard-row,
-  .podium-col {
-    animation: none !important;
-  }
-  .bc-seg-thumb,
-  .bc-cat-check,
-  .option-btn {
-    transition: none !important;
-  }
+/* Explicit In-App Reduced Motion Support */
+[data-reduced-motion="true"] .bc-tech-dot,
+[data-reduced-motion="true"] .bc-code-tile,
+[data-reduced-motion="true"] .timer-pill.is-urgent,
+[data-reduced-motion="true"] .reveal-player-card,
+[data-reduced-motion="true"] .leaderboard-row,
+[data-reduced-motion="true"] .podium-col {
+  animation: none !important;
+}
+[data-reduced-motion="true"] .bc-seg-thumb,
+[data-reduced-motion="true"] .bc-cat-check,
+[data-reduced-motion="true"] .option-btn {
+  transition: none !important;
 }

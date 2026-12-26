@@ -36,7 +36,7 @@ export function spawnReaction(reactionId, senderName = '') {
 }
 
 export function burstCelebration(count = 44) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.documentElement.dataset.reducedMotion === 'true') return;
   const canvas = document.getElementById('fx-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');

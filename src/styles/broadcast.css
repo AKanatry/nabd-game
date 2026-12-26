@@ -1527,11 +1527,9 @@
   50% { transform: translateY(-1.8px); opacity: 0.72; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .kc-float-breathe,
-  .kc-float-breathe-line {
-    animation: none;
-  }
+[data-reduced-motion="true"] .kc-float-breathe,
+[data-reduced-motion="true"] .kc-float-breathe-line {
+  animation: none;
 }
 
 .kc-art-svg {
@@ -1765,26 +1763,24 @@
   50%      { transform: translateY(-2px) scale(1.04); opacity: 1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .kc-wave-bar,
-  .kc-radar-pulse,
-  .kc-radar-sweep,
-  .kc-radar-blip,
-  .kc-orbit-outer,
-  .kc-orbit-inner,
-  .kc-orbit-spark,
-  .kc-vote-cursor,
-  .kc-vote-fig,
-  .kc-vote-bar,
-  .kc-bauhaus-circle,
-  .kc-bauhaus-tri,
-  .kc-bauhaus-sq,
-  .kc-et-ticker,
-  .kc-vip-crown,
-  .kc-vip .kc-frame-corner,
-  .kc-vip-foil::before {
-    animation: none !important;
-  }
+[data-reduced-motion="true"] .kc-wave-bar,
+[data-reduced-motion="true"] .kc-radar-pulse,
+[data-reduced-motion="true"] .kc-radar-sweep,
+[data-reduced-motion="true"] .kc-radar-blip,
+[data-reduced-motion="true"] .kc-orbit-outer,
+[data-reduced-motion="true"] .kc-orbit-inner,
+[data-reduced-motion="true"] .kc-orbit-spark,
+[data-reduced-motion="true"] .kc-vote-cursor,
+[data-reduced-motion="true"] .kc-vote-fig,
+[data-reduced-motion="true"] .kc-vote-bar,
+[data-reduced-motion="true"] .kc-bauhaus-circle,
+[data-reduced-motion="true"] .kc-bauhaus-tri,
+[data-reduced-motion="true"] .kc-bauhaus-sq,
+[data-reduced-motion="true"] .kc-et-ticker,
+[data-reduced-motion="true"] .kc-vip-crown,
+[data-reduced-motion="true"] .kc-vip .kc-frame-corner,
+[data-reduced-motion="true"] .kc-vip-foil::before {
+  animation: none !important;
 }
 
 .kc-card-body {
@@ -1867,17 +1863,15 @@
   100% { transform: scale(1) rotate(0deg); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .kc-status-dot,
-  .kc-border-shimmer::before {
-    animation: none !important;
-  }
-  .kc-mech-cover,
-  .kc-mech-drawer,
-  .kc-icon-mech,
-  .kc-cover-latch span {
-    transition: none !important;
-  }
+[data-reduced-motion="true"] .kc-status-dot,
+[data-reduced-motion="true"] .kc-border-shimmer::before {
+  animation: none !important;
+}
+[data-reduced-motion="true"] .kc-mech-cover,
+[data-reduced-motion="true"] .kc-mech-drawer,
+[data-reduced-motion="true"] .kc-icon-mech,
+[data-reduced-motion="true"] .kc-cover-latch span {
+  transition: none !important;
 }
 
 /* Pagination Orbital Dots */
@@ -1918,26 +1912,26 @@
   border-width: 1.5px;
 }
 
-/* Performance Gate: Pause infinite SVG & floating micro-animations on off-center cards (~85% fewer GPU animations) */
-.kc-card:not(.is-centered) .kc-float-breathe,
-.kc-card:not(.is-centered) .kc-float-breathe-line,
-.kc-card:not(.is-centered) .kc-status-dot,
-.kc-card:not(.is-centered) .kc-wave-bar,
-.kc-card:not(.is-centered) .kc-radar-pulse,
-.kc-card:not(.is-centered) .kc-radar-sweep,
-.kc-card:not(.is-centered) .kc-radar-blip,
-.kc-card:not(.is-centered) .kc-orbit-outer,
-.kc-card:not(.is-centered) .kc-orbit-inner,
-.kc-card:not(.is-centered) .kc-orbit-spark,
-.kc-card:not(.is-centered) .kc-vote-cursor,
-.kc-card:not(.is-centered) .kc-vote-fig,
-.kc-card:not(.is-centered) .kc-vote-bar,
-.kc-card:not(.is-centered) .kc-bauhaus-circle,
-.kc-card:not(.is-centered) .kc-bauhaus-tri,
-.kc-card:not(.is-centered) .kc-bauhaus-sq,
-.kc-card:not(.is-centered) .kc-et-ticker,
-.kc-card:not(.is-centered) .kc-vip-crown,
-.kc-card:not(.is-centered) .kc-frame-corner {
+/* Performance Gate: Pause infinite SVG & floating micro-animations ONLY on hidden/far cards (.is-far) so all 3 visible cards stay alive! */
+.kc-card.is-far .kc-float-breathe,
+.kc-card.is-far .kc-float-breathe-line,
+.kc-card.is-far .kc-status-dot,
+.kc-card.is-far .kc-wave-bar,
+.kc-card.is-far .kc-radar-pulse,
+.kc-card.is-far .kc-radar-sweep,
+.kc-card.is-far .kc-radar-blip,
+.kc-card.is-far .kc-orbit-outer,
+.kc-card.is-far .kc-orbit-inner,
+.kc-card.is-far .kc-orbit-spark,
+.kc-card.is-far .kc-vote-cursor,
+.kc-card.is-far .kc-vote-fig,
+.kc-card.is-far .kc-vote-bar,
+.kc-card.is-far .kc-bauhaus-circle,
+.kc-card.is-far .kc-bauhaus-tri,
+.kc-card.is-far .kc-bauhaus-sq,
+.kc-card.is-far .kc-et-ticker,
+.kc-card.is-far .kc-vip-crown,
+.kc-card.is-far .kc-frame-corner {
   animation-play-state: paused !important;
 }
 
