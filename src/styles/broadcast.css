@@ -97,36 +97,35 @@
 .studio-spot {
   position: absolute;
   border-radius: 50%;
-  filter: blur(88px);
-  opacity: 0.65;
+  opacity: 0.92;
   will-change: transform;
 }
 
 .studio-spot-crimson {
-  width: min(62vw, 620px);
-  height: min(62vw, 620px);
-  top: -18%;
-  inset-inline-end: -12%;
-  background: radial-gradient(circle, rgba(225, 29, 72, 0.34) 0%, rgba(159, 18, 57, 0.12) 48%, transparent 74%);
+  width: min(84vw, 820px);
+  height: min(84vw, 820px);
+  top: -26%;
+  inset-inline-end: -18%;
+  background: radial-gradient(circle, rgba(225, 29, 72, 0.22) 0%, rgba(159, 18, 57, 0.09) 38%, rgba(159, 18, 57, 0.025) 60%, transparent 74%);
   animation: studioFloatA 16s ease-in-out infinite alternate;
 }
 
 .studio-spot-gold {
-  width: min(58vw, 560px);
-  height: min(58vw, 560px);
-  bottom: -22%;
-  inset-inline-start: -10%;
-  background: radial-gradient(circle, rgba(244, 185, 66, 0.24) 0%, rgba(180, 83, 9, 0.1) 46%, transparent 74%);
+  width: min(78vw, 760px);
+  height: min(78vw, 760px);
+  bottom: -28%;
+  inset-inline-start: -16%;
+  background: radial-gradient(circle, rgba(244, 185, 66, 0.16) 0%, rgba(180, 83, 9, 0.065) 38%, rgba(180, 83, 9, 0.018) 60%, transparent 74%);
   animation: studioFloatB 19s ease-in-out infinite alternate;
 }
 
 .studio-spot-indigo {
-  width: min(50vw, 480px);
-  height: min(50vw, 480px);
-  top: 34%;
+  width: min(68vw, 660px);
+  height: min(68vw, 660px);
+  top: 28%;
   left: 50%;
   transform: translateX(-50%);
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.16) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.11) 0%, rgba(99, 102, 241, 0.03) 45%, transparent 72%);
 }
 
 [data-theme="emerald"] .studio-spot-crimson {
@@ -189,18 +188,6 @@
 @keyframes studioFloatB {
   from { transform: translate(0, 0) scale(1); }
   to { transform: translate(26px, -22px) scale(1.07); }
-}
-
-/* Tactile Light Filmic Grain Overlay */
-.film-grain-overlay {
-  position: absolute;
-  inset: 0;
-  opacity: 0.038;
-  mix-blend-mode: overlay;
-  background-image:
-    repeating-radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.25) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 4px);
-  background-size: 6px 6px, 8px 8px;
 }
 
 /* Spinning Vortex Ring Effect behind Cards during Intro */
@@ -345,15 +332,13 @@
 }
 
 .bc-echo-2 {
-  color: transparent;
-  -webkit-text-stroke: 1.5px rgba(244, 63, 94, 0.32);
-  transform: translate(10px, 8px);
+  color: rgba(244, 63, 94, 0.22);
+  transform: translate(7px, 7px);
 }
 
 .bc-echo-1 {
-  color: transparent;
-  -webkit-text-stroke: 1.5px rgba(244, 185, 66, 0.44);
-  transform: translate(5px, 4px);
+  color: rgba(244, 185, 66, 0.28);
+  transform: translate(3.5px, 3.5px);
 }
 
 .bc-hero-main {
@@ -367,6 +352,7 @@
   line-height: 1.12;
   letter-spacing: -0.02em;
   color: var(--text-primary);
+  text-shadow: 0 4px 18px rgba(4, 7, 15, 0.72);
 }
 
 .bc-hero-main span {
@@ -386,24 +372,37 @@
   position: relative;
   width: 100%;
   max-width: 860px;
-  margin: 6px auto 0;
-  perspective: 1200px;
+  margin: 8px auto 0;
+}
+
+/* Decorative tilted backing plate behind the upright ticket — gives kinetic depth with 100% razor-sharp form typography */
+.bc-console-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 2px -4px -2px -4px;
+  border-radius: 17px;
+  background: linear-gradient(135deg, #171f33 0%, #0e1422 100%);
+  border: 1.5px solid rgba(244, 185, 66, 0.34);
+  box-shadow: 0 22px 44px -16px rgba(0, 0, 0, 0.85);
+  transform: rotate(-1.25deg);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .bc-ticket {
   position: relative;
+  z-index: 1;
   background: #f2ede4;
   color: #111622;
   border: 1.5px solid #111622;
   border-radius: 16px;
-  box-shadow: 10px 12px 0 rgba(3, 6, 14, 0.9), 0 0 0 1px rgba(242, 237, 228, 0.25);
-  transform: rotate(-1deg);
+  box-shadow: 8px 10px 0 rgba(3, 6, 14, 0.92), 0 0 0 1px rgba(242, 237, 228, 0.25);
   overflow: hidden;
-  transition: transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-spring);
+  transition: box-shadow 220ms var(--ease-spring);
 }
 
 .bc-ticket:focus-within {
-  transform: rotate(-0.3deg);
+  box-shadow: 10px 12px 0 rgba(3, 6, 14, 0.96), 0 0 0 1px rgba(244, 185, 66, 0.45);
 }
 
 .bc-ticket .field-label {
@@ -788,8 +787,8 @@
 .kc-stage {
   position: relative;
   width: 100%;
-  height: 432px;
-  perspective: 1150px;
+  height: 454px;
+  perspective: 1200px;
   overflow: hidden;
   cursor: grab;
   touch-action: pan-y;
@@ -825,20 +824,19 @@
 
 .kc-card {
   position: absolute;
-  top: 30px;
+  top: 28px;
   left: 50%;
   width: 248px;
   height: 244px;
   margin-left: -124px;
   transform-origin: center center;
-  will-change: transform, opacity;
 }
 
-/* 3-Layer 3D Mechanical Scene */
+/* 3D Mechanical Scene (inherits clean single perspective from .kc-stage — no nested perspective blur) */
 .kc-card-scene {
   width: 100%;
   height: 100%;
-  perspective: 1000px;
+  transform-style: preserve-3d;
 }
 
 /* 3D Tilt & Two-Part Mechanical Assembly Container */
@@ -850,76 +848,87 @@
   transform-style: preserve-3d;
   transform-origin: center center;
   color: var(--kc-ink, #f4f6fb);
-  will-change: transform;
   --mx: 50%;
   --my: 50%;
 }
 
-/* ===== PART 1: Top / Front Matte Mechanical Cover Plate ===== */
+/* ===== PART 1: Top / Front Solid Opaque Matte Mechanical Cover Plate ===== */
 .kc-mech-cover {
   position: relative;
   z-index: 3;
   width: 100%;
   height: 100%;
   border-radius: 16px;
-  transform-style: preserve-3d;
+  background: var(--kc-base, #0d111a);
+  overflow: hidden;
+  backface-visibility: hidden;
+  transform: translateZ(2px);
   box-shadow:
     0 14px 28px -10px rgba(0, 0, 0, 0.78),
     0 4px 10px -2px rgba(0, 0, 0, 0.55);
   transition:
     transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 420ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, box-shadow;
+  --notch-y: 82%;
+  --notch-r: 7px;
+  -webkit-mask-image:
+    radial-gradient(circle at 0% var(--notch-y), transparent 6.1px, #000 7.1px),
+    radial-gradient(circle at 100% var(--notch-y), transparent 6.1px, #000 7.1px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle at 0% var(--notch-y), transparent 6.1px, #000 7.1px),
+    radial-gradient(circle at 100% var(--notch-y), transparent 6.1px, #000 7.1px);
+  mask-composite: intersect;
 }
 
 .kc-card:hover .kc-mech-cover,
 .kc-card.is-tilting .kc-mech-cover,
 .kc-card:focus-within .kc-mech-cover {
-  transform: translateY(-6px) translateZ(16px);
+  transform: translateY(-6px) translateZ(10px);
   box-shadow:
-    0 30px 54px -12px rgba(0, 0, 0, 0.88),
-    0 14px 24px -8px rgba(0, 0, 0, 0.72),
-    0 0 0 1px var(--kc-border-active, rgba(255, 255, 255, 0.25));
+    0 26px 46px -12px rgba(0, 0, 0, 0.86),
+    0 12px 20px -8px rgba(0, 0, 0, 0.68),
+    0 0 0 1px var(--kc-border-active, rgba(255, 255, 255, 0.28));
 }
 
-/* ===== PART 2: Bottom / Back Contrasting Rich Colored Mechanical Drawer ===== */
+/* ===== PART 2: Bottom / Back Contrasting Rich Colored Mechanical Drawer (strictly behind cover) ===== */
 .kc-mech-drawer {
   position: absolute;
-  left: 7px;
-  right: 7px;
+  left: 8px;
+  right: 8px;
   bottom: 0;
   z-index: 1;
-  padding: 20px 14px 12px;
+  padding: 18px 13px 12px;
   border-radius: 0 0 15px 15px;
   background: var(--kc-drawer-bg, #0f6b51);
-  border: 1px solid var(--kc-border-active, rgba(255, 255, 255, 0.32));
+  border: 1px solid var(--kc-border-active, rgba(255, 255, 255, 0.34));
   border-top: none;
   color: var(--kc-drawer-ink, #f8fafc);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
+  backface-visibility: hidden;
   box-shadow:
-    inset 0 12px 18px -10px rgba(0, 0, 0, 0.58),
-    0 18px 34px -8px rgba(0, 0, 0, 0.8);
-  /* Tucked slightly behind/below the cover so contrasting colored lip peeks out */
-  transform: translateY(13px) translateZ(-6px);
-  opacity: 0.94;
+    inset 0 10px 16px -8px rgba(0, 0, 0, 0.52),
+    0 16px 30px -8px rgba(0, 0, 0, 0.8);
+  /* Tucked strictly behind the opaque front cover so only its sleek 12px colored lip peeks below */
+  transform: translateY(12px) translateZ(-10px);
+  opacity: 0.96;
   transition:
-    transform 490ms cubic-bezier(0.34, 1.48, 0.64, 1),
-    box-shadow 420ms ease,
-    opacity 240ms ease;
-  will-change: transform;
+    transform 460ms cubic-bezier(0.34, 1.42, 0.64, 1),
+    box-shadow 400ms ease,
+    opacity 220ms ease;
 }
 
-/* Mechanical Slide-Out Drawer on Hover / Focus */
+/* Mechanical Slide-Out Drawer on Hover / Focus — fully clears cover with zero overlap */
 .kc-card:hover .kc-mech-drawer,
 .kc-card.is-tilting .kc-mech-drawer,
 .kc-card:focus-within .kc-mech-drawer {
-  transform: translateY(108px) translateZ(6px);
+  transform: translateY(118px) translateZ(-4px);
   opacity: 1;
   box-shadow:
-    inset 0 10px 16px -10px rgba(0, 0, 0, 0.45),
-    0 24px 44px -10px rgba(0, 0, 0, 0.88);
+    inset 0 8px 14px -8px rgba(0, 0, 0, 0.42),
+    0 22px 40px -10px rgba(0, 0, 0, 0.86);
 }
 
 .kc-drawer-rail {
@@ -941,7 +950,7 @@
 .kc-drawer-meta {
   font-size: 0.66rem;
   font-weight: 800;
-  opacity: 0.9;
+  opacity: 0.92;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -952,7 +961,7 @@
   opacity: 0.96;
   font-weight: 600;
   color: var(--kc-drawer-ink, #ffffff);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 /* Subtle mechanical latch bar at bottom edge of the front matte cover */
@@ -967,52 +976,37 @@
   height: 3px;
   border-radius: 99px;
   background: var(--kc-accent, #f4b942);
-  opacity: 0.52;
+  opacity: 0.56;
   transition: width 300ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 240ms ease;
 }
 
 .kc-card:hover .kc-cover-latch span,
 .kc-card.is-tilting .kc-cover-latch span {
   width: 56px;
-  opacity: 0.95;
+  opacity: 0.96;
 }
 
-/* Layer 1 (Back): Recessed Matte Dark Cover Base with Notched Console Cutouts */
+/* Layer 1 (Back): Recessed Matte Dark Cover Base (clipped cleanly inside opaque .kc-mech-cover) */
 .kc-layer-back {
   position: absolute;
   inset: 0;
-  border-radius: 16px;
+  border-radius: inherit;
   overflow: hidden;
   background: var(--kc-base, #0d111a);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.86);
-  transform: translateZ(-12px) scale(1.015);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.72);
   pointer-events: none;
   z-index: 1;
-  --notch-y: 82%;
-  --notch-r: 7px;
-  -webkit-mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
-  mask-composite: intersect;
 }
 
 .kc-card.is-centered .kc-layer-back {
-  box-shadow:
-    inset 0 0 30px rgba(0, 0, 0, 0.82),
-    0 24px 44px -10px rgba(0, 0, 0, 0.92),
-    0 0 0 1px rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.66);
 }
 
 .kc-back-pattern {
   position: absolute;
   inset: -18px;
   color: var(--kc-accent, #94a3b8);
-  opacity: 0.58;
+  opacity: 0.44;
   will-change: transform;
 }
 
@@ -1027,18 +1021,18 @@
   inset: 0;
   background:
     radial-gradient(circle at 50% 34%, var(--kc-glow, rgba(255, 255, 255, 0.1)) 0%, transparent 66%),
-    linear-gradient(180deg, rgba(6, 8, 13, 0.14) 0%, rgba(6, 8, 13, 0.56) 100%);
+    linear-gradient(180deg, rgba(6, 8, 13, 0.1) 0%, rgba(6, 8, 13, 0.52) 100%);
   pointer-events: none;
 }
 
-/* Broadcast Dot-Grid & Faint Horizontal Scanlines Overlay inside Layer 1 */
+/* Refined Broadcast Dot-Grid & Subtle Scanlines Overlay inside Layer 1 */
 .kc-layer-back::before {
   content: '';
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
-  background-size: 10px 10px;
-  opacity: 0.42;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+  background-size: 12px 12px;
+  opacity: 0.2;
   pointer-events: none;
   z-index: 2;
 }
@@ -1049,41 +1043,30 @@
   inset: 0;
   background-image: repeating-linear-gradient(
     0deg,
-    rgba(255, 255, 255, 0.04) 0px,
-    rgba(255, 255, 255, 0.04) 1px,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
     transparent 1px,
-    transparent 4px
+    transparent 5px
   );
-  opacity: 0.72;
+  opacity: 0.26;
   pointer-events: none;
   z-index: 3;
 }
 
-/* Layer 2 (Frame): Crisp Matte Dark Outer Frame with Subtle Notched Console Cutouts */
+/* Layer 2 (Frame): Crisp Matte Dark Outer Frame */
 .kc-layer-frame {
   position: absolute;
   inset: 0;
-  border-radius: 16px;
+  border-radius: inherit;
   border: 1px solid var(--kc-border, rgba(255, 255, 255, 0.22));
   background: transparent;
   box-shadow:
-    inset 0 0 0 6px var(--kc-frame-mat, rgba(12, 14, 21, 0.94)),
-    inset 0 0 0 7px rgba(255, 255, 255, 0.07),
+    inset 0 0 0 5px var(--kc-frame-mat, rgba(12, 14, 21, 0.92)),
+    inset 0 0 0 6px rgba(255, 255, 255, 0.07),
     0 1px 0 rgba(255, 255, 255, 0.06);
-  transform: translateZ(0px);
   pointer-events: none;
   z-index: 2;
   transition: border-color 180ms ease;
-  --notch-y: 82%;
-  --notch-r: 7px;
-  -webkit-mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    radial-gradient(circle var(--notch-r) at 0% var(--notch-y), transparent 95%, #000 100%),
-    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 95%, #000 100%);
-  mask-composite: intersect;
 }
 
 /* VIP Slow Diagonal Metallic Gold Foil Shimmer Sweep on Hover */
@@ -1231,19 +1214,17 @@
 .kc-frame-corner.bl { bottom: 5px; left: 5px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 5px; }
 .kc-frame-corner.br { bottom: 5px; right: 5px; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 5px; }
 
-/* Layer 3 (Front): Floating Icon, Title & UI Accents Suspended Above Surface */
+/* Layer 3 (Front): Crisp Native-DPI Foreground Content (no positive translateZ upscaling blur) */
 .kc-layer-front {
   position: relative;
   z-index: 3;
   width: 100%;
   height: 100%;
-  padding: 16px 17px 15px;
+  padding: 15px 16px 14px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
-  transform: translateZ(25px);
-  transform-style: preserve-3d;
 }
 
 /* Rich Matte Dark Covers + Contrasting Colored Mechanical Drawers */
@@ -1782,7 +1763,7 @@
 
 @media (hover: none) {
   .kc-card.is-centered .kc-mech-drawer {
-    transform: translateY(104px) translateZ(6px);
+    transform: translateY(114px) translateZ(-4px);
     opacity: 1;
   }
 }
@@ -1857,8 +1838,11 @@
     font-size: 0.72rem;
     white-space: nowrap;
   }
+  .bc-console-wrap::before {
+    inset: 2px -2px -2px -2px;
+    transform: rotate(-0.8deg);
+  }
   .bc-ticket {
-    transform: rotate(-0.45deg);
     box-shadow: 6px 8px 0 rgba(3, 6, 14, 0.88);
   }
   .bc-console-grid {
@@ -1882,7 +1866,7 @@
     bottom: auto;
   }
   .kc-stage {
-    height: 404px;
+    height: 424px;
   }
   .kc-card {
     top: 26px;

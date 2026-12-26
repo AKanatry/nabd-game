@@ -250,19 +250,21 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
   function computeCardTarget(idx, pos) {
     const w = stage.clientWidth || 360;
-    const spacing = w < 520 ? Math.min(218, w * 0.62) : Math.min(258, w * 0.32);
-    const arcDrop = w < 520 ? 28 : 38;
+    const spacing = w < 520 ? Math.min(220, w * 0.62) : Math.min(264, w * 0.33);
+    const arcDrop = w < 520 ? 28 : 36;
     const d = shortestDist(idx, pos);
     const absD = Math.abs(d);
+    const snappedZero = absD < 0.002;
     return {
       d,
       absD,
-      x: -d * spacing,
-      y: absD * absD * arcDrop,
-      rotation: -d * 9.5,
-      rotationY: d * 15,
-      scale: Math.max(0.74, 1.04 - absD * 0.11),
-      opacity: absD > 2.35 ? 0 : Math.max(0.24, 1 - Math.max(0, absD - 0.9) * 0.38),
+      x: snappedZero ? 0 : -d * spacing,
+      y: snappedZero ? 0 : absD * absD * arcDrop,
+      rotation: snappedZero ? 0 : -d * 9,
+      rotationY: snappedZero ? 0 : d * 12,
+      // Keep centered card at native 1.0 scale (never > 1.0) so Arabic typography & SVGs stay razor-sharp!
+      scale: snappedZero ? 1 : Math.max(0.74, 1.0 - absD * 0.13),
+      opacity: absD > 2.35 ? 0 : Math.max(0.28, 1 - Math.max(0, absD - 0.9) * 0.38),
       zIndex: 30 - Math.round(absD * 6),
       isCenter: absD < 0.36,
     };
@@ -287,7 +289,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         scale: t.scale,
         opacity: t.opacity,
         zIndex: t.zIndex,
-        force3D: true,
+        force3D: 'auto',
       });
       card.classList.toggle('is-centered', t.isCenter);
       card.style.pointerEvents = t.absD > 2.1 ? 'none' : 'auto';
@@ -546,11 +548,14 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   // Stage 3: All 7 game cards spin rapidly in a circular vortex, then eject one-by-one into their orbital slots!
   let introTl = null;
   let introRaf = null;
+  let introDestroyed = false;
+  let visibilityHandler = null;
   const ejectTweens = [];
 
   if (!hasAnimatedHomeOnce && !reducedMotion) {
     hasAnimatedHomeOnce = true;
     isVortexIntro = true;
+    gsap.ticker.lagSmoothing(500, 33);
 
     const splash = document.getElementById('app-splash');
     const splashCrest = splash?.querySelector('.sh-splash-crest');
@@ -613,128 +618,153 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       if (splashBarFill) gsap.set(splashBarFill, { scaleX: 0 });
     }
 
-    introRaf = requestAnimationFrame(() => {
-      introTl = gsap.timeline();
+    const startIntroTimeline = () => {
+      if (introDestroyed || introTl) return;
+      introRaf = requestAnimationFrame(() => {
+        if (introDestroyed || introTl) return;
+        introTl = gsap.timeline();
 
-      // --- STAGE 1 (0.00s -> 1.32s): Full-Screen App Brand Splash ("شلتنا") ---
-      if (splash) {
-        if (splashCrest) {
-          introTl.to(splashCrest, { opacity: 1, scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.8)' }, 0.04);
+        // --- STAGE 1 (0.00s -> 1.32s): Full-Screen App Brand Splash ("شلتنا") ---
+        if (splash) {
+          if (splashCrest) {
+            introTl.to(splashCrest, { opacity: 1, scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.8)' }, 0.04);
+          }
+          if (splashWord) {
+            introTl.to(splashWord, { opacity: 1, scale: 1, y: 0, duration: 0.52, ease: 'back.out(1.45)' }, 0.1);
+          }
+          if (splashSub) {
+            introTl.to(splashSub, { opacity: 1, y: 0, duration: 0.36, ease: 'power2.out' }, 0.28);
+          }
+          if (splashBarFill) {
+            introTl.to(splashBarFill, { scaleX: 1, duration: 0.78, ease: 'power2.inOut' }, 0.18);
+          }
+          introTl.to(
+            splash,
+            {
+              opacity: 0,
+              scale: 1.12,
+              duration: 0.34,
+              ease: 'power3.in',
+              onComplete: () => hideAppSplashImmediate(),
+            },
+            1.0
+          );
         }
-        if (splashWord) {
-          introTl.to(splashWord, { opacity: 1, scale: 1, y: 0, duration: 0.52, ease: 'back.out(1.45)' }, 0.1);
+
+        // Reveal Topbar & Hero cleanly right as splash lifts (1.16s)
+        if (topbar) {
+          introTl.to(topbar, { opacity: 1, y: 0, duration: 0.34, ease: 'power3.out', clearProps: 'transform,opacity' }, 1.16);
         }
-        if (splashSub) {
-          introTl.to(splashSub, { opacity: 1, y: 0, duration: 0.36, ease: 'power2.out' }, 0.28);
+        if (hero) {
+          introTl.to(hero, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: 'power3.out', clearProps: 'transform,opacity' }, 1.2);
         }
-        if (splashBarFill) {
-          introTl.to(splashBarFill, { scaleX: 1, duration: 0.78, ease: 'power2.inOut' }, 0.18);
+
+        // --- STAGE 2 (1.32s -> 2.26s): Console Ticket Spins 2 Full Turns Then Locks Into Place ---
+        if (consoleWrap) {
+          introTl.to(
+            consoleWrap,
+            {
+              opacity: 1,
+              scale: 1,
+              rotation: 0,
+              y: 0,
+              duration: 0.94,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+            },
+            1.32
+          );
         }
+
+        // --- STAGE 3A (2.08s -> 2.86s): 7 Cards Spin Rapidly in a Circular Vortex ---
+        if (kcHeader) {
+          introTl.to(kcHeader, { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'transform,opacity' }, 2.04);
+        }
+        if (vortexRing) {
+          introTl.to(vortexRing, { opacity: 0.85, scale: 1, duration: 0.35, ease: 'power2.out' }, 2.08);
+          introTl.to(vortexRing, { rotation: 540, duration: 1.65, ease: 'none' }, 2.08);
+        }
+
         introTl.to(
-          splash,
-          {
-            opacity: 0,
-            scale: 1.14,
-            duration: 0.34,
-            ease: 'power3.in',
-            onComplete: () => hideAppSplashImmediate(),
-          },
-          1.0
+          vortexState,
+          { alpha: 1, scale: 0.48, duration: 0.32, ease: 'back.out(1.6)', onUpdate: updateVortexCards },
+          2.08
         );
-      }
-
-      // Reveal Topbar & Hero cleanly right as splash lifts (1.16s)
-      if (topbar) {
-        introTl.to(topbar, { opacity: 1, y: 0, duration: 0.34, ease: 'power3.out', clearProps: 'transform,opacity' }, 1.16);
-      }
-      if (hero) {
-        introTl.to(hero, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: 'power3.out', clearProps: 'transform,opacity' }, 1.2);
-      }
-
-      // --- STAGE 2 (1.32s -> 2.26s): Console Ticket Spins 2 Full Turns Then Locks Into Place ---
-      if (consoleWrap) {
+        // Continuous fast circular revolution while cards stay in the ring and as they peel off
         introTl.to(
-          consoleWrap,
-          {
-            opacity: 1,
-            scale: 1,
-            rotation: 0,
-            y: 0,
-            duration: 0.94,
-            ease: 'power3.out',
-            clearProps: 'transform,opacity',
-          },
-          1.32
+          vortexState,
+          { angle: Math.PI * 6.4, duration: 1.68, ease: 'power1.inOut', onUpdate: updateVortexCards },
+          2.1
         );
-      }
 
-      // --- STAGE 3A (2.08s -> 2.86s): 7 Cards Spin Rapidly in a Circular Vortex ---
-      if (kcHeader) {
-        introTl.to(kcHeader, { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'transform,opacity' }, 2.04);
-      }
-      if (vortexRing) {
-        introTl.to(vortexRing, { opacity: 0.85, scale: 1, duration: 0.35, ease: 'power2.out' }, 2.08);
-        introTl.to(vortexRing, { rotation: 540, duration: 1.65, ease: 'none' }, 2.08);
-      }
+        // --- STAGE 3B (2.80s -> 3.55s): Vortex Slingshots / Ejects Each Card Into Its Exact Orbital Seat ---
+        if (arcTrack) {
+          introTl.to(arcTrack, { opacity: 1, duration: 0.45, ease: 'power2.out', clearProps: 'opacity' }, 2.78);
+        }
+        dealOrder.forEach(({ card, idx }, orderIdx) => {
+          const launchAt = 2.8 + orderIdx * 0.105;
+          introTl.call(
+            () => {
+              ejected.add(idx);
+              const target = computeCardTarget(idx, ctrl.pos);
+              card.classList.toggle('is-centered', target.isCenter);
+              card.style.pointerEvents = target.absD > 2.1 ? 'none' : 'auto';
+              const tw = gsap.to(card, {
+                x: target.x,
+                y: target.y,
+                rotation: target.rotation,
+                rotationY: target.rotationY,
+                scale: target.scale,
+                opacity: target.opacity,
+                zIndex: target.zIndex,
+                duration: 0.64,
+                ease: 'back.out(1.38)',
+                force3D: 'auto',
+              });
+              ejectTweens.push(tw);
+            },
+            null,
+            launchAt
+          );
+        });
 
-      introTl.to(
-        vortexState,
-        { alpha: 1, scale: 0.48, duration: 0.32, ease: 'back.out(1.6)', onUpdate: updateVortexCards },
-        2.08
-      );
-      // Continuous fast circular revolution while cards stay in the ring and as they peel off
-      introTl.to(
-        vortexState,
-        { angle: Math.PI * 6.4, duration: 1.68, ease: 'power1.inOut', onUpdate: updateVortexCards },
-        2.1
-      );
-
-      // --- STAGE 3B (2.80s -> 3.55s): Vortex Slingshots / Ejects Each Card Into Its Exact Orbital Seat ---
-      if (arcTrack) {
-        introTl.to(arcTrack, { opacity: 1, duration: 0.45, ease: 'power2.out', clearProps: 'opacity' }, 2.78);
-      }
-      dealOrder.forEach(({ card, idx }, orderIdx) => {
-        const launchAt = 2.8 + orderIdx * 0.105;
+        // Fade out vortex ring, show dots & hand off seamlessly to interactive carousel
+        if (vortexRing) {
+          introTl.to(vortexRing, { opacity: 0, scale: 1.35, duration: 0.35, ease: 'power2.in' }, 3.5);
+        }
+        if (kcDots) {
+          introTl.to(kcDots, { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'transform,opacity' }, 3.58);
+        }
         introTl.call(
           () => {
-            ejected.add(idx);
-            const target = computeCardTarget(idx, ctrl.pos);
-            card.classList.toggle('is-centered', target.isCenter);
-            card.style.pointerEvents = target.absD > 2.1 ? 'none' : 'auto';
-            const tw = gsap.to(card, {
-              x: target.x,
-              y: target.y,
-              rotation: target.rotation,
-              rotationY: target.rotationY,
-              scale: target.scale,
-              opacity: target.opacity,
-              zIndex: target.zIndex,
-              duration: 0.64,
-              ease: 'back.out(1.38)',
-              force3D: true,
-            });
-            ejectTweens.push(tw);
+            isVortexIntro = false;
+            layout();
           },
           null,
-          launchAt
+          4.12
         );
       });
+    };
 
-      // Fade out vortex ring, show dots & hand off seamlessly to interactive carousel
-      if (vortexRing) {
-        introTl.to(vortexRing, { opacity: 0, scale: 1.35, duration: 0.35, ease: 'power2.in' }, 3.5);
+    // Wait briefly for Arabic web fonts (max 260ms) AND active tab visibility so normal browsers never miss or flash the intro!
+    const waitFonts = document.fonts?.ready
+      ? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 260))])
+      : Promise.resolve();
+
+    waitFonts.then(() => {
+      if (introDestroyed) return;
+      if (document.visibilityState === 'hidden') {
+        visibilityHandler = () => {
+          if (document.visibilityState === 'visible') {
+            document.removeEventListener('visibilitychange', visibilityHandler);
+            visibilityHandler = null;
+            startIntroTimeline();
+          }
+        };
+        document.addEventListener('visibilitychange', visibilityHandler);
+      } else {
+        startIntroTimeline();
       }
-      if (kcDots) {
-        introTl.to(kcDots, { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'transform,opacity' }, 3.58);
-      }
-      introTl.call(
-        () => {
-          isVortexIntro = false;
-          layout();
-        },
-        null,
-        4.12
-      );
     });
   } else {
     hideAppSplashImmediate();
@@ -742,7 +772,12 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   }
 
   activeCleanup = () => {
+    introDestroyed = true;
     isVortexIntro = false;
+    if (visibilityHandler) {
+      document.removeEventListener('visibilitychange', visibilityHandler);
+      visibilityHandler = null;
+    }
     if (introRaf) cancelAnimationFrame(introRaf);
     if (introTl) introTl.kill();
     ejectTweens.forEach((tw) => tw.kill());

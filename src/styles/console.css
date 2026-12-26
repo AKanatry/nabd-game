@@ -4,15 +4,15 @@
    60fps GPU-only (transform + opacity) • Respects prefers-reduced-motion
    ============================================================================ */
 
-/* 1. Full-Viewport Subtle SVG Film-Grain Overlay (opacity: 0.03) */
+/* 1. Full-Viewport Subtle SVG Film-Grain Overlay (clean, single source — no moiré stacking) */
 .film-grain-overlay {
   position: fixed;
   inset: 0;
-  opacity: 0.03;
+  opacity: 0.022;
   pointer-events: none;
   z-index: 999;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
 }
 
 /* Signature Mode Accent Tokens */
@@ -71,9 +71,9 @@
   inset: 0;
   border-radius: inherit;
   background-image:
-    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 4px);
-  background-size: 12px 12px, 100% 4px;
+    radial-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.01) 0 1px, transparent 1px 5px);
+  background-size: 14px 14px, 100% 5px;
   pointer-events: none;
   z-index: 0;
 }

@@ -130,12 +130,15 @@ if ('serviceWorker' in navigator) {
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  gameStore.setState({ canInstallPwa: true });
+  // Mutate silently so PWA prompt discovery NEVER wipes DOM or interrupts the 3-stage opening intro!
+  gameStore.state.canInstallPwa = true;
+  if (gameStore.state.showSettingsModal) render();
 });
 
 window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
-  gameStore.setState({ canInstallPwa: false });
+  gameStore.state.canInstallPwa = false;
+  if (gameStore.state.showSettingsModal) render();
   showToast('تم تثبيت شلتنا كتطبيق على جهازك!', 'gold');
 });
 
