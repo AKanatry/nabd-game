@@ -433,16 +433,59 @@
   color: #111622;
 }
 
-.bc-ticket .cat-chip {
+.bc-ticket .cat-chip,
+.bc-ticket .bc-cat-grid .cat-chip {
   background: #faf7f0;
-  border: 1.5px solid rgba(17, 22, 34, 0.22);
+  border: 1.5px solid rgba(17, 22, 34, 0.24);
   color: #111622;
 }
 
-.bc-ticket .cat-chip.is-selected {
+.bc-ticket .cat-chip.is-selected,
+.bc-ticket .bc-cat-grid .cat-chip.is-selected {
   background: #111622;
   border-color: #111622;
   color: #f2ede4;
+}
+
+.bc-ticket .bc-cat-grid .cat-chip.is-selected .cat-title {
+  color: #f2ede4;
+}
+
+.bc-ticket .bc-mini-toggle,
+.bc-ticket .bc-subtle-util-btn {
+  background: #e5decb;
+  border: 1.5px solid #111622;
+  color: #111622;
+}
+
+.bc-ticket .bc-mini-toggle:hover:not(:disabled),
+.bc-ticket .bc-subtle-util-btn:hover:not(:disabled) {
+  background: #d7ceba;
+  color: #111622;
+}
+
+.bc-ticket .bc-seg-track {
+  background: #dfd7c7;
+  border: 1.5px solid #111622;
+}
+
+.bc-ticket .bc-seg-thumb,
+.bc-ticket .bc-seg-track.is-sand-thumb .bc-seg-thumb {
+  background: #111622;
+  border-color: #111622;
+}
+
+.bc-ticket .bc-seg-opt {
+  color: #2f384d;
+}
+
+.bc-ticket .bc-seg-opt.is-active,
+.bc-ticket .bc-seg-track.is-sand-thumb .bc-seg-opt.is-active {
+  color: #f4b942;
+}
+
+.bc-ticket .bc-tech-label {
+  color: #5a647a;
 }
 
 .bc-ticket-bar {
