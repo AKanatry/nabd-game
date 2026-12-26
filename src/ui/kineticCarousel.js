@@ -85,28 +85,35 @@ export function renderKineticCarouselHtml() {
       </div>
 
       <div class="kc-stage" id="kc-stage" tabindex="0" role="region" aria-roledescription="carousel" aria-label="اختر تحدي اللعب">
-        <svg class="kc-arc-track" viewBox="0 0 960 260" preserveAspectRatio="none" aria-hidden="true">
+        <svg class="kc-arc-track" viewBox="0 0 960 96" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <marker id="kcArrowR" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M 0 1 L 9 5 L 0 9 z" fill="currentColor" opacity="0.55" />
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="currentColor" opacity="0.65" />
             </marker>
             <marker id="kcArrowL" viewBox="0 0 10 10" refX="3" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M 10 1 L 1 5 L 10 9 z" fill="currentColor" opacity="0.55" />
+              <path d="M 10 1 L 1 5 L 10 9 z" fill="currentColor" opacity="0.65" />
             </marker>
           </defs>
-          <!-- Outer sweeping orbital guide with directional spin arrows -->
-          <path d="M 48 214 Q 480 20 912 214" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="8 8" opacity="0.32" marker-start="url(#kcArrowL)" marker-end="url(#kcArrowR)" />
-          <!-- Inner concentric orbital track -->
-          <path d="M 110 242 Q 480 64 850 242" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="4 10" opacity="0.2" />
-          <!-- Subtle center calibration tick -->
-          <line x1="480" y1="6" x2="480" y2="26" stroke="#f4b942" stroke-width="2" opacity="0.6" />
-          <polygon points="480,32 474,23 486,23" fill="#f4b942" opacity="0.65" />
+          <!-- Outer sweeping orbital dial crown cleanly ABOVE the cards -->
+          <path class="kc-arc-outer" d="M 38 82 Q 480 10 922 82" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="8 8" opacity="0.38" marker-start="url(#kcArrowL)" marker-end="url(#kcArrowR)" />
+          <!-- Inner fine concentric calibration arc -->
+          <path class="kc-arc-inner" d="M 136 88 Q 480 32 824 88" fill="none" stroke="currentColor" stroke-width="1.15" stroke-dasharray="4 10" opacity="0.24" />
+          <!-- Subtle broadcast dial tick marks -->
+          <line x1="255" y1="45" x2="258" y2="55" stroke="currentColor" stroke-width="1.4" opacity="0.32" />
+          <line x1="368" y1="29" x2="369" y2="39" stroke="currentColor" stroke-width="1.4" opacity="0.38" />
+          <line x1="592" y1="29" x2="591" y2="39" stroke="currentColor" stroke-width="1.4" opacity="0.38" />
+          <line x1="705" y1="45" x2="702" y2="55" stroke="currentColor" stroke-width="1.4" opacity="0.32" />
+          <!-- Tactile golden broadcast pointer pointing cleanly onto the centered card below -->
+          <g class="kc-dial-pointer" id="kc-dial-pointer">
+            <line x1="480" y1="16" x2="480" y2="52" stroke="#f4b942" stroke-width="2.2" opacity="0.82" />
+            <polygon points="480,64 472,50 488,50" fill="#f4b942" opacity="0.95" />
+          </g>
         </svg>
 
-        <!-- Glowing Circular Vortex Ring visible during Stage 3 card spin & ejection -->
+        <!-- Dual Counter-Rotating Portal Ring visible during Stage 3 card spiral & ejection -->
         <svg class="kc-vortex-ring" id="kc-vortex-ring" viewBox="0 0 240 170" aria-hidden="true">
-          <ellipse cx="120" cy="85" rx="104" ry="66" fill="none" stroke="#f4b942" stroke-width="2.2" stroke-dasharray="18 10" opacity="0.85" />
-          <ellipse cx="120" cy="85" rx="86" ry="54" fill="none" stroke="#f43f5e" stroke-width="1.6" stroke-dasharray="8 12" opacity="0.7" />
+          <ellipse class="kc-vortex-outer" cx="120" cy="85" rx="104" ry="66" fill="none" stroke="#f4b942" stroke-width="2.2" stroke-dasharray="22 10" opacity="0.88" />
+          <ellipse class="kc-vortex-inner" cx="120" cy="85" rx="82" ry="51" fill="none" stroke="#f43f5e" stroke-width="1.7" stroke-dasharray="10 12" opacity="0.78" />
         </svg>
 
         <div class="kc-track" id="kc-track">
@@ -229,6 +236,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   const prevBtn = document.querySelector('[data-kc-dir="prev"]');
   const nextBtn = document.querySelector('[data-kc-dir="next"]');
   const vortexRing = document.getElementById('kc-vortex-ring');
+  const dialPointer = document.getElementById('kc-dial-pointer');
   const count = cards.length;
   // Controlled via explicit in-app setting so mobile Battery Saver / OS reduced-motion never silently kills game animations!
   const reducedMotion = document.documentElement.dataset.reducedMotion === 'true';
@@ -237,6 +245,16 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
   let activeTween = null;
   let isVortexIntro = false;
   let lastTickIdx = savedIndex;
+
+  function kickDialPointer() {
+    if (!dialPointer || reducedMotion) return;
+    gsap.killTweensOf(dialPointer);
+    gsap.fromTo(
+      dialPointer,
+      { y: -4, scaleY: 0.72, transformOrigin: '50% 0%' },
+      { y: 0, scaleY: 1, duration: 0.34, ease: 'elastic.out(1.2, 0.45)' }
+    );
+  }
 
   function modIndex(p) {
     return ((Math.round(p) % count) + count) % count;
@@ -251,9 +269,17 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
   function computeCardTarget(idx, pos) {
     const w = stage.clientWidth || 360;
-    const isNarrow = w < 520;
-    const spacing = isNarrow ? Math.min(182, w * 0.54) : Math.min(264, w * 0.33);
-    const arcDrop = isNarrow ? 20 : 36;
+    const isTiny = w < 365;
+    const isNarrow = w < 560;
+    const isTablet = w >= 560 && w < 860;
+    const spacing = isTiny
+      ? Math.min(168, w * 0.52)
+      : isNarrow
+        ? Math.min(182, w * 0.54)
+        : isTablet
+          ? Math.min(228, w * 0.34)
+          : Math.min(264, w * 0.33);
+    const arcDrop = isNarrow ? 18 : isTablet ? 26 : 32;
     const d = shortestDist(idx, pos);
     const absD = Math.abs(d);
     const snappedZero = absD < 0.002;
@@ -262,7 +288,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       absD,
       x: snappedZero ? 0 : -d * spacing,
       y: snappedZero ? 0 : absD * absD * arcDrop,
-      rotation: snappedZero ? 0 : -d * (isNarrow ? 6.5 : 9),
+      rotation: snappedZero ? 0 : -d * (isNarrow ? 6 : 8.5),
       // Pure 2D GPU transforms on mobile (zero WebKit preserve-3d Z-fighting or flicker!)
       rotationY: snappedZero || isNarrow ? 0 : d * 12,
       // Keep centered card at native 1.0 scale (never > 1.0) so Arabic typography & SVGs stay razor-sharp!
@@ -289,6 +315,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     if (centeredIdx !== lastTickIdx) {
       lastTickIdx = centeredIdx;
       soundFx.carouselTick();
+      kickDialPointer();
     }
     savedIndex = centeredIdx;
 
@@ -627,23 +654,33 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     gsap.ticker.lagSmoothing(500, 33);
 
     const splash = document.getElementById('app-splash');
+    const splashRingA = splash?.querySelector('.sh-splash-ring-a');
+    const splashRingB = splash?.querySelector('.sh-splash-ring-b');
     const splashCrest = splash?.querySelector('.sh-splash-crest');
     const splashWord = splash?.querySelector('.sh-splash-word');
     const splashSub = splash?.querySelector('.sh-splash-sub');
     const splashBarFill = splash?.querySelector('.sh-splash-bar span');
     const topbar = document.querySelector('.bc-topbar');
     const hero = document.querySelector('.bc-hero');
+    const echo1 = hero?.querySelector('.bc-echo-1');
+    const echo2 = hero?.querySelector('.bc-echo-2');
     const consoleWrap = document.querySelector('.bc-console-wrap');
+    const otpBoxes = consoleWrap ? Array.from(consoleWrap.querySelectorAll('.bc-otp-box')) : [];
+    const countPills = consoleWrap ? Array.from(consoleWrap.querySelectorAll('.bc-count-pill')) : [];
     const kcHeader = document.querySelector('.kc-header');
     const kcDots = document.querySelector('.kc-dots');
     const arcTrack = stage.querySelector('.kc-arc-track');
+    const arcOuter = arcTrack?.querySelector('.kc-arc-outer');
+    const arcInner = arcTrack?.querySelector('.kc-arc-inner');
+    const vortexOuter = vortexRing?.querySelector('.kc-vortex-outer');
+    const vortexInner = vortexRing?.querySelector('.kc-vortex-inner');
 
     const w = stage.clientWidth || 360;
     const isMobile = w < 640;
-    const vortexRx = isMobile ? 62 : 114;
-    const vortexRy = isMobile ? 34 : 64;
-    const vortexCy = isMobile ? 42 : 62;
-    const vortexState = { angle: 0, alpha: 0, scale: 0.34 };
+    const vortexRx = isMobile ? 64 : 118;
+    const vortexRy = isMobile ? 34 : 62;
+    const vortexCy = isMobile ? 36 : 52;
+    const vortexState = { angle: 0, alpha: 0, scale: 0.3, spread: 0.45 };
     const ejected = new Set();
 
     // Precompute targets & animate ONLY visible orbital cards (5 cards) during vortex; keep hidden back cards off GPU!
@@ -672,18 +709,20 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       card._vortexSlot = i;
     });
 
-    // Ultra-fast direct GPU transform updater (avoids gsap.set() overhead & layout thrashing on mobile!)
+    // Ultra-fast direct GPU expanding-spiral transform updater (locked 60fps on every phone!)
     const visCount = visiblePlans.length || 1;
     const updateVortexCards = () => {
       const a = vortexState.angle;
       const sc = vortexState.scale;
       const op = vortexState.alpha;
+      const rx = vortexRx * vortexState.spread;
+      const ry = vortexRy * vortexState.spread;
       for (let i = 0; i < visiblePlans.length; i++) {
         const { card, idx } = visiblePlans[i];
         if (ejected.has(idx)) continue;
         const theta = a + (i / visCount) * Math.PI * 2;
-        const vx = Math.cos(theta) * vortexRx;
-        const vy = vortexCy + Math.sin(theta) * vortexRy;
+        const vx = Math.cos(theta) * rx;
+        const vy = vortexCy + Math.sin(theta) * ry;
         const tangDeg = (theta * 180) / Math.PI + 90;
         card.style.transform = `translate3d(${vx.toFixed(1)}px, ${vy.toFixed(1)}px, 0) rotate(${tangDeg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
         card.style.opacity = op.toFixed(3);
@@ -696,25 +735,31 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
     // Set initial hidden states synchronously BEFORE first paint
     if (topbar) gsap.set(topbar, { opacity: 0, y: -14 });
     if (hero) gsap.set(hero, { opacity: 0, y: -14, scale: 0.94 });
+    if (echo1) gsap.set(echo1, { x: 0, y: 0, opacity: 0 });
+    if (echo2) gsap.set(echo2, { x: 0, y: 0, opacity: 0 });
     if (consoleWrap) {
       if (reducedMotion) {
         gsap.set(consoleWrap, { opacity: 0, y: -16, scale: 0.96 });
       } else if (isMobile) {
-        // Starts small (0.24) so a full -540deg whirl spin stays 100% inside 375px with ZERO clipping!
         gsap.set(consoleWrap, { opacity: 0, scale: 0.24, rotation: -540, y: -28, transformOrigin: 'center center' });
       } else {
         gsap.set(consoleWrap, { opacity: 0, scale: 0.18, rotation: -720, y: -24, transformOrigin: 'center center' });
       }
     }
+    if (otpBoxes.length && !reducedMotion) gsap.set(otpBoxes, { opacity: 0, y: 10, scale: 0.86 });
+    if (countPills.length && !reducedMotion) gsap.set(countPills, { opacity: 0, y: 8, scale: 0.86 });
     if (kcHeader) gsap.set(kcHeader, { opacity: 0, y: 12 });
     if (kcDots) gsap.set(kcDots, { opacity: 0, y: 8 });
     if (arcTrack) gsap.set(arcTrack, { opacity: 0 });
-    if (vortexRing) gsap.set(vortexRing, { opacity: 0, scale: 0.4, rotation: 0 });
+    if (dialPointer && !reducedMotion) gsap.set(dialPointer, { y: -18, opacity: 0 });
+    if (vortexRing) gsap.set(vortexRing, { opacity: 0, scale: 0.35 });
     updateVortexCards();
 
     if (splash) {
       splash.classList.remove('is-hidden');
-      if (splashCrest) gsap.set(splashCrest, { opacity: 0, scale: 0.42, rotation: reducedMotion ? 0 : -40 });
+      if (splashRingA) gsap.set(splashRingA, { opacity: 0, scale: 0.42, rotation: -90, transformOrigin: '50% 50%' });
+      if (splashRingB) gsap.set(splashRingB, { opacity: 0, scale: 0.55, rotation: 90, transformOrigin: '50% 50%' });
+      if (splashCrest) gsap.set(splashCrest, { opacity: 0, scale: 0.42, rotation: reducedMotion ? 0 : -45 });
       if (splashWord) gsap.set(splashWord, { opacity: 0, scale: 0.7, y: 18 });
       if (splashSub) gsap.set(splashSub, { opacity: 0, y: 12 });
       if (splashBarFill) gsap.set(splashBarFill, { scaleX: 0 });
@@ -737,6 +782,7 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
 
       if (reducedMotion) {
         if (arcTrack) vortexTl.to(arcTrack, { opacity: 1, duration: 0.35, clearProps: 'opacity' }, 0.08);
+        if (dialPointer) gsap.set(dialPointer, { clearProps: 'transform,opacity' });
         visiblePlans.forEach(({ card, idx, target }, orderIdx) => {
           vortexTl.call(() => {
             ejected.add(idx);
@@ -757,32 +803,49 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         return;
       }
 
-      // Silky 60fps Circular Vortex -> Smooth Curved Slingshot Ejection into Orbital Seats
-      const spinDur = isMobile ? 0.96 : 1.32;
-      const ejectStart = isMobile ? 0.44 : 0.58;
-      const ejectStep = isMobile ? 0.068 : 0.085;
-      const ejectDur = isMobile ? 0.52 : 0.62;
-      const finishAt = ejectStart + (visiblePlans.length - 1) * ejectStep + ejectDur + 0.06;
+      // Creative 60fps Broadcast Dial Sweep + Counter-Rotating Portal + Expanding Golden-Spiral Fan-Out!
+      const spinDur = isMobile ? 0.98 : 1.3;
+      const ejectStart = isMobile ? 0.48 : 0.62;
+      const ejectStep = isMobile ? 0.068 : 0.084;
+      const ejectDur = isMobile ? 0.54 : 0.64;
+      const finishAt = ejectStart + (visiblePlans.length - 1) * ejectStep + ejectDur + 0.08;
 
-      if (vortexRing) {
-        vortexTl.to(vortexRing, { opacity: 0.85, scale: 1, duration: 0.24, ease: 'power2.out' }, 0.02);
-        vortexTl.to(vortexRing, { rotation: isMobile ? 320 : 480, duration: spinDur, ease: 'power1.inOut' }, 0.02);
+      // Laser-reveal the orbital dial crown & drop the golden broadcast pointer!
+      if (arcTrack) {
+        vortexTl.to(arcTrack, { opacity: 1, duration: 0.36, ease: 'power2.out', clearProps: 'opacity' }, 0.04);
+      }
+      if (arcOuter) {
+        vortexTl.fromTo(arcOuter, { strokeDashoffset: 180 }, { strokeDashoffset: 0, duration: 0.72, ease: 'power2.out', clearProps: 'strokeDashoffset' }, 0.04);
+      }
+      if (arcInner) {
+        vortexTl.fromTo(arcInner, { strokeDashoffset: -140 }, { strokeDashoffset: 0, duration: 0.72, ease: 'power2.out', clearProps: 'strokeDashoffset' }, 0.08);
+      }
+      if (dialPointer) {
+        vortexTl.to(dialPointer, { y: 0, opacity: 1, duration: 0.48, ease: 'back.out(2.1)', clearProps: 'transform,opacity' }, 0.26);
       }
 
+      // Counter-rotating dual portal rings
+      if (vortexRing) {
+        vortexTl.to(vortexRing, { opacity: 0.9, scale: 1, duration: 0.26, ease: 'back.out(1.4)' }, 0.02);
+        if (vortexOuter) {
+          vortexTl.fromTo(vortexOuter, { rotation: 0, transformOrigin: '50% 50%' }, { rotation: 360, duration: spinDur, ease: 'power1.inOut' }, 0.02);
+        }
+        if (vortexInner) {
+          vortexTl.fromTo(vortexInner, { rotation: 0, transformOrigin: '50% 50%' }, { rotation: -420, duration: spinDur, ease: 'power1.inOut' }, 0.02);
+        }
+      }
+
+      // Cards expand outward from tight portal center while whirling smoothly
       vortexTl.to(
         vortexState,
-        { alpha: 1, scale: isMobile ? 0.48 : 0.5, duration: 0.24, ease: 'power2.out', onUpdate: updateVortexCards },
+        { alpha: 1, scale: isMobile ? 0.5 : 0.52, spread: 1.12, duration: 0.44, ease: 'power2.out', onUpdate: updateVortexCards },
         0.02
       );
       vortexTl.to(
         vortexState,
-        { angle: isMobile ? Math.PI * 3.0 : Math.PI * 4.8, duration: spinDur, ease: 'power2.inOut', onUpdate: updateVortexCards },
+        { angle: isMobile ? Math.PI * 3.1 : Math.PI * 4.8, duration: spinDur, ease: 'power2.inOut', onUpdate: updateVortexCards },
         0.03
       );
-
-      if (arcTrack) {
-        vortexTl.to(arcTrack, { opacity: 1, duration: 0.36, ease: 'power2.out', clearProps: 'opacity' }, ejectStart - 0.04);
-      }
 
       visiblePlans.forEach(({ card, idx }, orderIdx) => {
         const launchAt = ejectStart + orderIdx * ejectStep;
@@ -790,10 +853,9 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
           () => {
             ejected.add(idx);
             const target = computeCardTarget(idx, ctrl.pos);
-            // Compute exact current vortex position so GSAP takes over seamlessly from direct transform with zero jump!
             const theta = vortexState.angle + (orderIdx / visCount) * Math.PI * 2;
-            const curX = Math.cos(theta) * vortexRx;
-            const curY = vortexCy + Math.sin(theta) * vortexRy;
+            const curX = Math.cos(theta) * (vortexRx * vortexState.spread);
+            const curY = vortexCy + Math.sin(theta) * (vortexRy * vortexState.spread);
             let curRot = ((theta * 180) / Math.PI + 90) % 360;
             if (curRot > 180) curRot -= 360;
             if (curRot < -180) curRot += 360;
@@ -817,11 +879,12 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
                 scale: target.scale,
                 opacity: target.opacity,
                 duration: ejectDur,
-                ease: 'power3.out',
+                ease: 'back.out(1.16)',
                 force3D: true,
               }
             );
             ejectTweens.push(tw);
+            if (target.isCenter) kickDialPointer();
           },
           null,
           launchAt
@@ -829,10 +892,10 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
       });
 
       if (vortexRing) {
-        vortexTl.to(vortexRing, { opacity: 0, scale: 1.28, duration: 0.28, ease: 'power2.in' }, Math.max(0.6, finishAt - 0.44));
+        vortexTl.to(vortexRing, { opacity: 0, scale: 1.38, duration: 0.3, ease: 'power2.in' }, Math.max(0.62, finishAt - 0.44));
       }
       if (kcDots) {
-        vortexTl.to(kcDots, { opacity: 1, y: 0, duration: 0.26, ease: 'power2.out', clearProps: 'transform,opacity' }, Math.max(0.65, finishAt - 0.32));
+        vortexTl.to(kcDots, { opacity: 1, y: 0, duration: 0.26, ease: 'power2.out', clearProps: 'transform,opacity' }, Math.max(0.66, finishAt - 0.32));
       }
       // Wake up internal SVG animations + slide centered card drawer smoothly ONLY AFTER cards have landed!
       vortexTl.call(
@@ -881,10 +944,16 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
         const ticketDur = reducedMotion ? 0.42 : (isMobile ? 0.86 : 0.94);
         const stage3At = reducedMotion ? 1.25 : (isMobile ? 1.98 : 2.06);
 
-        // --- STAGE 1: Full-Screen App Brand Splash ("شلتنا") ---
+        // --- STAGE 1: Full-Screen App Brand Splash ("شلتنا") + Counter-Rotating Broadcast Rings ---
         if (splash) {
+          if (splashRingA) {
+            introTl.to(splashRingA, { opacity: 1, scale: 1.04, rotation: 60, duration: 0.96, ease: 'power2.out' }, 0.02);
+          }
+          if (splashRingB) {
+            introTl.to(splashRingB, { opacity: 1, scale: 1, rotation: -80, duration: 0.96, ease: 'power2.out' }, 0.04);
+          }
           if (splashCrest) {
-            introTl.to(splashCrest, { opacity: 1, scale: 1, rotation: 0, duration: 0.42, ease: 'back.out(1.75)' }, 0.04);
+            introTl.to(splashCrest, { opacity: 1, scale: 1, rotation: 0, duration: 0.44, ease: 'back.out(1.8)' }, 0.04);
           }
           if (splashWord) {
             introTl.to(splashWord, { opacity: 1, scale: 1, y: 0, duration: 0.48, ease: 'back.out(1.45)' }, 0.1);
@@ -908,18 +977,23 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
           );
         }
 
-        // Reveal Topbar & Hero cleanly right as splash lifts
+        // Reveal Topbar & Hero with elastic echo-split motion right as splash lifts
         if (topbar) {
           introTl.to(topbar, { opacity: 1, y: 0, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' }, splashOutAt + 0.12);
         }
         if (hero) {
-          introTl.to(hero, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: 'power3.out', clearProps: 'transform,opacity' }, splashOutAt + 0.16);
+          introTl.to(hero, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: 'back.out(1.3)', clearProps: 'transform,opacity' }, splashOutAt + 0.15);
+        }
+        if (echo1) {
+          introTl.to(echo1, { x: isMobile ? 2.5 : 3.5, y: isMobile ? 2.5 : 3.5, opacity: 1, duration: 0.42, ease: 'back.out(1.8)', clearProps: 'transform,opacity' }, splashOutAt + 0.26);
+        }
+        if (echo2) {
+          introTl.to(echo2, { x: isMobile ? 5 : 7, y: isMobile ? 5 : 7, opacity: 1, duration: 0.48, ease: 'back.out(1.8)', clearProps: 'transform,opacity' }, splashOutAt + 0.32);
         }
 
-        // --- STAGE 2: Console Ticket Spins Smoothly Then Locks Into Place ---
+        // --- STAGE 2: Console Ticket Spins Smoothly Then Ripples Controls Into Place ---
         if (consoleWrap) {
           if (isMobile && !reducedMotion) {
-            // Fast compact whirl while small (zero 375px edge clip), then crisp lock-in scale pop!
             introTl.to(consoleWrap, { opacity: 1, duration: 0.22, ease: 'power1.out' }, ticketAt);
             introTl.to(consoleWrap, { rotation: 0, duration: 0.62, ease: 'power3.out' }, ticketAt);
             introTl.to(
@@ -942,6 +1016,12 @@ export function mountKineticCarousel({ onLaunchAction } = {}) {
               ticketAt
             );
           }
+        }
+        if (countPills.length && !reducedMotion) {
+          introTl.to(countPills, { opacity: 1, y: 0, scale: 1, duration: 0.32, stagger: 0.04, ease: 'back.out(1.6)', clearProps: 'transform,opacity' }, ticketAt + 0.56);
+        }
+        if (otpBoxes.length && !reducedMotion) {
+          introTl.to(otpBoxes, { opacity: 1, y: 0, scale: 1, duration: 0.34, stagger: 0.045, ease: 'back.out(1.6)', clearProps: 'transform,opacity' }, ticketAt + 0.62);
         }
 
         // --- STAGE 3: Launch Vortex immediately if visible, or the instant mobile user scrolls to Carousel ---

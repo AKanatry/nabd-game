@@ -30,6 +30,13 @@
   pointer-events: none;
 }
 
+.sh-splash-rings {
+  position: absolute;
+  width: min(82vw, 340px);
+  height: min(82vw, 340px);
+  pointer-events: none;
+}
+
 .sh-splash-core {
   position: relative;
   display: flex;
@@ -193,7 +200,7 @@
 /* Spinning Vortex Ring Effect behind Cards during Intro */
 .kc-vortex-ring {
   position: absolute;
-  top: 50%;
+  top: 52%;
   left: 50%;
   width: 240px;
   height: 170px;
@@ -844,7 +851,7 @@
 .kc-stage {
   position: relative;
   width: 100%;
-  height: 454px;
+  height: 502px;
   perspective: 1200px;
   overflow: hidden;
   cursor: grab;
@@ -861,11 +868,12 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 8px;
+  top: 0;
   width: 100%;
-  height: 255px;
+  height: 82px;
   pointer-events: none;
   color: #f2ede4;
+  z-index: 2;
 }
 
 [data-theme="daylight"] .kc-arc-track {
@@ -881,7 +889,7 @@
 
 .kc-card {
   position: absolute;
-  top: 28px;
+  top: 82px;
   left: 50%;
   width: 248px;
   height: 244px;
@@ -1961,6 +1969,33 @@
   }
 }
 
+/* Responsive Tablet Tuning (701px - 900px: iPad Portrait & Foldables) */
+@media (max-width: 900px) and (min-width: 701px) {
+  .bc-console-wrap {
+    max-width: 720px;
+  }
+  .bc-pane {
+    padding: 16px;
+    gap: 11px;
+  }
+  .bc-otp-box {
+    height: 48px;
+    font-size: 1.42rem;
+  }
+  .kc-stage {
+    height: 470px;
+  }
+  .kc-arc-track {
+    height: 70px;
+  }
+  .kc-card {
+    top: 72px;
+    width: 224px;
+    height: 226px;
+    margin-left: -112px;
+  }
+}
+
 /* Responsive Mobile Stacking, Compact Ergonomic Proportions & Sizing */
 @media (max-width: 700px) {
   /* Splash tuned cleanly for phone screens */
@@ -2142,14 +2177,14 @@
     box-shadow: none;
   }
   .kc-stage {
-    height: 338px;
+    height: 382px;
   }
   .kc-arc-track {
-    top: 4px;
-    height: 196px;
+    top: 0;
+    height: 58px;
   }
   .kc-card {
-    top: 18px;
+    top: 64px;
     width: 190px;
     height: 192px;
     margin-left: -95px;
@@ -2223,6 +2258,39 @@
   }
   .bc-topbar-controls {
     gap: 5px;
+  }
+}
+
+/* Ultra-Compact Phones (<= 360px: Galaxy S8 / SE1 / Foldable Outer Displays) */
+@media (max-width: 360px) {
+  .bc-pane {
+    padding: 9px 10px;
+    gap: 7px;
+  }
+  .bc-count-pill {
+    min-width: 28px;
+    height: 29px;
+    padding: 0 5px;
+    font-size: 0.76rem;
+  }
+  .bc-otp-box {
+    height: 38px;
+    font-size: 1.15rem;
+  }
+  .kc-stage {
+    height: 364px;
+  }
+  .kc-arc-track {
+    height: 52px;
+  }
+  .kc-card {
+    top: 56px;
+    width: 174px;
+    height: 182px;
+    margin-left: -87px;
+  }
+  .kc-card-title {
+    font-size: 0.76rem;
   }
 }
 
