@@ -1983,16 +1983,23 @@
     font-size: 1.42rem;
   }
   .kc-stage {
-    height: 470px;
+    height: 492px;
   }
   .kc-arc-track {
-    height: 70px;
+    height: 74px;
   }
   .kc-card {
-    top: 72px;
+    top: 84px;
     width: 224px;
     height: 226px;
     margin-left: -112px;
+  }
+  .kc-card.is-centered .kc-mech-drawer,
+  .kc-card:hover .kc-mech-drawer,
+  .kc-card.is-tilting .kc-mech-drawer,
+  .kc-card:focus-within .kc-mech-drawer {
+    transform: translateY(118px);
+    opacity: 1;
   }
 }
 
@@ -2291,6 +2298,12 @@
   }
   .kc-card-title {
     font-size: 0.76rem;
+  }
+  .kc-drawer-grip {
+    width: 18px;
+  }
+  .kc-drawer-meta {
+    font-size: 0.55rem;
   }
 }
 
