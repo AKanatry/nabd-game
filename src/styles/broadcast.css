@@ -1812,7 +1812,7 @@
 @media (hover: none) {
   /* Trigger tactile mechanical animations on touch devices whenever a card snaps to center! */
   .kc-card.is-centered .kc-mech-drawer {
-    transform: translateY(100px);
+    transform: translateY(118px);
     opacity: 1;
   }
   .kc-card.is-centered .kc-border-shimmer::before {
@@ -1957,7 +1957,7 @@
     transform: translateY(9px);
   }
   .kc-card.is-centered .kc-mech-drawer {
-    transform: translateY(100px);
+    transform: translateY(118px);
     opacity: 1;
   }
   .kc-float-breathe,

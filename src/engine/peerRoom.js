@@ -201,13 +201,14 @@ export class PeerRoom {
         if (msg._sys === 'GUEST_READY') {
           this.serverAuthority = Boolean(msg.serverAuthority);
           if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
+          const actorId = msg.peerId || this.myPeerId;
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            resolve({ peerId: this.myPeerId });
+            resolve({ peerId: actorId });
           }
           this._flushOutbox();
-          this.handlers.onGuestConnected(this.myPeerId);
+          this.handlers.onGuestConnected(actorId);
           return;
         }
 

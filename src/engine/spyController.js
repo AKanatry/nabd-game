@@ -72,6 +72,7 @@ export function startLocalSpyRound() {
 
 export function startOnlineSpyRound() {
   stopSpyTimer();
+  gameStore.promoteSpectators();
   const s = gameStore.state;
   if (s.players.length < 3) {
     showToast('يلزم 3 لاعبين على الأقل لبدء لعبة الجاسوس', 'error');

@@ -113,10 +113,14 @@ export function buildBuzzerDeck(count = 10, difficulty = 'all', fallbackPool = [
       if (diffExtras.length > 0) extras = [...diffExtras, ...extras.filter((q) => q.diff !== difficulty)];
     }
     const shortExtras = extras.filter((q) => (q.text || '').length <= 74);
+    const normBuz = (s) => String(s || '').replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[؟?!.,\s]+/g, '');
     const usedIds = new Set(candidates.map((c) => c.id));
+    const usedNorm = new Set(candidates.map((c) => normBuz(c.text)));
     const mergedExtras = [...shuffle(shortExtras), ...shuffle(extras)].filter((q) => {
-      if (usedIds.has(q.id)) return false;
+      const k = normBuz(q.text);
+      if (usedIds.has(q.id) || (k && usedNorm.has(k))) return false;
       usedIds.add(q.id);
+      if (k) usedNorm.add(k);
       return true;
     });
     candidates = [...candidates, ...mergedExtras];

@@ -37,6 +37,7 @@ import {
   startTabooTimer,
   stopTabooTimer,
   syncTabooToGuest,
+  handleTabooPlayerLeave,
 } from './engine/tabooController.js';
 import {
   startSpyTimer,
@@ -330,6 +331,7 @@ bindRoomHandlers({
   onSpyTimerStop: stopSpyTimer,
   onHostTabooAction: recordTabooAction,
   onHostTabooSyncGuest: syncTabooToGuest,
+  onHostTabooLeave: handleTabooPlayerLeave,
   onGuestTabooTimerStart: startTabooTimer,
   onTabooTimerStop: stopTabooTimer,
 });
@@ -1162,19 +1164,9 @@ appEl.addEventListener('click', async (e) => {
       if (s.isEnglish) await loadEnglishBank();
       const cur = gameStore.state;
       if (cur.screen === 'home') return;
-      // Promote any waiting Spectators into active players on Rematch (up to maxPlayers)!
-      if (action === 'rematch' && cur.playMode === 'online' && cur.role === 'host' && (cur.spectators || []).length > 0) {
-        const merged = [...cur.players];
-        const remainingSpecs = [];
-        for (const sp of cur.spectators) {
-          if (merged.length < cur.maxPlayers && !merged.some((p) => p.id === sp.id)) {
-            const badge = cur.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null;
-            merged.push(makePlayer(sp.id, sp.name, merged.length, false, badge));
-          } else {
-            remainingSpecs.push(sp);
-          }
-        }
-        gameStore.setState({ players: merged, spectators: remainingSpecs });
+      // Promote any waiting Spectators into active players before starting/rematching (up to maxPlayers)!
+      if (cur.playMode === 'online' && cur.role === 'host') {
+        gameStore.promoteSpectators();
       }
       const latest = gameStore.state;
       if (latest.playMode === 'online' && peerRoom.serverAuthority) {
@@ -1205,7 +1197,7 @@ appEl.addEventListener('click', async (e) => {
   } else if (action === 'force-reveal') {
     if (s.playMode === 'online' && s.role === 'host' && s.phase === 'question') {
       soundFx.tap();
-      if (peerRoom.serverAuthority) peerRoom.sendToServer('FORCE_REVEAL', {});
+      if (peerRoom.serverAuthority) peerRoom.sendToServer('FORCE_REVEAL', { roundIndex: s.currentIndex });
       else triggerHostReveal();
     }
   } else if (action === 'unlock-pass') {
@@ -1308,6 +1300,7 @@ appEl.addEventListener('click', async (e) => {
     stopSpyTimer();
     stopTabooTimer();
     clearVipWheelTimers();
+    gameStore.promoteSpectators();
     gameStore.setState({ screen: 'lobby', showVipWheel: false });
     syncLobbyToAllGuests();
   } else if (action === 'leave-room' || action === 'back-home') {
@@ -1320,11 +1313,14 @@ async function createOnlineRoom({ isKids = false, isEnglish = false, isSpy = fal
   soundFx.tap();
   const name = (gameStore.state.myName || '').trim() || (isKids ? 'البطل' : isEnglish ? 'Host' : 'القائد');
   const hostPlayer = makePlayer('host', name, 0, true);
+  const curMax = gameStore.state.maxPlayers || 6;
+  const safeMaxPlayers = isSpy ? Math.max(4, curMax) : isTaboo ? Math.max(4, curMax) : curMax;
   gameStore.setState({
     playMode: 'online',
     role: 'host',
     myId: 'host',
     myName: name,
+    maxPlayers: safeMaxPlayers,
     gameMode: (isMostLikely || isSpy || isTaboo) ? 'classic' : gameStore.state.gameMode,
     isKids,
     isEnglish,
@@ -1659,7 +1655,8 @@ function leaveToHome() {
   clearVipWheelTimers();
   vipGuestToken = '';
   const s = gameStore.state;
-  const shouldMigrate = s.playMode === 'online' && s.role === 'host' && !s.isVip && s.players.length > 1;
+  const isHostAuthMatch = s.screen === 'play' && (s.isSpy || s.isTaboo);
+  const shouldMigrate = s.playMode === 'online' && s.role === 'host' && !s.isVip && !isHostAuthMatch && s.players.length > 1;
   if (s.isVip && s.role === 'host' && s.vipHostToken) {
     revokeVipInviteServer(s.vipHostToken);
   }
@@ -1694,6 +1691,7 @@ function leaveToHome() {
     personalDoubles: {},
     buzzerHolder: null,
     buzzerLockedOut: [],
+    buzzerPausedAt: 0,
     buzzerDeadline: 0,
     buzzerWinner: null,
     buzzerPenalties: {},

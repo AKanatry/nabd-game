@@ -104,6 +104,7 @@ export function initServerMatch(data) {
     personalDoubles: {},
     buzzerHolder: null,
     buzzerLockedOut: [],
+    buzzerPausedAt: 0,
     buzzerDeadline: 0,
     buzzerWinner: null,
     buzzerPenalties: {},
@@ -117,10 +118,13 @@ export function releaseExpiredServerBuzzer(match, now = Date.now()) {
   if (!match || !match.active || match.phase !== 'question' || match.gameMode !== 'buzzer') return null;
   if (!match.buzzerHolder || !match.buzzerDeadline || now <= match.buzzerDeadline + 800) return null;
   const timedOutId = match.buzzerHolder;
+  const pauseShift = match.buzzerPausedAt ? Math.max(0, now - match.buzzerPausedAt) : 0;
+  match.roundStartedAt = (match.roundStartedAt || now) + pauseShift;
   match.buzzerPenalties = match.buzzerPenalties || {};
   match.buzzerPenalties[timedOutId] = (match.buzzerPenalties[timedOutId] || 0) + 50;
   match.buzzerLockedOut = [...new Set([...(match.buzzerLockedOut || []), timedOutId])];
   match.buzzerHolder = null;
+  match.buzzerPausedAt = 0;
   match.buzzerDeadline = 0;
   const activeIds = match.players.filter((p) => !p.eliminated).map((p) => p.id);
   const allLocked = activeIds.length > 0 && activeIds.every((id) => match.buzzerLockedOut.includes(id));
@@ -361,6 +365,7 @@ export function evaluateServerRound(match) {
   };
   match.phase = 'reveal';
   match.buzzerHolder = null;
+  match.buzzerPausedAt = 0;
   match.buzzerDeadline = 0;
   match.lastRoundResult = result;
   return result;

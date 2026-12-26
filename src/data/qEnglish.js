@@ -86,6 +86,19 @@ export function loadEnglishBank() {
   return englishPromise;
 }
 
+const PIN_LAST_EN_RE = /^(?:all of (?:these|the above)|none of (?:these|the above)|both of (?:these|the above))/i;
+
+function shuffleOptionsSmartEn(options) {
+  if (!Array.isArray(options) || options.length < 2) return options;
+  const normal = [];
+  const pinned = [];
+  for (const o of options) {
+    if (PIN_LAST_EN_RE.test(String(o || '').trim())) pinned.push(o);
+    else normal.push(o);
+  }
+  return [...shuffleArr(normal), ...pinned];
+}
+
 export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'all') {
   const source = englishBank.length > 0 ? englishBank : FALLBACK_ENGLISH;
   let pool = !engCat || engCat === 'en_all'
@@ -139,7 +152,7 @@ export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'al
     usedIds.add(raw.id);
     picked.push({
       ...raw,
-      options: raw.options ? shuffleArr(raw.options) : undefined,
+      options: raw.options ? shuffleOptionsSmartEn(raw.options) : undefined,
       wildcard: null,
     });
   }

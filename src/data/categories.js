@@ -75,6 +75,19 @@ export function shuffle(arr) {
   return copy;
 }
 
+const PIN_LAST_OPT_RE = /^(?:جميع ما (?:ذكر|سبق|ورد|تقدم)|كل ما (?:سبق|ذكر|ورد|تقدم)|لا شيء مما (?:سبق|ذكر)|جميع الإجابات|كل الإجابات|جميع الأجوبة|كل الأجوبة|all of (?:these|the above)|none of (?:these|the above))/i;
+
+export function shuffleOptionsSmart(options) {
+  if (!Array.isArray(options) || options.length < 2) return options;
+  const normal = [];
+  const pinned = [];
+  for (const o of options) {
+    if (PIN_LAST_OPT_RE.test(String(o || '').trim())) pinned.push(o);
+    else normal.push(o);
+  }
+  return [...shuffle(normal), ...pinned];
+}
+
 // Lazy-load 17,000+ verified Arabic questions asynchronously without slowing first paint
 export function loadMegaBank(onLoaded) {
   if (megaBankQuestions.length > 0) return Promise.resolve(megaBankQuestions.length);
@@ -243,7 +256,7 @@ export function buildFreshDeck(selectedCats = ['all'], count = 10, difficulty = 
 
     picked.push({
       ...raw,
-      options: raw.options ? shuffle(raw.options) : undefined,
+      options: raw.options ? shuffleOptionsSmart(raw.options) : undefined,
       wildcard: null,
     });
   }

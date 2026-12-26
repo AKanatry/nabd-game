@@ -172,6 +172,7 @@ export function createInitialState() {
     personalDoubles: {}, // { [playerId]: true } for x2 personal lifeline this round
     buzzerHolder: null,
     buzzerLockedOut: [],
+    buzzerPausedAt: 0,
     buzzerDeadline: 0,
     buzzerWinner: null,
     buzzerPenalties: {},
@@ -402,6 +403,7 @@ export class GameStore {
       personalDoubles: {},
       buzzerHolder: null,
       buzzerLockedOut: [],
+      buzzerPausedAt: 0,
       buzzerDeadline: 0,
       buzzerWinner: null,
       buzzerPenalties: {},
@@ -653,6 +655,7 @@ export class GameStore {
       phase: 'reveal',
       players: updatedPlayers,
       buzzerHolder: null,
+      buzzerPausedAt: 0,
       buzzerDeadline: 0,
       lastRoundResult: result,
       history: [...this.state.history, result],
@@ -798,7 +801,7 @@ export class GameStore {
 
     if (nextIdx >= nextDeck.length) {
       this.recordMatchCompletion();
-      this.setState({ screen: 'summary', fiftyEliminated: [], personalDoubles: {}, buzzerHolder: null, buzzerLockedOut: [] });
+      this.setState({ screen: 'summary', fiftyEliminated: [], personalDoubles: {}, buzzerHolder: null, buzzerPausedAt: 0, buzzerDeadline: 0, buzzerLockedOut: [] });
       return { continued: false, tieBreaker: null };
     }
 
@@ -820,12 +823,31 @@ export class GameStore {
       personalDoubles: {},
       buzzerHolder: null,
       buzzerLockedOut: [],
+      buzzerPausedAt: 0,
       buzzerDeadline: 0,
       buzzerWinner: null,
       buzzerPenalties: {},
       lastRoundResult: null,
     });
     return { continued: true, tieBreaker: spawnedTieBreaker };
+  }
+
+  promoteSpectators() {
+    const s = this.state;
+    if (s.playMode !== 'online' || s.role !== 'host' || !(s.spectators || []).length) return false;
+    const merged = [...s.players];
+    const remainingSpecs = [];
+    for (const sp of s.spectators) {
+      if (merged.length < s.maxPlayers && !merged.some((p) => p.id === sp.id)) {
+        const badge = s.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null;
+        merged.push(makePlayer(sp.id, sp.name, merged.length, false, badge));
+      } else {
+        remainingSpecs.push(sp);
+      }
+    }
+    if (merged.length === s.players.length) return false;
+    this.setState({ players: merged, spectators: remainingSpecs });
+    return true;
   }
 }
 

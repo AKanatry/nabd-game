@@ -1,3 +1,4 @@
+import gsap from 'gsap';
 import { gameStore, makePlayer } from './gameStore.js';
 import { peerRoom } from './peerRoom.js';
 import { soundFx } from './soundFx.js';
@@ -154,6 +155,7 @@ export function bindRoomHandlers({
   onSpyTimerStop,
   onHostTabooAction,
   onHostTabooSyncGuest,
+  onHostTabooLeave,
   onGuestTabooTimerStart,
   onTabooTimerStop,
 }) {
@@ -191,6 +193,10 @@ export function bindRoomHandlers({
       }
       if (s.isSpy && s.screen === 'play') {
         if (typeof onHostSpyLeave === 'function') onHostSpyLeave(peerId);
+        return;
+      }
+      if (s.isTaboo && s.screen === 'play') {
+        if (typeof onHostTabooLeave === 'function') onHostTabooLeave(peerId);
         return;
       }
       if (!peerRoom.serverAuthority && s.screen === 'play' && s.phase === 'question' && remaining.length > 0 && gameStore.allPlayersAnswered()) {
@@ -281,8 +287,10 @@ export function bindRoomHandlers({
                 return;
               }
 
-              const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
+              const clockNow = s.buzzerHolder && s.buzzerPausedAt ? s.buzzerPausedAt : Date.now();
+              const elapsedSec = Math.floor((clockNow - (s.roundStartedAt || clockNow)) / 1000);
               const remainingSec = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
+              const buzzerRemainingMs = s.buzzerHolder && s.buzzerDeadline ? Math.max(0, s.buzzerDeadline - Date.now()) : 0;
               peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
                 screen: s.screen,
                 phase: s.phase,
@@ -309,6 +317,7 @@ export function bindRoomHandlers({
                 buzzerHolder: s.buzzerHolder,
                 buzzerLockedOut: s.buzzerLockedOut,
                 buzzerDeadline: s.buzzerDeadline,
+                buzzerRemainingMs,
                 buzzerPenalties: s.buzzerPenalties,
                 lastRoundResult: s.lastRoundResult,
                 remainingSec,
@@ -335,33 +344,35 @@ export function bindRoomHandlers({
             if (s.isSpy && s.spyState) {
               const spy = s.spyState;
               const remSec = spy.phase === 'discuss'
-                ? Math.max(0, spy.durationSec - Math.floor((Date.now() - (spy.startedAt || Date.now())) / 1000))
-                : spy.timeLeft;
+                ? Math.max(0, (spy.durationSec || 180) - Math.floor((Date.now() - (spy.startedAt || Date.now())) / 1000))
+                : (spy.timeLeft || 0);
               peerRoom.sendToGuest(fromPeerId, 'SPY_ROLE', {
                 isSpectator: true,
                 isSpy: false,
                 word: '',
-                category: spy.category || '',
-                durationSec: spy.durationSec,
-                timeLeft: remSec,
+                categoryLabel: spy.categoryLabel || '',
+                starterQuestion: spy.starterQuestion || '',
+                durationSec: remSec,
                 players: s.players,
               });
               if (spy.phase !== 'discuss') {
                 peerRoom.sendToGuest(fromPeerId, 'SPY_STATE', {
                   phase: spy.phase,
-                  votes: spy.votes,
-                  accusedId: spy.accusedId,
-                  spyIds: spy.phase === 'result' ? spy.spyIds : [],
-                  word: spy.phase === 'result' ? spy.word : '',
-                  result: spy.result,
-                  players: s.players,
+                  votes: spy.votes || {},
+                  spyIds: spy.phase === 'spy_guess' || spy.phase === 'result' ? spy.spyIds : [],
+                  guessOptions: spy.phase === 'spy_guess' ? spy.guessOptions : [],
+                  secretWord: spy.phase === 'result' ? spy.secretWord : '',
+                  winner: spy.winner,
+                  resultHeadline: spy.resultHeadline,
                 });
               }
               showToast(`انضم ${specName} كمتفرّج في الجمهور 👁️`, 'gold');
               return;
             }
-            const elapsedSec = Math.floor((Date.now() - (s.roundStartedAt || Date.now())) / 1000);
+            const specClockNow = s.buzzerHolder && s.buzzerPausedAt ? s.buzzerPausedAt : Date.now();
+            const elapsedSec = Math.floor((specClockNow - (s.roundStartedAt || specClockNow)) / 1000);
             const remainingSec = Math.max(0, (s.roundDurationSec || 15) - elapsedSec);
+            const specBuzzRemMs = s.buzzerHolder && s.buzzerDeadline ? Math.max(0, s.buzzerDeadline - Date.now()) : 0;
             peerRoom.sendToGuest(fromPeerId, 'REJOIN_SYNC', {
               isSpectator: true,
               spectators: nextSpecs,
@@ -388,6 +399,7 @@ export function bindRoomHandlers({
               buzzerHolder: s.buzzerHolder,
               buzzerLockedOut: s.buzzerLockedOut,
               buzzerDeadline: s.buzzerDeadline,
+              buzzerRemainingMs: specBuzzRemMs,
               buzzerPenalties: s.buzzerPenalties,
               lastRoundResult: s.lastRoundResult,
               remainingSec,
@@ -713,17 +725,30 @@ export function bindRoomHandlers({
 
       if (type === 'VIP_WHEEL_SPIN') {
         soundFx.wheelTick();
+        const prevAngle = Number(s.vipWheelState?.angle) || 0;
+        const nextAngle = Number(data.angle) || 0;
+        const isSpinning = Boolean(data.spinning);
         gameStore.setState({
           showVipWheel: true,
           vipWheelState: {
             ...s.vipWheelState,
-            spinning: Boolean(data.spinning),
-            angle: Number(data.angle) || 0,
+            spinning: isSpinning,
+            angle: nextAngle,
             targetPlayer: data.targetPlayer ? sanitizeText(data.targetPlayer, 18) : null,
             segment: data.segment || null,
             prompt: sanitizeText(data.prompt || '', 240),
           },
         });
+        if (isSpinning) {
+          const wheelEl = document.querySelector('.wheel-spinner');
+          if (wheelEl) {
+            gsap.fromTo(
+              wheelEl,
+              { rotation: prevAngle },
+              { rotation: nextAngle, duration: 3.35, ease: 'power3.out' }
+            );
+          }
+        }
         return;
       }
 
@@ -964,6 +989,9 @@ export function bindRoomHandlers({
           phase: 'reveal',
           players: sanitizePlayers(data.players, s.players),
           answers: data.answers && typeof data.answers === 'object' ? data.answers : {},
+          buzzerHolder: null,
+          buzzerPausedAt: 0,
+          buzzerDeadline: 0,
           lastRoundResult: cleanResult,
           history: cleanResult ? [...s.history, cleanResult] : s.history,
         });

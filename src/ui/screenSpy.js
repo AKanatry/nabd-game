@@ -306,7 +306,7 @@ export function renderSpyPlay(state) {
             </span>
           </div>
 
-          ${state.playMode === 'online' ? `
+          ${state.playMode === 'online' && !state.isSpectator ? `
             <div class="room-code-box" style="border-color:${myRoleIsSpy ? 'var(--accent-crimson-border)' : 'var(--status-success-border)'}">
               <span class="field-label">بطاقتك السرية (تظهر لك وحدك!)</span>
               ${spy.cardVisible ? `
@@ -324,6 +324,10 @@ export function renderSpyPlay(state) {
                   <span>اضغط لرؤية بطاقتك السرية</span>
                 </button>
               `}
+            </div>
+          ` : state.isSpectator ? `
+            <div class="pill is-gold" style="justify-content:center;padding:10px 14px;border-radius:12px">
+              <span>أنت في وضع الجمهور — تتابع النقاش بدون كشف الكلمة السرية 👁️</span>
             </div>
           ` : ''}
 
@@ -369,12 +373,12 @@ export function renderSpyPlay(state) {
           </div>
 
           <p class="hero-sub" style="text-align:center">
-            ${isLocal ? 'اتفقوا بالشلة واضغطوا على الشخص اللي تتهمونه إنه الجاسوس:' : (myVote ? 'تم تثبيت صوتك — بانتظار البقية...' : 'اختر اللاعب اللي تشك إنه الجاسوس:')}
+            ${state.isSpectator ? 'أنت في وضع الجمهور — تتابع التصويت مباشرة 👁️' : isLocal ? 'اتفقوا بالشلة واضغطوا على الشخص اللي تتهمونه إنه الجاسوس:' : (myVote ? 'تم تثبيت صوتك — بانتظار البقية...' : 'اختر اللاعب اللي تشك إنه الجاسوس:')}
           </p>
 
           <div class="options-grid">
             ${state.players.map((p) => {
-              const disabled = !isLocal && (Boolean(myVote) || p.id === state.myId);
+              const disabled = state.isSpectator || (!isLocal && (Boolean(myVote) || p.id === state.myId));
               const picked = myVote === p.id;
               return `
                 <button

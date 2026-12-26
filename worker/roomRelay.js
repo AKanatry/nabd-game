@@ -211,6 +211,16 @@ export class RoomRelay extends DurableObject {
     return this.ctx.getWebSockets().filter((ws) => (ws.deserializeAttachment() || {}).role === 'guest');
   }
 
+  _getSocketsByActorId(targetId) {
+    const clean = String(targetId || '');
+    if (!clean) return [];
+    return this.ctx.getWebSockets().filter((ws) => {
+      const att = ws.deserializeAttachment() || {};
+      const actorId = att.isOrigHost ? 'host' : att.peerId;
+      return att.peerId === clean || actorId === clean;
+    });
+  }
+
   _migrateHost(preferredPeerId = '', removedPlayerId = '') {
     const guests = this._getGuestSockets();
     if (!guests.length) return false;
@@ -497,11 +507,12 @@ export class RoomRelay extends DurableObject {
     this._closeSocketsByTag(peerId, 4002, 'RECONNECTED');
     this.ctx.acceptWebSocket(server, ['guest', peerId]);
     server.serializeAttachment({ role: 'guest', peerId, isOrigHost: isDemotedOrigHost, lastSeq: 0 });
-    this._safeSend(server, { _sys: 'GUEST_READY', peerId: isDemotedOrigHost ? 'host' : peerId, sessionKey: issuedSessionKey, serverAuthority: true });
+    const joinActorId = isDemotedOrigHost ? 'host' : peerId;
+    this._safeSend(server, { _sys: 'GUEST_READY', peerId: joinActorId, sessionKey: issuedSessionKey, serverAuthority: true });
     const hostWs = this._getActiveHostSocket();
-    const joinNotice = JSON.stringify({ _sys: 'GUEST_JOIN', peerId });
-    if (hostWs) { try { hostWs.send(joinNotice); } catch { this._queueForHost(peerId, joinNotice); } }
-    else this._queueForHost(peerId, joinNotice);
+    const joinNotice = JSON.stringify({ _sys: 'GUEST_JOIN', peerId: joinActorId });
+    if (hostWs) { try { hostWs.send(joinNotice); } catch { this._queueForHost(joinActorId, joinNotice); } }
+    else this._queueForHost(joinActorId, joinNotice);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -544,7 +555,10 @@ export class RoomRelay extends DurableObject {
         const wasBuzzerHolder = this._match.buzzerHolder === leavingId;
         this._match.players = this._match.players.filter((p) => p.id !== leavingId);
         if (wasBuzzerHolder) {
+          const pauseShift = this._match.buzzerPausedAt ? Math.max(0, Date.now() - this._match.buzzerPausedAt) : 0;
+          this._match.roundStartedAt = (this._match.roundStartedAt || Date.now()) + pauseShift;
           this._match.buzzerHolder = null;
+          this._match.buzzerPausedAt = 0;
           this._match.buzzerDeadline = 0;
         }
         this._persistMatch();
@@ -579,7 +593,10 @@ export class RoomRelay extends DurableObject {
         const wasBuzzerHolder = this._match.buzzerHolder === leavingActorId;
         this._match.players = this._match.players.filter((p) => p.id !== leavingActorId && p.id !== att.peerId);
         if (wasBuzzerHolder) {
+          const pauseShift = this._match.buzzerPausedAt ? Math.max(0, Date.now() - this._match.buzzerPausedAt) : 0;
+          this._match.roundStartedAt = (this._match.roundStartedAt || Date.now()) + pauseShift;
           this._match.buzzerHolder = null;
+          this._match.buzzerPausedAt = 0;
           this._match.buzzerDeadline = 0;
         }
         this._persistMatch();
@@ -617,9 +634,51 @@ export class RoomRelay extends DurableObject {
     if (att.role === 'host' && msg._sys === 'KICK' && msg.to) {
       const targetId = String(msg.to);
       this.auditWrite('guest_kicked', att.peerId, `target=${targetId}`);
-      for (const t of this.ctx.getWebSockets(targetId)) {
+      const targets = this._getSocketsByActorId(targetId);
+      const removedIds = new Set([targetId]);
+      for (const t of targets) {
+        const tAtt = t.deserializeAttachment() || {};
+        if (tAtt.peerId) {
+          removedIds.add(tAtt.peerId);
+          try { this.ctx.storage.sql.exec('DELETE FROM peer_sessions WHERE peer_id = ?', tAtt.peerId); } catch {}
+        }
+        if (tAtt.isOrigHost) removedIds.add('host');
         this._safeSend(t, { type: 'KICKED', data: { reason: msg.reason || 'تعذر الدخول للغرفة' } });
         try { t.close(4003, 'KICKED'); } catch {}
+      }
+      try { this.ctx.storage.sql.exec('DELETE FROM peer_sessions WHERE peer_id = ?', targetId); } catch {}
+      if (this._match?.active) {
+        const wasBuzzerHolder = removedIds.has(this._match.buzzerHolder);
+        this._match.players = this._match.players.filter((p) => !removedIds.has(p.id));
+        if (wasBuzzerHolder) {
+          const pauseShift = this._match.buzzerPausedAt ? Math.max(0, Date.now() - this._match.buzzerPausedAt) : 0;
+          this._match.roundStartedAt = (this._match.roundStartedAt || Date.now()) + pauseShift;
+          this._match.buzzerHolder = null;
+          this._match.buzzerPausedAt = 0;
+          this._match.buzzerDeadline = 0;
+        }
+        this._persistMatch();
+        if (this._match.phase === 'question') {
+          if (wasBuzzerHolder && this._match.gameMode === 'buzzer') {
+            const activeIds = this._match.players.filter((p) => !p.eliminated).map((p) => p.id);
+            const allLocked = activeIds.length === 0 || activeIds.every((id) => (this._match.buzzerLockedOut || []).includes(id));
+            if (allLocked) this._triggerServerReveal();
+            else {
+              this._broadcastAll({
+                type: 'BUZZ_REOPEN',
+                from: 'server',
+                data: {
+                  roundIndex: this._match.currentIndex,
+                  failedId: targetId,
+                  lockedOut: this._match.buzzerLockedOut || [],
+                  penalties: this._match.buzzerPenalties || {},
+                },
+              });
+            }
+          } else if (this._allActiveAnswered(this._match)) {
+            this._triggerServerReveal();
+          }
+        }
       }
       return;
     }
@@ -884,6 +943,7 @@ export class RoomRelay extends DurableObject {
       m.personalDoubles = {};
       m.buzzerHolder = null;
       m.buzzerLockedOut = [];
+      m.buzzerPausedAt = 0;
       m.buzzerDeadline = 0;
       m.buzzerWinner = null;
       m.buzzerPenalties = {};
@@ -907,12 +967,13 @@ export class RoomRelay extends DurableObject {
     if (att.role === 'host') {
       const envelope = JSON.stringify({ type, data, from: 'host' });
       if (msg.to) {
-        for (const target of this.ctx.getWebSockets(String(msg.to))) { try { target.send(envelope); } catch {} }
+        for (const target of this._getSocketsByActorId(msg.to)) { try { target.send(envelope); } catch {} }
       } else {
         const exclude = msg.exclude ? String(msg.exclude) : '';
         for (const g of this._getGuestSockets()) {
           const gAtt = g.deserializeAttachment() || {};
-          if (exclude && gAtt.peerId === exclude) continue;
+          const gActorId = gAtt.isOrigHost ? 'host' : gAtt.peerId;
+          if (exclude && (gAtt.peerId === exclude || gActorId === exclude)) continue;
           try { g.send(envelope); } catch {}
         }
       }

@@ -92,13 +92,24 @@ function broadcastTabooState() {
 }
 
 export function startTabooMatch() {
+  if (gameStore.state.playMode === 'online' && gameStore.state.role === 'host') {
+    gameStore.promoteSpectators();
+  }
   const s = gameStore.state;
   const cards = buildTabooDeck(s.tabooCat || 'tb_all', 60);
-  const players = s.players.map((p, idx) => ({
+  let players = s.players.map((p, idx) => ({
     ...p,
-    team: p.team || (idx % 2 === 0 ? 'red' : 'gold'),
+    team: p.team === 'gold' ? 'gold' : p.team === 'red' ? 'red' : (idx % 2 === 0 ? 'red' : 'gold'),
     score: 0,
   }));
+  // Ensure both teams have at least 1 player when 2+ players exist so opponents never leak words to teammates
+  if (players.length >= 2) {
+    const hasRed = players.some((p) => p.team === 'red');
+    const hasGold = players.some((p) => p.team === 'gold');
+    if (!hasRed || !hasGold) {
+      players = players.map((p, idx) => ({ ...p, team: idx % 2 === 0 ? 'red' : 'gold' }));
+    }
+  }
   const firstDescriber = players.find((p) => p.team === 'red') || players[0];
 
   const tabooState = {
@@ -243,4 +254,23 @@ export function nextTabooTurn() {
   gameStore.setState({ tabooState: next });
   soundFx.tap();
   broadcastTabooState();
+}
+
+export function handleTabooPlayerLeave(leftId) {
+  const s = gameStore.state;
+  const tb = s.tabooState;
+  if (!s.isTaboo || s.screen !== 'play' || !tb || tb.phase === 'done') return;
+  if (s.players.length < 2) {
+    stopTabooTimer();
+    gameStore.setState({ tabooState: { ...tb, phase: 'done', timeLeft: 0 } });
+    broadcastTabooState();
+    return;
+  }
+  if (tb.describerId === leftId && (tb.phase === 'ready' || tb.phase === 'turn')) {
+    stopTabooTimer();
+    showToast('غادر الواصف الحالي — تم إنهاء الدور للانتقال للاعب التالي', 'gold');
+    finishTabooTurn();
+  } else {
+    broadcastTabooState();
+  }
 }
