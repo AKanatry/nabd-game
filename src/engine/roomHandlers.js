@@ -844,11 +844,15 @@ export function bindRoomHandlers({
       if (type === 'SPY_ROLE') {
         soundFx.joined();
         const dur = safeInt(data.durationSec, 180, 5, 600);
+        const nextPlayers = sanitizePlayers(data.players, s.players);
+        const isSpec = typeof data.isSpectator === 'boolean'
+          ? data.isSpectator
+          : !nextPlayers.some((p) => p.id === s.myId);
         gameStore.setState({
           screen: 'play',
           isSpy: true,
-          isSpectator: typeof data.isSpectator === 'boolean' ? data.isSpectator : s.isSpectator,
-          players: sanitizePlayers(data.players, s.players),
+          isSpectator: isSpec,
+          players: nextPlayers,
           spyState: {
             phase: 'discuss',
             categoryLabel: sanitizeText(data.categoryLabel || '', 40),

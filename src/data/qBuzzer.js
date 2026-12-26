@@ -1,5 +1,6 @@
 // Dedicated Rapid-Fire Buzzer Trivia Bank — 90 crisp, short-read questions built for split-second buzzer duels
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { shuffleOptionsSmart } from './categories.js';
 
 export const BUZZER_QUESTIONS = [
   { id: 'bz-01', cat: 'geography', diff: 'easy', text: 'ما عاصمة اليابان؟', answer: 'طوكيو', options: ['طوكيو', 'كيوتو', 'أوساكا', 'سيول'] },
@@ -133,7 +134,7 @@ export function buildBuzzerDeck(count = 10, difficulty = 'all', fallbackPool = [
   const picked = candidates.slice(0, count).map((q) => ({
     ...q,
     type: 'trivia',
-    options: shuffle(q.options || []),
+    options: shuffleOptionsSmart(q.options || []),
     wildcard: null,
   }));
   sessionMemory.markSeen(picked.map((q) => q.id));
