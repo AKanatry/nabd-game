@@ -1693,5 +1693,12 @@ if (pendingVipRoomParam) {
 }
 render();
 
-// Load extended Arabic trivia mega-bank silently in background without wiping DOM / killing intro choreography!
-loadMegaBank();
+// Defer 4MB Arabic mega-bank fetch/JSON-parse until after opening intro settles so mobile boot stays silky 60fps!
+const scheduleMegaBank = () => {
+  if ('requestIdleCallback' in window) {
+    window.requestIdleCallback(() => loadMegaBank(), { timeout: 2500 });
+  } else {
+    loadMegaBank();
+  }
+};
+setTimeout(scheduleMegaBank, 4400);

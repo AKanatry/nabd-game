@@ -258,9 +258,30 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 640px) {
+  .app-shell {
+    padding: max(8px, env(safe-area-inset-top)) 11px max(22px, env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+  .screen {
+    gap: 10px;
+  }
+  .modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(4, 5, 9, 0.88);
+    padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  }
+  .modal-card {
+    padding: 14px;
+    border-radius: 16px;
+    gap: 10px;
+  }
+}
+
 @media (max-width: 440px) {
   .app-shell {
-    padding-inline: 12px;
+    padding-inline: 10px;
   }
   .topbar {
     gap: 6px;
@@ -270,25 +291,26 @@
     min-width: 0;
   }
   .topbar .icon-btn {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
     flex-shrink: 0;
   }
   .topbar .pill {
-    padding: 4px 8px;
-    font-size: 0.72rem;
+    padding: 3px 7px;
+    font-size: 0.68rem;
   }
   .brand-mark {
-    font-size: 1.15rem;
-    gap: 7px;
+    font-size: 1.04rem;
+    gap: 6px;
   }
   .brand-emblem {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
   }
   .panel {
-    padding: 16px;
+    padding: 12px;
+    border-radius: 16px;
   }
   .grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));

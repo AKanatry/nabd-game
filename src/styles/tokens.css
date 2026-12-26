@@ -160,7 +160,6 @@ body {
 
 body {
   background-image: var(--body-bg-grad);
-  background-attachment: fixed;
 }
 
 button,

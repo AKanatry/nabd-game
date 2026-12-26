@@ -1469,3 +1469,103 @@
   background: var(--toast-bg);
   color: #f8fafc;
 }
+
+/* Ergonomic Mobile Sizing across Internal Gameplay, Lobbies, Scoreboards & Modals */
+@media (max-width: 600px) {
+  .btn {
+    min-height: 41px;
+    padding: 8px 12px;
+    font-size: 0.86rem;
+    border-radius: 11px;
+  }
+  .btn-sm {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+  }
+  .input,
+  .textarea {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.88rem;
+  }
+  .segmented {
+    padding: 4px;
+    border-radius: 11px;
+  }
+  .segmented-btn {
+    min-height: 36px;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+  }
+  .pill {
+    padding: 4px 9px;
+    font-size: 0.72rem;
+  }
+  .hud-bar {
+    padding: 8px 10px;
+    border-radius: 13px;
+  }
+  .timer-pill {
+    min-width: 54px;
+    font-size: 0.86rem;
+  }
+  .question-card {
+    padding: 14px 13px;
+    border-radius: 16px;
+    gap: 9px;
+  }
+  .question-text {
+    font-size: 1.06rem;
+    line-height: 1.42;
+  }
+  .options-grid {
+    gap: 7px;
+  }
+  .option-btn {
+    min-height: 44px;
+    padding: 9px 10px;
+    font-size: 0.86rem;
+    border-radius: 11px;
+  }
+  .roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .roster-card {
+    padding: 7px 9px;
+    border-radius: 10px;
+    gap: 7px;
+  }
+  .player-dot {
+    width: 26px;
+    height: 26px;
+    font-size: 0.76rem;
+  }
+  .leaderboard-row {
+    padding: 8px 10px;
+    font-size: 0.86rem;
+  }
+  .podium-col {
+    padding: 10px 6px;
+    border-radius: 13px;
+  }
+  .podium-col.rank-1 {
+    min-height: 132px;
+  }
+  .podium-col.rank-2 {
+    min-height: 110px;
+  }
+  .podium-col.rank-3 {
+    min-height: 96px;
+  }
+  .reaction-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+  .privacy-shield {
+    padding: 20px 14px;
+    gap: 10px;
+  }
+}

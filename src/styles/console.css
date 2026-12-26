@@ -640,41 +640,103 @@
   box-shadow: 8px 10px 0 rgba(3, 6, 14, 0.86);
 }
 
-/* Mobile Responsive Refinements */
+/* Mobile Performance & Compact Ergonomic Proportions */
+@media (max-width: 768px), (hover: none) {
+  /* Disable full-viewport SVG feTurbulence filter on mobile to eliminate GPU compositing stutter */
+  .film-grain-overlay {
+    display: none;
+  }
+  /* Use matte opaque surface instead of expensive backdrop-filter blur during mobile scrolling */
+  .bc-sticky-footer {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(9, 13, 22, 0.96);
+  }
+}
+
 @media (max-width: 600px) {
   .bc-console-panel {
-    padding: 14px;
+    padding: 11px;
+    border-radius: 15px;
+    box-shadow: 4px 5px 0 rgba(3, 6, 14, 0.72);
   }
-  .bc-sticky-footer {
-    margin-inline: -14px;
-    margin-bottom: -14px;
-    padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+  .bc-lobby-head {
+    padding-bottom: 8px;
   }
-  .bc-cat-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+  .bc-subtle-util-btn {
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 0.68rem;
   }
-  .bc-cat-grid .cat-chip {
-    padding: 6px 7px;
-    min-height: 38px;
-  }
-  .bc-cat-grid .cat-title {
-    font-size: 0.71rem;
-  }
-  .bc-settings-pair {
-    grid-template-columns: 1fr;
-    gap: 10px;
+  .bc-boarding-pass {
+    padding: 10px 11px;
+    gap: 8px;
+    border-radius: 13px;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .bc-code-tile {
-    width: 44px;
-    height: 50px;
-    font-size: 1.5rem;
+    width: 38px;
+    height: 42px;
+    font-size: 1.28rem;
+    border-radius: 9px;
+    box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.6);
   }
   .bc-invite-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .bc-invite-actions .btn {
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 0.72rem;
   }
   .bc-invite-actions .bc-btn-whatsapp {
     grid-column: 1 / -1;
+  }
+  .bc-roster-card {
+    padding: 10px;
+    gap: 7px;
+  }
+  .roster-slot-empty {
+    min-height: 40px;
+    padding: 6px 9px;
+  }
+  .bc-sticky-footer {
+    margin-inline: -11px;
+    margin-bottom: -11px;
+    padding: 9px 11px max(10px, env(safe-area-inset-bottom));
+  }
+  .bc-sticky-cta {
+    min-height: 42px;
+    font-size: 0.88rem;
+    box-shadow: 3px 3px 0 rgba(3, 6, 14, 0.8);
+  }
+  .bc-cat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .bc-cat-grid .cat-chip {
+    padding: 5px 6px;
+    min-height: 34px;
+    border-radius: 8px;
+  }
+  .bc-cat-grid .cat-title {
+    font-size: 0.68rem;
+  }
+  .bc-seg-opt {
+    min-height: 30px;
+    padding: 4px 5px;
+    font-size: 0.7rem;
+  }
+  .bc-settings-pair {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .bc-ticket-card {
+    padding: 11px 12px;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 }
 

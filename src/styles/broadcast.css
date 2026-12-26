@@ -1819,66 +1819,295 @@
   border-width: 1.5px;
 }
 
-/* Responsive Mobile Stacking & Sizing */
+/* Performance Gate: Pause infinite SVG & floating micro-animations on off-center cards (~85% fewer GPU animations) */
+.kc-card:not(.is-centered) .kc-float-breathe,
+.kc-card:not(.is-centered) .kc-float-breathe-line,
+.kc-card:not(.is-centered) .kc-status-dot,
+.kc-card:not(.is-centered) .kc-wave-bar,
+.kc-card:not(.is-centered) .kc-radar-pulse,
+.kc-card:not(.is-centered) .kc-radar-sweep,
+.kc-card:not(.is-centered) .kc-radar-blip,
+.kc-card:not(.is-centered) .kc-orbit-outer,
+.kc-card:not(.is-centered) .kc-orbit-inner,
+.kc-card:not(.is-centered) .kc-orbit-spark,
+.kc-card:not(.is-centered) .kc-vote-cursor,
+.kc-card:not(.is-centered) .kc-vote-fig,
+.kc-card:not(.is-centered) .kc-vote-bar,
+.kc-card:not(.is-centered) .kc-bauhaus-circle,
+.kc-card:not(.is-centered) .kc-bauhaus-tri,
+.kc-card:not(.is-centered) .kc-bauhaus-sq,
+.kc-card:not(.is-centered) .kc-et-ticker,
+.kc-card:not(.is-centered) .kc-vip-crown,
+.kc-card:not(.is-centered) .kc-frame-corner {
+  animation-play-state: paused !important;
+}
+
+/* Mobile GPU Turbo: eliminate software mask-image, drop-shadow filters & infinite backdrop animations on touch/mobile */
+@media (max-width: 768px), (hover: none) {
+  .studio-spot {
+    animation: none !important;
+    will-change: auto;
+  }
+  .kc-mech-cover {
+    -webkit-mask-image: none;
+    mask-image: none;
+    box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.72);
+  }
+  .kc-float-breathe,
+  .kc-vip .kc-frame-corner {
+    filter: none;
+  }
+  .kc-card {
+    contain: layout style;
+  }
+}
+
+/* Responsive Mobile Stacking, Compact Ergonomic Proportions & Sizing */
 @media (max-width: 700px) {
+  /* Splash tuned cleanly for phone screens */
+  .sh-splash-word {
+    font-size: clamp(3.1rem, 13vw, 4.8rem);
+  }
+  .sh-splash-sub {
+    font-size: 0.84rem;
+  }
+  .sh-splash-crest svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Compact Native-App Topbar */
+  .bc-topbar {
+    min-height: 38px;
+    padding-bottom: 6px;
+  }
+  .bc-brand {
+    font-size: 0.94rem;
+    gap: 7px;
+  }
+  .bc-live-pip {
+    width: 8px;
+    height: 8px;
+  }
+  .bc-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    box-shadow: 2px 2px 0 rgba(3, 6, 14, 0.6);
+  }
+  .soundwave-svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  /* Compact Hero Title */
+  .bc-hero {
+    gap: 3px;
+    padding: 2px 0 0;
+  }
+  .bc-hero-main,
+  .bc-echo-layer {
+    font-size: clamp(1.62rem, 6.8vw, 2.1rem);
+  }
+  .bc-echo-1 {
+    transform: translate(2.5px, 2.5px);
+  }
+  .bc-echo-2 {
+    transform: translate(5px, 5px);
+  }
+  .bc-hero-sub {
+    font-size: 0.76rem;
+    line-height: 1.38;
+    max-width: 38ch;
+  }
+
+  /* Compact Ergonomic Cream Paper Ticket (~38% shorter on phones) */
+  .bc-console-wrap {
+    margin-top: 2px;
+  }
+  .bc-console-wrap::before {
+    inset: 2px -2px -2px -2px;
+    border-radius: 14px;
+    transform: rotate(-0.75deg);
+  }
+  .bc-ticket {
+    border-radius: 13px;
+    box-shadow: 4px 5px 0 rgba(3, 6, 14, 0.85);
+  }
   .bc-ticket-bar {
-    padding: 9px 12px;
+    padding: 7px 10px;
     gap: 6px;
   }
   .bc-ticket-tag {
-    font-size: 0.82rem;
-    gap: 5px;
+    font-size: 0.78rem;
+    gap: 4px;
     white-space: nowrap;
   }
   .bc-ticket-tag small {
     display: none;
   }
   .bc-mode-opt {
-    padding: 5px 9px;
-    font-size: 0.72rem;
+    padding: 4px 8px;
+    font-size: 0.68rem;
     white-space: nowrap;
-  }
-  .bc-console-wrap::before {
-    inset: 2px -2px -2px -2px;
-    transform: rotate(-0.8deg);
-  }
-  .bc-ticket {
-    box-shadow: 6px 8px 0 rgba(3, 6, 14, 0.88);
   }
   .bc-console-grid {
     grid-template-columns: 1fr;
   }
   .bc-pane {
-    padding: 16px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .bc-pane-title {
+    font-size: 0.9rem;
+  }
+  .bc-pane-code {
+    font-size: 0.64rem;
+  }
+  .bc-ticket .field {
+    gap: 4px;
+  }
+  .bc-ticket .field-label {
+    font-size: 0.74rem;
+  }
+  .bc-input {
+    min-height: 38px;
+    padding: 7px 11px;
+    font-size: 0.86rem;
+    border-radius: 9px;
+    box-shadow: 1.5px 2px 0 rgba(17, 22, 34, 0.14);
+  }
+  .bc-count-group {
+    gap: 5px;
+  }
+  .bc-count-pill {
+    min-width: 32px;
+    height: 31px;
+    padding: 0 7px;
+    font-size: 0.8rem;
+    border-radius: 7px;
+    box-shadow: 1.5px 2px 0 #111622;
+  }
+  .bc-otp-row {
+    gap: 6px;
+  }
+  .bc-otp-box {
+    height: 41px;
+    font-size: 1.24rem;
+    border-radius: 8px;
+    box-shadow: 1.5px 2px 0 rgba(17, 22, 34, 0.18);
+  }
+  .bc-cta-primary,
+  .bc-cta-secondary {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.85rem;
+    border-radius: 9px;
+    box-shadow: 2.5px 3px 0 #111622;
   }
   .bc-pane-join {
     border-inline-start: none;
-    border-top: 2px dashed rgba(17, 22, 34, 0.36);
+    border-top: 1.5px dashed rgba(17, 22, 34, 0.34);
   }
   .bc-pane-join::before {
-    inset-inline-start: -11px;
-    top: -11px;
+    width: 16px;
+    height: 16px;
+    inset-inline-start: -9px;
+    top: -9px;
   }
   .bc-pane-join::after {
+    width: 16px;
+    height: 16px;
     inset-inline-start: auto;
-    inset-inline-end: -11px;
-    top: -11px;
+    inset-inline-end: -9px;
+    top: -9px;
     bottom: auto;
   }
+
+  /* Compact Mobile Carousel ("عجلة التحديات") */
+  .kc-section {
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .kc-kicker {
+    font-size: 0.62rem;
+  }
+  .kc-heading {
+    font-size: 1.06rem;
+  }
+  .kc-arrow-btn {
+    width: 33px;
+    height: 33px;
+    border-radius: 8px;
+    box-shadow: 2px 2.5px 0 rgba(3, 6, 14, 0.65);
+  }
   .kc-stage {
-    height: 424px;
+    height: 338px;
+  }
+  .kc-arc-track {
+    top: 4px;
+    height: 196px;
   }
   .kc-card {
-    top: 26px;
-    width: 224px;
-    height: 234px;
-    margin-left: -112px;
+    top: 18px;
+    width: 190px;
+    height: 192px;
+    margin-left: -95px;
   }
   .kc-layer-front {
-    padding: 13px 14px;
+    padding: 10px 11px 9px;
+    gap: 5px;
+  }
+  .kc-status-badge {
+    padding: 2px 5px;
+    font-size: 0.56rem;
+  }
+  .kc-card-tag {
+    padding: 1.5px 6px;
+    font-size: 0.6rem;
   }
   .kc-art-frame {
-    height: 98px;
+    height: 74px;
+    border-radius: 8px;
+  }
+  .kc-card-title {
+    font-size: 0.86rem;
+    line-height: 1.22;
+  }
+  .kc-mech-drawer {
+    left: 6px;
+    right: 6px;
+    padding: 12px 10px 9px;
+    gap: 5px;
+    border-radius: 0 0 12px 12px;
+    transform: translateY(9px) translateZ(-10px);
+  }
+  .kc-drawer-meta {
+    font-size: 0.58rem;
+  }
+  .kc-card-sub {
+    font-size: 0.66rem;
+    line-height: 1.3;
+  }
+  .kc-card-cta {
+    min-height: 31px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+    border-radius: 7px;
+  }
+  .kc-card:hover .kc-mech-drawer,
+  .kc-card.is-tilting .kc-mech-drawer,
+  .kc-card:focus-within .kc-mech-drawer,
+  .kc-card.is-centered .kc-mech-drawer {
+    transform: translateY(100px) translateZ(-4px);
+    opacity: 1;
+  }
+  .kc-dot {
+    width: 8px;
+    height: 8px;
+  }
+  .kc-dot.is-active {
+    width: 22px;
   }
 }
 
