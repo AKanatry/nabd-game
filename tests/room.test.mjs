@@ -74,3 +74,17 @@ test('a new host inherits the secret Spy state, and guests never see it', async 
   assert.equal(guest.last('HOST_STATE_RESTORE').data.state.secretWord, 'سر');
   assert.equal(other.last('HOST_STATE_RESTORE'), undefined);
 });
+
+test('a TV display never inherits leadership', async () => {
+  const { room, ctx, connect } = createRoom();
+  const host = connect('host', 'host-a');
+  const tv = connect('guest', 'g-tv');
+  const player = connect('guest', 'g-2');
+  await tv.say('DISPLAY_MODE', {});
+  await host.say('HOST_STATE', { kind: 'spy', state: { phase: 'discuss', secretWord: 'سر', spyIds: ['g-2'] }, elapsedMs: 0 });
+  await host.drop();
+  ctx.storage.sql.exec('UPDATE room_meta SET host_lost_at = ? WHERE id = 1', Date.now() - 60000);
+  await room.alarm();
+  assert.equal(tv.last('HOST_STATE_RESTORE'), undefined);
+  assert.equal(player.last('HOST_STATE_RESTORE').data.state.secretWord, 'سر');
+});

@@ -33,6 +33,11 @@ function renderHearts(hearts = 3) {
   ).join('')}</span>`;
 }
 
+export function timeShare(state) {
+  const full = state.roundDurationSec || 15;
+  return Math.max(0, Math.min(100, Math.round((state.timeLeft / full) * 100)));
+}
+
 export function renderPlay(state, store) {
   if (state.isSpy) return renderSpyPlay(state);
   if (state.isTaboo) return renderTabooPlay(state);
@@ -101,6 +106,12 @@ export function renderPlay(state, store) {
       <div class="progress-track" aria-hidden="true">
         <div class="progress-fill" style="width:${pct}%"></div>
       </div>
+
+      ${state.phase === 'question' ? `
+        <div class="bc-timebar ${state.timeLeft <= 4 ? 'is-urgent' : ''}" id="hud-timebar" aria-hidden="true">
+          <span style="width:${timeShare(state)}%"></span>
+        </div>
+      ` : ''}
 
       ${isTeams && teamScores ? `
         <div class="team-scoreboard">
@@ -453,6 +464,19 @@ function renderVoteBars(q, res, store) {
   `;
 }
 
+// Places gained or lost this round, worked out from what each player just earned
+function rankMoves(ranked, res) {
+  const before = ranked
+    .map((p, i) => ({ id: p.id, i, score: p.score - (res.perPlayer?.[p.id]?.earned || 0) + (res.perPlayer?.[p.id]?.penalty || 0) }))
+    .sort((a, b) => b.score - a.score || a.i - b.i);
+  const moves = {};
+  ranked.forEach((p, i) => {
+    const was = before.findIndex((row) => row.id === p.id);
+    if (before.some((row) => row.score > 0)) moves[p.id] = was - i;
+  });
+  return moves;
+}
+
 function renderRevealArea(state, store, q) {
   const res = state.lastRoundResult;
   if (!res) return '';
@@ -460,7 +484,9 @@ function renderRevealArea(state, store, q) {
   const isLast = state.currentIndex >= state.deck.length - 1;
   const myId = state.playMode === 'local' ? 'local-group' : state.myId;
   const myOpenVote = state.openVotes[myId];
-  const ranked = store.getRankedPlayers().slice(0, 5);
+  const allRanked = store.getRankedPlayers();
+  const ranked = allRanked.slice(0, 5);
+  const moves = rankMoves(allRanked, res);
 
   return `
     <div class="stack-md">
@@ -479,9 +505,12 @@ function renderRevealArea(state, store, q) {
           const info = res.perPlayer?.[p.id] || { label: 'لم يجب', won: false, earned: 0, penalty: 0 };
           const canVoteOpen = !state.isSpectator && q.type === 'open' && !myOpenVote && p.id !== myId && info.label !== 'لم يجب';
           return `
-            <div class="reveal-player-card ${info.won ? 'is-win' : ''}">
+            <div class="reveal-player-card ${info.won ? 'is-win' : (q.type === 'trivia' ? 'is-lose' : '')}">
               <div class="row-between">
-                <strong style="font-size:0.84rem;color:${safeColor(p.color)}">${escapeHtml(p.name)}</strong>
+                <div style="display:flex;align-items:center;gap:6px;min-width:0">
+                  ${q.type === 'trivia' ? `<span class="bc-verdict ${info.won ? 'is-right' : 'is-wrong'}" aria-label="${info.won ? 'إجابة صحيحة' : 'إجابة خاطئة'}">${icon(info.won ? 'check' : 'close', 13, 3)}</span>` : ''}
+                  <strong style="font-size:0.84rem;color:${safeColor(p.color)}">${escapeHtml(p.name)}</strong>
+                </div>
                 <div style="display:flex;align-items:center;gap:4px">
                   ${info.lostHeart ? `<span class="pill is-crimson" style="padding:2px 6px;font-size:0.7rem">-1 قلب</span>` : ''}
                   ${info.penalty > 0 ? `<span class="pill is-crimson tabular" style="padding:2px 6px;font-size:0.7rem">-${info.penalty}</span>` : ''}
@@ -511,6 +540,7 @@ function renderRevealArea(state, store, q) {
               <span class="player-dot" style="width:24px;height:24px;font-size:0.76rem;background:${safeColor(p.color)}">${idx + 1}</span>
               <strong style="font-size:0.9rem">${escapeHtml(p.name)}</strong>
               ${p.streak >= 2 ? `<span class="pill is-crimson tabular" style="padding:1px 6px;font-size:0.7rem">${p.streak}×</span>` : ''}
+              ${moves[p.id] ? `<span class="bc-rank-move ${moves[p.id] > 0 ? 'is-up' : 'is-down'}" aria-label="${moves[p.id] > 0 ? 'صعد' : 'نزل'}">${moves[p.id] > 0 ? '▲' : '▼'}${Math.abs(moves[p.id])}</span>` : ''}
             </div>
             <strong class="tabular" style="color:var(--accent-gold-bright)">${p.score}</strong>
           </div>

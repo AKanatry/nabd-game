@@ -237,6 +237,7 @@ export function renderTabooPlay(state) {
       ${tb.phase === 'ready' ? `
         <div class="privacy-shield">
           <span class="pill is-gold">${icon('ban', 15)} <span>استعد للشرح!</span></span>
+          <span class="bc-turn-badge" aria-hidden="true">${escapeHtml(Array.from(tb.describerName || '?')[0])}</span>
           <h2 class="hero-title" style="font-size:1.55rem">دور <span>${escapeHtml(tb.describerName)}</span></h2>
           <p class="hero-sub">اشرح الكلمة لفريقك (${teamLabel}) بالصوت دون ذكر أي كلمة من الكلمات الممنوعة الأربعة!</p>
           ${isLocal || isHost ? `
@@ -244,7 +245,7 @@ export function renderTabooPlay(state) {
               ${icon('flame', 19)}
               <span>جاهز — ابدأ العدّ التنازلي (${tb.turnDurationSec}ث)</span>
             </button>
-          ` : `<span class="pill is-violet">بانتظار بدء الدور...</span>`}
+          ` : `<span class="pill is-violet">بانتظار بدء الدور <span class="bc-dots" aria-hidden="true"><i></i><i></i><i></i></span></span>`}
         </div>
       ` : tb.phase === 'turn_end' ? `
         <div class="panel stack-md" style="text-align:center">
@@ -260,7 +261,7 @@ export function renderTabooPlay(state) {
               <span>الدور التالي</span>
               ${icon('arrowLeft', 18)}
             </button>
-          ` : `<span class="pill is-gold" style="margin:0 auto">بانتظار الدور التالي...</span>`}
+          ` : `<span class="pill is-gold" style="margin:0 auto">بانتظار الدور التالي <span class="bc-dots" aria-hidden="true"><i></i><i></i><i></i></span></span>`}
         </div>
       ` : `
         <div class="panel stack-md">

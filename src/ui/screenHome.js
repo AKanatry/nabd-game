@@ -598,7 +598,7 @@ function renderOnlineHome(state, initialJoinCode) {
       <div class="bc-pane bc-pane-join">
         <div class="bc-pane-head">
           <h2 class="bc-pane-title">انضم بكود</h2>
-          <span class="bc-pane-code">JOIN // 02</span>
+          <button type="button" class="bc-tv-link" data-action="join-display">شاشة تلفزيون</button>
         </div>
 
         <div class="field">

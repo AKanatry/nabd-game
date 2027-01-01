@@ -2354,3 +2354,96 @@
 [data-reduced-motion="true"] .options-grid .option-btn,
 [data-reduced-motion="true"] .bc-qr,
 [data-reduced-motion="true"] .bc-reconnect-banner { animation: none; }
+
+/* Question screen: a countdown you can read across the room, and thumb-sized answers */
+.bc-timebar { height: 12px; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle); overflow: hidden; }
+.bc-timebar span { display: block; height: 100%; border-radius: inherit; background: var(--status-success); transition: width 1s linear; }
+.bc-timebar.is-urgent span { background: var(--accent-crimson); }
+#hud-timer { font-size: 1.05rem; }
+@media (max-width: 768px) {
+  .options-grid .option-btn { min-height: 66px; font-size: 1.08rem; }
+}
+@media (max-width: 480px) {
+  .options-grid:not([dir]) { grid-template-columns: 1fr; }
+}
+
+/* Reveal: who got it, and who moved */
+.bc-verdict { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; flex: none; }
+.bc-verdict.is-right { background: #059669; }
+.bc-verdict.is-wrong { background: #dc2626; }
+.reveal-player-card.is-lose { border-color: var(--status-error); }
+.bc-rank-move { font-size: 0.72rem; font-weight: 800; }
+.bc-rank-move.is-up { color: #10b981; }
+.bc-rank-move.is-down { color: #f43f5e; }
+@media (prefers-reduced-motion: no-preference) {
+  .bc-verdict, .reveal-player-card .pill.is-gold, .bc-rank-move { animation: bcPop 380ms cubic-bezier(0.2, 1.6, 0.4, 1) 160ms backwards; }
+}
+@keyframes bcPop { from { opacity: 0; transform: scale(0.4) translateY(6px); } }
+[data-reduced-motion="true"] .bc-verdict,
+[data-reduced-motion="true"] .bc-rank-move,
+[data-reduced-motion="true"] .reveal-player-card .pill.is-gold { animation: none; }
+
+/* Lobby: one invite button, options folded beneath it; new arrivals pop in */
+.bc-invite-toggle { align-self: center; min-width: 200px; }
+.bc-invite-panel { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.bc-invite-panel > .btn, .bc-invite-panel .bc-qr { align-self: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .bc-roster-card .roster-card { animation: bcPop 360ms cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+  .bc-invite-panel { animation: bcCardRise 220ms ease-out backwards; }
+}
+[data-reduced-motion="true"] .bc-roster-card .roster-card,
+[data-reduced-motion="true"] .bc-invite-panel { animation: none; }
+
+/* Settings: four tabs on one row; pack editor wrong answers side by side on wider screens */
+.segmented.bc-settings-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.bc-settings-tabs .segmented-btn { padding-inline: 2px; font-size: 0.76rem; white-space: nowrap; }
+.bc-settings-tabs .segmented-btn svg { display: none; }
+.bc-pack-wrongs { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+
+/* Home on phones: a tighter console so the game wheel shows on the first screen */
+@media (max-width: 480px) {
+  .bc-hero { gap: 2px; }
+  .bc-hero-sub { display: none; }
+  .bc-console-grid .bc-pane-head { margin-bottom: 0; }
+  .bc-console-grid > * { padding-block: 10px; gap: 7px; }
+  .bc-console-grid .bc-input { min-height: 44px; }
+  .bc-console-grid .bc-cta-primary,
+  .bc-console-grid .bc-cta-secondary { min-height: 46px; padding-block: 8px; }
+  .bc-console-grid .bc-otp-row input { height: 44px; min-height: 44px; }
+}
+
+/* Waiting states: moving dots, and whose turn it is */
+.bc-dots { display: inline-flex; gap: 4px; margin-inline-start: 6px; vertical-align: middle; }
+.bc-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.bc-turn-badge { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 2rem; font-weight: 900; color: #18181b; background: var(--accent-gold-bright); }
+.bc-voted { padding: 1px 6px; font-size: 0.68rem; margin-inline-start: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .bc-dots i { animation: bcBlink 1.2s ease-in-out infinite; }
+  .bc-dots i:nth-child(2) { animation-delay: 0.2s; }
+  .bc-dots i:nth-child(3) { animation-delay: 0.4s; }
+  .bc-turn-badge { animation: bcPulse 1.6s ease-in-out infinite; }
+}
+@keyframes bcBlink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@keyframes bcPulse { 50% { transform: scale(1.09); box-shadow: 0 0 0 10px rgba(244, 185, 66, 0.18); } }
+[data-reduced-motion="true"] .bc-dots i,
+[data-reduced-motion="true"] .bc-turn-badge { animation: none; }
+
+/* TV display: wide, large, readable from the sofa */
+#app.is-display-shell { max-width: min(1500px, 96vw); }
+.bc-tv { display: flex; flex-direction: column; gap: 2vh; text-align: center; }
+.bc-tv .pill { font-size: 1.1rem; }
+.bc-tv-title { margin: 0; font-family: var(--font-display); font-size: clamp(1.7rem, 4.2vw, 4rem); line-height: 1.35; }
+.bc-tv-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.bc-tv-option, .bc-tv-answer { padding: 2.2vh 18px; border-radius: 18px; background: var(--bg-surface); border: 2px solid var(--border-subtle); font-size: clamp(1.15rem, 2.4vw, 2.2rem); font-weight: 800; }
+.bc-tv-answer { border-color: var(--status-success); }
+.bc-tv-players { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.bc-tv-player { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 14px; background: var(--bg-surface); font-size: 1.15rem; }
+.bc-tv-board { display: flex; flex-direction: column; gap: 8px; width: min(100%, 760px); margin-inline: auto; font-size: 1.3rem; }
+.bc-tv-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 40px; }
+.bc-tv-join .bc-qr { width: min(320px, 70vw); height: auto; }
+.bc-tv-code { font-size: clamp(2.6rem, 8vw, 6.5rem); font-weight: 900; letter-spacing: 0.14em; color: var(--accent-gold-bright); }
+.bc-tv-clock { align-self: center; font-size: 3.2rem !important; padding: 10px 28px; }
+.bc-tv-exit { align-self: center; opacity: 0.7; }
+@media (max-width: 600px) { .bc-tv-options { grid-template-columns: 1fr; } }
+.bc-tv-link { background: none; border: 0; min-height: 32px; margin-block: -6px; padding-inline: 4px; color: inherit; opacity: 0.85; text-decoration: underline; font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+.bc-tv .hero-sub { align-self: center; max-width: none; }

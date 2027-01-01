@@ -35,16 +35,20 @@ export function renderPacksTab(state) {
         ${editing.questions.map((q, i) => `
           <div class="row-between" style="gap:8px">
             <span style="font-size:0.82rem;flex:1">${escapeHtml(q.text)} — <b>${escapeHtml(q.answer)}</b></span>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="edit-pack-question" data-index="${i}">تعديل</button>
             <button type="button" class="icon-btn" data-action="remove-pack-question" data-index="${i}" aria-label="حذف السؤال">${icon('close', 14)}</button>
           </div>
         `).join('')}
         <form class="stack-xs" data-form="pack-question">
+          <span class="field-label">${state.editingQuestion >= 0 ? `تعديل السؤال ${state.editingQuestion + 1}` : 'سؤال جديد'}</span>
           <input id="pack-q-text" class="input" maxlength="200" placeholder="السؤال" required />
           <input id="pack-q-answer" class="input" maxlength="80" placeholder="الإجابة الصحيحة" required />
-          <input id="pack-q-w1" class="input" maxlength="80" placeholder="إجابة خاطئة 1" required />
-          <input id="pack-q-w2" class="input" maxlength="80" placeholder="إجابة خاطئة 2 (اختياري)" />
-          <input id="pack-q-w3" class="input" maxlength="80" placeholder="إجابة خاطئة 3 (اختياري)" />
-          <button type="submit" class="btn btn-primary btn-sm">أضف السؤال</button>
+          <div class="bc-pack-wrongs">
+          <input id="pack-q-w1" class="input" maxlength="80" placeholder="إجابة خاطئة" required />
+          <input id="pack-q-w2" class="input" maxlength="80" placeholder="خاطئة 2 (اختياري)" />
+          <input id="pack-q-w3" class="input" maxlength="80" placeholder="خاطئة 3 (اختياري)" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">${state.editingQuestion >= 0 ? 'احفظ التعديل' : 'أضف السؤال'}</button>
         </form>
       </div>
     `;

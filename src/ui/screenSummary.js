@@ -12,6 +12,11 @@ function getCompatTier(pct) {
 export function renderSummary(state, store) {
   const ranked = store.getRankedPlayers();
   const winner = ranked[0];
+  // Everyone level with the leader shares the title
+  const winners = ranked.filter((p) => winner && winner.score > 0 && p.score === winner.score && Boolean(p.eliminated) === Boolean(winner.eliminated));
+  const isTie = winners.length > 1;
+  const winnerNames = isTie ? winners.map((p) => p.name).join(' و ') : (winner?.name || 'بطل الشلة');
+  const placeOf = (p) => (winners.includes(p) ? 1 : ranked.indexOf(p) + 1);
   const canRestart = !state.isSpectator && (state.playMode === 'local' || state.role === 'host');
   const isTeams = state.gameMode === 'teams' && !state.isVip;
   const isSurvival = state.gameMode === 'survival' && !state.isVip;
@@ -79,17 +84,17 @@ export function renderSummary(state, store) {
           <span class="bc-tech-label">SCOREBOARD // FINAL RESULTS</span>
           <span class="pill ${state.isDaily ? 'is-live' : state.isKids ? 'is-kids' : state.isEnglish ? 'is-eng' : 'is-gold'}">
             ${icon(isCompat ? 'heart' : state.isDaily ? 'calendar' : isBuzzer ? 'bell' : isTeams ? 'shield' : isSurvival ? 'heart' : state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
-            <span>${titleBadge}</span>
+            <span>${isTie && !isTeams && !isCompat ? 'تعادل على الصدارة' : titleBadge}</span>
           </span>
           <h1 class="hero-title">
-            <span>${escapeHtml(isCompat ? `${compatPct}% توافق!` : isTeams ? winningTeamText : (winner?.name || 'بطل الشلة'))}</span>
+            <span>${escapeHtml(isCompat ? `${compatPct}% توافق!` : isTeams ? winningTeamText : winnerNames)}</span>
           </h1>
           <p class="hero-sub tabular">
             ${isCompat
               ? `${compatTier.label} — تطابقت إجابتكما في ${compatMatches} من أصل ${totalRounds} أسئلة!`
               : isTeams
                 ? `القرمزي ${teamScores.red} نقطة — الذهبي ${teamScores.gold} نقطة`
-                : `جمع ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!`}
+                : `${isTie ? 'لكل منهم' : 'جمع'} ${winner?.score || 0} نقطة في ${state.history.length} جولات بدون تكرار!`}
           </p>
         </div>
 
@@ -141,8 +146,8 @@ export function renderSummary(state, store) {
         ${!isCompat && ranked.length >= 2 ? `
           <div class="podium-grid">
             ${top3.map((p, slot) => {
-              const rank = slot === 1 ? 1 : (slot === 0 ? 2 : 3);
               if (!p) return `<div></div>`;
+              const rank = placeOf(p);
               return `
                 <div class="podium-col rank-${rank}">
                   <span style="color:${rank === 1 ? 'var(--accent-gold-bright)' : 'var(--text-muted)'}">
@@ -187,7 +192,7 @@ export function renderSummary(state, store) {
 
         <div class="stack-xs">
           ${ranked.map((p, idx) => `
-            <div class="leaderboard-row ${idx === 0 ? 'is-first' : ''}">
+            <div class="leaderboard-row ${idx === 0 || winners.includes(p) ? 'is-first' : ''}">
               <div style="display:flex;align-items:center;gap:9px">
                 <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <strong>${escapeHtml(p.name)}</strong>

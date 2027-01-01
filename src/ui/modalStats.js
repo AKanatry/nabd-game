@@ -5,6 +5,7 @@ import { loadDailyState } from '../engine/dailyChallenge.js';
 import { CAT_MAP } from '../data/categories.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { icon } from './icons.js';
+import { FONT_SIZES, getFontSize } from '../engine/fontSize.js';
 import { renderGroupTab, renderPacksTab } from './modalExtras.js';
 import { escapeHtml } from './effects.js';
 
@@ -34,12 +35,12 @@ export function renderSettingsModal(state) {
           <button type="button" class="icon-btn" data-action="close-settings-modal" aria-label="إغلاق">${icon('close', 18)}</button>
         </div>
 
-        <div class="segmented" role="tablist">
+        <div class="segmented bc-settings-tabs" role="tablist">
           <button type="button" class="segmented-btn ${tab === 'theme' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="theme">
-            ${icon('palette', 15)} <span>المظهر والثيم</span>
+            ${icon('palette', 15)} <span>المظهر</span>
           </button>
           <button type="button" class="segmented-btn ${tab === 'stats' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="stats">
-            ${icon('chart', 15)} <span>إحصائياتك</span>
+            ${icon('chart', 15)} <span>إحصائياتي</span>
           </button>
           <button type="button" class="segmented-btn ${tab === 'group' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="group"><span>الشلة</span></button>
           <button type="button" class="segmented-btn ${tab === 'packs' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="packs"><span>حزمي</span></button>
@@ -47,6 +48,14 @@ export function renderSettingsModal(state) {
 
         ${tab === 'group' ? renderGroupTab() : tab === 'packs' ? renderPacksTab(state) : tab === 'theme' ? `
           <div class="stack-sm">
+            <div class="row-between" style="gap:8px">
+              <span class="field-label">حجم الخط</span>
+              <div style="display:flex;gap:6px">
+                ${FONT_SIZES.map((f) => `
+                  <button type="button" class="btn btn-sm ${getFontSize() === f.id ? 'btn-gold' : 'btn-ghost'}" data-action="set-font-size" data-size="${f.id}" aria-pressed="${getFontSize() === f.id}">${f.label}</button>
+                `).join('')}
+              </div>
+            </div>
             ${THEMES.map((t) => {
               const selected = active === t.id;
               return `

@@ -221,9 +221,11 @@ export function bindRoomHandlers({
       soundFx.joined();
       const s = gameStore.state;
       gameStore.setState({ role: 'guest', myId: myPeerId, connected: true, connecting: false, errorMsg: '' });
+      if (s.isDisplay) peerRoom.sendToServer('DISPLAY_MODE', {});
       peerRoom.sendToHost('JOIN_HELLO', {
         id: myPeerId,
-        name: sanitizeText(s.myName || 'ضيف', 18),
+        display: Boolean(s.isDisplay),
+        name: s.isDisplay ? 'شاشة العرض' : sanitizeText(s.myName || 'ضيف', 18),
         inviteKey: s.isVip ? s.vipInviteKey : '',
       });
       if (s.screen === 'home') {
@@ -352,7 +354,7 @@ export function bindRoomHandlers({
               }
             }
             const specName = sanitizeText(data.name || 'متفرّج', 18) || 'متفرّج';
-            const nextSpecs = [...(s.spectators || []).filter((sp) => sp.id !== fromPeerId), { id: fromPeerId, name: specName }];
+            const nextSpecs = [...(s.spectators || []).filter((sp) => sp.id !== fromPeerId), { id: fromPeerId, name: specName, display: Boolean(data.display) }];
             gameStore.setState({ spectators: nextSpecs });
             if (s.isTaboo && s.tabooState) {
               if (typeof onHostTabooSyncGuest === 'function') onHostTabooSyncGuest(fromPeerId, true);
@@ -438,6 +440,15 @@ export function bindRoomHandlers({
             }
           }
           const cleanName = sanitizeText(data.name || 'ضيف', 18) || 'ضيف';
+          // A TV screen watches: never a player, never promoted
+          if (data.display && !exists) {
+            const nextSpecs = [...(s.spectators || []).filter((sp) => sp.id !== fromPeerId), { id: fromPeerId, name: cleanName, display: true }];
+            gameStore.setState({ spectators: nextSpecs });
+            peerRoom.sendToGuest(fromPeerId, 'SPECTATOR_MODE', { isSpectator: true });
+            syncLobbyToAllGuests();
+            showToast('اتصلت شاشة العرض', 'gold');
+            return;
+          }
           // If lobby is full, admit smoothly as a Spectator!
           if (!exists && s.players.length >= s.maxPlayers) {
             const nextSpecs = [...(s.spectators || []).filter((sp) => sp.id !== fromPeerId), { id: fromPeerId, name: cleanName }];
@@ -790,7 +801,7 @@ export function bindRoomHandlers({
           screen: s.screen === 'summary' || s.screen === 'play' ? 'lobby' : s.screen,
           players: nextPlayers,
           spectators: Array.isArray(data.spectators)
-            ? data.spectators.slice(0, 15).map((sp) => ({ id: sanitizeText(sp?.id || '', 48), name: sanitizeText(sp?.name || 'متفرّج', 18) }))
+            ? data.spectators.slice(0, 15).map((sp) => ({ id: sanitizeText(sp?.id || '', 48), name: sanitizeText(sp?.name || 'متفرّج', 18), display: Boolean(sp?.display) }))
             : s.spectators,
           isSpectator: iAmActivePlayer ? false : s.isSpectator,
           selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats.slice(0, 15).map((c) => sanitizeText(c, 24)) : s.selectedCats,
@@ -827,7 +838,7 @@ export function bindRoomHandlers({
         gameStore.setState({
           isSpectator: Boolean(data.isSpectator),
           spectators: Array.isArray(data.spectators)
-            ? data.spectators.slice(0, 15).map((sp) => ({ id: sanitizeText(sp?.id || '', 48), name: sanitizeText(sp?.name || 'متفرّج', 18) }))
+            ? data.spectators.slice(0, 15).map((sp) => ({ id: sanitizeText(sp?.id || '', 48), name: sanitizeText(sp?.name || 'متفرّج', 18), display: Boolean(sp?.display) }))
             : s.spectators,
           screen: cleanScreen,
           phase: cleanPhase,

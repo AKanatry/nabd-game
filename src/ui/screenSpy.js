@@ -345,7 +345,7 @@ export function renderSpyPlay(state) {
             </button>
           ` : `
             <div class="pill is-gold" style="justify-content:center;padding:12px;border-radius:14px">
-              <span>بانتظار قائد الغرفة يبدأ التصويت...</span>
+              <span>بانتظار قائد الغرفة يبدأ التصويت</span>${'<span class="bc-dots" aria-hidden="true"><i></i><i></i><i></i></span>'}
             </div>
           `}
         </div>
@@ -390,6 +390,7 @@ export function renderSpyPlay(state) {
                 >
                   <span class="player-dot" style="width:24px;height:24px;font-size:0.75rem;background:${safeColor(p.color)}">?</span>
                   <span>${escapeHtml(p.name)}</span>
+                  ${!isLocal && spy.votes?.[p.id] ? '<span class="pill is-live bc-voted">صوّت</span>' : ''}
                 </button>
               `;
             }).join('')}
@@ -420,7 +421,8 @@ export function renderSpyPlay(state) {
           </span>
           <h2 class="hero-title" style="font-size:1.45rem;text-align:center">الفرصة الأخيرة للجاسوس!</h2>
           <p class="hero-sub" style="text-align:center">
-            ${canGuess ? 'إذا خمّنت الكلمة السرية صح من الخيارات تحت، تخطف الفوز من الشلة!' : `بانتظار ${escapeHtml(spyNames)} يخمن الكلمة السرية...`}
+            ${canGuess ? 'إذا خمّنت الكلمة السرية صح من الخيارات تحت، تخطف الفوز من الشلة!' : `بانتظار ${escapeHtml(spyNames)} يخمن الكلمة السرية`}
+            ${canGuess ? '' : '<span class="bc-dots" aria-hidden="true"><i></i><i></i><i></i></span>'}
           </p>
           <div class="options-grid">
             ${(spy.guessOptions || []).map((w) => `

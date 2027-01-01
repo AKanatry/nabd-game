@@ -19,6 +19,7 @@ import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServe
 import { setServerVipDeck, getServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
 import { setServerCompatBank, getServerCompatBank } from './data/qVipCompat.js';
 import { loadPacks, savePack, decodePack } from './engine/userPacks.js';
+import { applyFontSize } from './engine/fontSize.js';
 import { startHostBackup } from './engine/hostBackup.js';
 import { cacheAppShell, downloadForOffline } from './engine/offline.js';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from './engine/roomSession.js';
@@ -32,7 +33,8 @@ import { icon } from './ui/icons.js';
 import { burstCelebration, showToast, spawnReaction } from './ui/effects.js';
 import { renderHome } from './ui/screenHome.js';
 import { renderLobby } from './ui/screenLobby.js';
-import { renderPlay } from './ui/screenPlay.js';
+import { renderDisplay } from './ui/screenDisplay.js';
+import { renderPlay, timeShare } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
@@ -66,6 +68,7 @@ const RESET_MODE_FLAGS = {
   isTaboo: false,
   isDaily: false,
   isSpectator: false,
+  isDisplay: false,
   spectators: [],
   spyState: null,
   tabooState: null,
@@ -192,6 +195,11 @@ function startTimer() {
     const pillEl = document.getElementById('hud-timer');
     if (valEl) valEl.textContent = `${nextTime}ث`;
     if (pillEl) pillEl.classList.toggle('is-urgent', nextTime <= 4);
+    const barEl = document.getElementById('hud-timebar');
+    if (barEl) {
+      barEl.classList.toggle('is-urgent', nextTime <= 4);
+      barEl.firstElementChild.style.width = `${timeShare(gameStore.state)}%`;
+    }
 
     if (nextTime > 0 && nextTime <= 5) soundFx.tick(true);
     if (nextTime === 0) {
@@ -352,9 +360,11 @@ function render() {
   const muted = soundFx.muted;
 
   appEl.classList.toggle('is-home-shell', s.screen === 'home');
+  appEl.classList.toggle('is-display-shell', Boolean(s.isDisplay) && s.screen !== 'home');
 
   let bodyHtml = '';
   if (s.screen === 'home') bodyHtml = renderHome(s, joinCodeDraft);
+  else if (s.isDisplay) bodyHtml = renderDisplay(s, gameStore);
   else if (s.screen === 'lobby') bodyHtml = renderLobby(s);
   else if (s.screen === 'play') bodyHtml = renderPlay(s, gameStore);
   else if (s.screen === 'summary') bodyHtml = renderSummary(s, gameStore);
@@ -472,6 +482,7 @@ function render() {
 
 gameStore.subscribe(render);
 startHostBackup();
+applyFontSize();
 
 // This device just inherited leadership of a Spy/Taboo round: rebuild the host-side state
 function restoreHostState({ kind, state, elapsedMs, removedPlayerId }) {
@@ -497,7 +508,7 @@ function restoreHostState({ kind, state, elapsedMs, removedPlayerId }) {
 
 // ---------------- Survive page refresh ----------------
 const SESSION_STATE_KEYS = [
-  'screen', 'playMode', 'role', 'myId', 'myName', 'roomCode', 'players', 'spectators', 'isSpectator', 'maxPlayers',
+  'screen', 'playMode', 'role', 'myId', 'myName', 'roomCode', 'players', 'spectators', 'isSpectator', 'isDisplay', 'maxPlayers',
   'isVip', 'vipMode', 'vipVibe', 'vipSlot', 'vipHostToken', 'vipInviteKey', 'vipCustomQuestions',
   'isKids', 'isEnglish', 'isSpy', 'isMostLikely', 'isTaboo', 'spyState', 'tabooState',
   'gameMode', 'selectedCats', 'difficulty', 'customTimerSec', 'roundCount',
@@ -726,11 +737,14 @@ appEl.addEventListener('submit', (e) => {
     if (!pack) return;
     const val = (id) => (form.querySelector(id)?.value || '').trim();
     const question = { text: val('#pack-q-text'), answer: val('#pack-q-answer'), wrong: ['#pack-q-w1', '#pack-q-w2', '#pack-q-w3'].map(val).filter(Boolean) };
-    const before = pack.questions.length;
-    const saved = savePack({ ...pack, questions: [...pack.questions, question] });
-    if (!saved || saved.questions.length === before) { showToast('تأكد أن الإجابة الصحيحة مختلفة عن الخاطئة، وأن الحزمة غير ممتلئة', 'error'); return; }
+    const index = gameStore.state.editingQuestion;
+    const questions = [...pack.questions];
+    if (index >= 0 && index < questions.length) questions[index] = question;
+    else questions.push(question);
+    const saved = savePack({ ...pack, questions });
+    if (!saved || saved.questions.length !== questions.length) { showToast('تأكد أن الإجابة الصحيحة مختلفة عن الخاطئة، وأن الحزمة غير ممتلئة', 'error'); return; }
     form.reset();
-    gameStore.setState({});
+    gameStore.setState({ editingQuestion: -1 });
     return;
   }
 
@@ -851,6 +865,9 @@ appEl.addEventListener('click', async (e) => {
         showToast('إجابة خاطئة (-50)! الجرس مفتوح للبقية 🔔', 'error');
       }
     }
+  } else if (action === 'toggle-invite') {
+    soundFx.tap();
+    gameStore.setState({ showInvite: !s.showInvite });
   } else if (action === 'toggle-qr') {
     soundFx.tap();
     gameStore.setState({ showQr: !s.showQr });
@@ -961,6 +978,8 @@ appEl.addEventListener('click', async (e) => {
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'create-room') {
     await createOnlineRoom();
+  } else if (action === 'join-display') {
+    await joinOnlineRoom({ display: true });
   } else if (action === 'join-room') {
     await joinOnlineRoom();
   } else if (action === 'copy-link') {
@@ -1261,7 +1280,7 @@ function handleSpinVipWheel() {
   }, 3450);
 }
 
-async function joinOnlineRoom() {
+async function joinOnlineRoom({ display = false } = {}) {
   if (gameStore.state.connecting) return;
   syncOtpFromDom();
   soundFx.tap();
@@ -1271,6 +1290,7 @@ async function joinOnlineRoom() {
     playMode: 'online',
     role: 'guest',
     gameMode: 'classic',
+    isDisplay: display,
     myName: name,
     connecting: true,
     errorMsg: '',
@@ -1534,6 +1554,8 @@ function leaveToHome() {
     roomLocked: false,
     matchId: '',
     showQr: false,
+    showInvite: false,
+    isDisplay: false,
     reconnecting: false,
     players: [],
     connected: false,

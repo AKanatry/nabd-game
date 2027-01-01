@@ -282,7 +282,7 @@ export class RoomRelay extends DurableObject {
   }
 
   _migrateHost(preferredPeerId = '', removedPlayerId = '') {
-    const guests = this._getGuestSockets();
+    const guests = this._getGuestSockets().filter((g) => !(g.deserializeAttachment() || {}).display);
     if (!guests.length) return false;
     // Prefer active match players over Spectators when auto-migrating leadership
     const activePlayerIds = this._match?.active ? new Set(this._match.players.map((p) => p.id)) : null;
@@ -851,6 +851,11 @@ export class RoomRelay extends DurableObject {
       this._match = null;
       this._persistMatch();
       this._setHostState(null);
+      return;
+    }
+    if (msg.type === 'DISPLAY_MODE') {
+      // A TV screen must never inherit leadership
+      if (att.role === 'guest') ws.serializeAttachment({ ...att, display: true });
       return;
     }
     if (msg.type === 'HOST_STATE') {

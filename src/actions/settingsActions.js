@@ -9,7 +9,9 @@ import { reportQuestionServer } from '../engine/vipClient.js';
 import { cacheAppShell, downloadForOffline } from '../engine/offline.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 
-export const actions = new Set(['toggle-mute', 'open-settings-modal', 'close-settings-modal', 'close-settings-modal-bg', 'set-settings-tab', 'open-theme-modal', 'close-theme-modal', 'close-theme-modal-bg', 'select-theme', 'open-stats-modal', 'close-stats-modal', 'close-stats-modal-bg', 'select-pack', 'edit-pack', 'delete-pack', 'remove-pack-question', 'share-pack', 'clear-group-history', 'report-question', 'offline-download', 'reset-memory']);
+import { applyFontSize } from '../engine/fontSize.js';
+
+export const actions = new Set(['toggle-mute', 'open-settings-modal', 'close-settings-modal', 'close-settings-modal-bg', 'set-settings-tab', 'open-theme-modal', 'close-theme-modal', 'close-theme-modal-bg', 'select-theme', 'open-stats-modal', 'close-stats-modal', 'close-stats-modal-bg', 'select-pack', 'edit-pack', 'edit-pack-question', 'set-font-size', 'delete-pack', 'remove-pack-question', 'share-pack', 'clear-group-history', 'report-question', 'offline-download', 'reset-memory']);
 
 export async function handle({ action, btn, e, s }, ctx) {
   const { copyText, render } = ctx;
@@ -44,15 +46,33 @@ export async function handle({ action, btn, e, s }, ctx) {
     gameStore.setState({ activePackId: s.activePackId === btn.dataset.id ? '' : btn.dataset.id });
   } else if (action === 'edit-pack') {
     soundFx.tap();
-    gameStore.setState({ editingPackId: btn.dataset.id || '' });
+    gameStore.setState({ editingPackId: btn.dataset.id || '', editingQuestion: -1 });
   } else if (action === 'delete-pack') {
     if (!window.confirm('حذف هذه الحزمة نهائياً؟')) return;
     deletePack(btn.dataset.id);
     gameStore.setState({ activePackId: '', editingPackId: '' });
+  } else if (action === 'edit-pack-question') {
+    soundFx.tap();
+    const index = Number(btn.dataset.index);
+    const q = loadPacks().find((p) => p.id === s.editingPackId)?.questions[index];
+    if (!q) return;
+    gameStore.setState({ editingQuestion: index });
+    // Fill after the render so the draft preservation does not put the old text back
+    const values = { 'pack-q-text': q.text, 'pack-q-answer': q.answer, 'pack-q-w1': q.wrong[0], 'pack-q-w2': q.wrong[1], 'pack-q-w3': q.wrong[2] };
+    for (const [id, value] of Object.entries(values)) {
+      const field = document.getElementById(id);
+      if (field) field.value = value || '';
+    }
+    document.getElementById('pack-q-text')?.focus();
+  } else if (action === 'set-font-size') {
+    soundFx.tap();
+    applyFontSize(btn.dataset.size);
+    render();
   } else if (action === 'remove-pack-question') {
     const pack = loadPacks().find((p) => p.id === s.editingPackId);
     if (!pack) return;
     pack.questions.splice(Number(btn.dataset.index), 1);
+    gameStore.state.editingQuestion = -1;
     savePack(pack);
     gameStore.setState({});
   } else if (action === 'share-pack') {

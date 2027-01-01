@@ -159,9 +159,12 @@ export function createInitialState() {
     roomLocked: false,
     matchId: '',
     showQr: false,
+    showInvite: false,
+    isDisplay: false,
     reconnecting: false,
     activePackId: '',
     editingPackId: '',
+    editingQuestion: -1,
     reportedQuestions: [],
 
     // Spectator Mode (Live Audience)
@@ -713,7 +716,7 @@ export class GameStore {
     const merged = [...s.players];
     const remainingSpecs = [];
     for (const sp of s.spectators) {
-      if (merged.length < s.maxPlayers && !merged.some((p) => p.id === sp.id)) {
+      if (!sp.display && merged.length < s.maxPlayers && !merged.some((p) => p.id === sp.id)) {
         const badge = s.isVip ? { id: null, label: 'ضيف بدعوة خاصة', color: null } : null;
         merged.push(makePlayer(sp.id, sp.name, merged.length, false, badge));
       } else {

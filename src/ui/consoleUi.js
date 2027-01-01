@@ -5,7 +5,7 @@ import { escapeHtml, safeColor } from './effects.js';
 import { gameStore } from '../engine/gameStore.js';
 import { renderQrSvg } from './qrCode.js';
 
-function inviteUrlFor(code, isVip, vipInviteKey) {
+export function inviteUrlFor(code, isVip, vipInviteKey) {
   const url = new URL(window.location.href);
   ['vip', 'vipRoom', 'room'].forEach((p) => url.searchParams.delete(p));
   if (isVip) url.searchParams.set('vipRoom', vipInviteKey);
@@ -82,6 +82,13 @@ export function renderBoardingPassTicket({
         </div>
       ` : ''}
 
+      <button type="button" class="btn btn-gold bc-invite-toggle" data-action="toggle-invite" aria-expanded="${Boolean(room.showInvite)}">
+        ${icon('share', 16)}
+        <span>${room.showInvite ? 'إخفاء خيارات الدعوة' : 'ادعُ الشلة'}</span>
+      </button>
+
+      ${room.showInvite ? `
+      <div class="bc-invite-panel">
       ${(isVip ? room.vipInviteKey : digits.length) ? `
         <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-qr" aria-expanded="${Boolean(room.showQr)}">
           <span>${room.showQr ? 'إخفاء رمز QR' : 'عرض رمز QR للمسح بالكاميرا'}</span>
@@ -113,6 +120,8 @@ export function renderBoardingPassTicket({
           <span>${escapeHtml(whatsappLabel)}</span>
         </button>
       </div>
+      </div>
+      ` : ''}
     </div>
   `;
 }
