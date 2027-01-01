@@ -177,8 +177,13 @@ export default {
         }
       }
 
+      // Plain HTTP would let anyone probe which room codes exist without hitting any limit
+      if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
+        return jsonResp({ error: 'Upgrade required' }, 426, origin);
+      }
+
       const stub = env.ROOM_RELAY.getByName(roomKey);
-      if (isPub && (request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
+      if (isPub) {
         const ipHash = await clientIpHash(request);
         if (role === 'guest') {
           const rl = await hitRateLimit(env, 'ws_join_miss', ipHash, MAX_JOIN_MISSES, 600);

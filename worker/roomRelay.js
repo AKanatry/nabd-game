@@ -483,12 +483,13 @@ export class RoomRelay extends DurableObject {
     if (url.searchParams.get('auth') === 'msg') {
       // Hold the socket as 'pending' (receives nothing) until its AUTH message arrives
       const waiting = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() || {}).role === 'pending');
+      // Evict the longest-waiting socket rather than refusing: real clients send AUTH at once
       if (waiting.length >= MAX_PENDING_AUTH) {
-        server.accept(); server.close(4010, 'ROOM_BUSY');
-      } else {
-        this.ctx.acceptWebSocket(server, [params.peerId]);
-        server.serializeAttachment({ ...params, role: 'pending', lastSeq: 0 });
+        const oldest = waiting.reduce((a, b) => ((a.deserializeAttachment()?.since || 0) <= (b.deserializeAttachment()?.since || 0) ? a : b));
+        try { oldest.close(4010, 'ROOM_BUSY'); } catch {}
       }
+      this.ctx.acceptWebSocket(server, [params.peerId]);
+      server.serializeAttachment({ ...params, role: 'pending', lastSeq: 0, since: Date.now() });
     } else {
       // Legacy clients: credentials still arrive in the URL
       await this._admit(server, params, {

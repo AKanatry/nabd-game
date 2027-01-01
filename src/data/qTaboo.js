@@ -117,6 +117,23 @@ export const TABOO_BANK = [
   { id: 'tb-98', cat: 'tb_places', word: 'البندقية', forbidden: ['إيطاليا', 'ماء', 'قارب', 'مدينة'] },
   { id: 'tb-99', cat: 'tb_places', word: 'صالون حلاقة', forbidden: ['شعر', 'مقص', 'لحية', 'حلاق'] },
   { id: 'tb-100', cat: 'tb_places', word: 'محطة وقود', forbidden: ['بنزين', 'سيارة', 'تعبئة', 'طريق'] },
+  { id: 'tb-101', cat: 'tb_food', word: 'عسل', forbidden: ['نحل', 'حلو', 'أصفر', 'خلية'] },
+  { id: 'tb-102', cat: 'tb_food', word: 'بطيخ', forbidden: ['صيف', 'أحمر', 'بذر', 'أخضر'] },
+  { id: 'tb-103', cat: 'tb_food', word: 'شوربة', forbidden: ['ملعقة', 'ساخن', 'مرق', 'برد'] },
+  { id: 'tb-104', cat: 'tb_food', word: 'زيتون', forbidden: ['زيت', 'شجرة', 'أخضر', 'فلسطين'] },
+  { id: 'tb-105', cat: 'tb_life', word: 'شاحن', forbidden: ['بطارية', 'كهرباء', 'جوال', 'سلك'] },
+  { id: 'tb-106', cat: 'tb_life', word: 'كلمة السر', forbidden: ['حساب', 'دخول', 'نسيت', 'رقم'] },
+  { id: 'tb-107', cat: 'tb_life', word: 'منبه', forbidden: ['صباح', 'نوم', 'استيقاظ', 'رنين'] },
+  { id: 'tb-108', cat: 'tb_life', word: 'مصعد', forbidden: ['طابق', 'عمارة', 'زر', 'درج'] },
+  { id: 'tb-109', cat: 'tb_life', word: 'ازدحام', forbidden: ['سيارات', 'طريق', 'إشارة', 'تأخير'] },
+  { id: 'tb-110', cat: 'tb_life', word: 'عيدية', forbidden: ['عيد', 'فلوس', 'أطفال', 'هدية'] },
+  { id: 'tb-111', cat: 'tb_sports', word: 'مسلسل', forbidden: ['حلقة', 'ممثل', 'تلفزيون', 'موسم'] },
+  { id: 'tb-112', cat: 'tb_sports', word: 'لعبة الغميضة', forbidden: ['اختباء', 'عد', 'أطفال', 'بحث'] },
+  { id: 'tb-113', cat: 'tb_sports', word: 'تخييم', forbidden: ['خيمة', 'نار', 'بر', 'ليل'] },
+  { id: 'tb-114', cat: 'tb_places', word: 'البحر الميت', forbidden: ['ملح', 'أردن', 'طفو', 'منخفض'] },
+  { id: 'tb-115', cat: 'tb_places', word: 'الأهرامات', forbidden: ['مصر', 'فرعون', 'الجيزة', 'حجر'] },
+  { id: 'tb-116', cat: 'tb_places', word: 'فندق', forbidden: ['غرفة', 'حجز', 'سياحة', 'نوم'] },
+  { id: 'tb-117', cat: 'tb_places', word: 'حديقة الحيوان', forbidden: ['أسد', 'قفص', 'قرد', 'تذكرة'] },
 ];
 
 function shuffle(arr) {
