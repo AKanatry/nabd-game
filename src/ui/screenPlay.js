@@ -1,3 +1,4 @@
+import { distanceFrom } from '../shared/scoring.js';
 import { CAT_MAP, DIFF_LABELS, MODE_BADGES, WILDCARDS } from '../data/categories.js';
 import { VIP_ART_MAP } from '../data/qVip.js';
 import { KIDS_CAT_MAP } from '../data/qKids.js';
@@ -421,6 +422,20 @@ function renderAnswerArea(state, store, q) {
     </div>
   ` : '';
 
+  if (q.type === 'number') {
+    return `
+      ${lifelinesHtml}
+      <form class="panel stack-sm" data-form="open-answer" novalidate>
+        <label class="field-label" for="open-answer-input">خمّن الرقم${q.unit ? ` (${escapeHtml(q.unit)})` : ''} — الأقرب يفوز</label>
+        <input id="open-answer-input" class="input tabular" type="text" inputmode="decimal" maxlength="12" autocomplete="off" enterkeyhint="send" dir="ltr" style="text-align:center;font-size:1.6rem" placeholder="0" />
+        <button type="submit" class="btn btn-primary">
+          ${icon('send', 18)}
+          <span>تثبيت الرقم</span>
+        </button>
+      </form>
+    `;
+  }
+
   if (q.type === 'open') {
     return `
       ${lifelinesHtml}
@@ -535,7 +550,7 @@ function renderRevealArea(state, store, q) {
       ${renderVoteBars(q, res, store)}
 
       <div class="answer-pill-grid">
-        ${state.players.map((p) => {
+        ${(q.type === 'number' ? [...state.players].sort((a, b) => distanceFrom({ answer: res.winningKey }, res.perPlayer?.[a.id]?.value) - distanceFrom({ answer: res.winningKey }, res.perPlayer?.[b.id]?.value)) : state.players).map((p) => {
           const info = res.perPlayer?.[p.id] || { label: 'لم يجب', won: false, earned: 0, penalty: 0 };
           const canVoteOpen = !state.isSpectator && q.type === 'open' && !myOpenVote && p.id !== myId && info.label !== 'لم يجب';
           return `
@@ -551,7 +566,7 @@ function renderRevealArea(state, store, q) {
                   ${info.earned > 0 ? `<span class="pill is-gold tabular" style="padding:2px 7px;font-size:0.72rem">+${info.earned}${info.doubled ? ' (×2)' : ''}</span>` : ''}
                 </div>
               </div>
-              <div style="font-weight:700;font-size:0.94rem;word-break:break-word">${escapeHtml(info.label)}</div>
+              <div style="font-weight:700;font-size:0.94rem;word-break:break-word">${escapeHtml(info.label)}${q.type === 'number' && Number.isFinite(distanceFrom({ answer: res.winningKey }, info.value)) ? ` <span class="field-label">${distanceFrom({ answer: res.winningKey }, info.value) === 0 ? 'بالضبط!' : `الفرق ${distanceFrom({ answer: res.winningKey }, info.value)}`}</span>` : ''}</div>
               ${canVoteOpen ? `
                 <button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;width:100%" data-action="vote-open" data-target="${escapeHtml(p.id)}">
                   ${icon('crown', 14)}

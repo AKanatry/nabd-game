@@ -1,6 +1,21 @@
 // Round scoring shared by the browser (local play) and the Durable Object (online play)
 export const WILDCARD_MULTIPLIERS = { double: 2, lightning: 1.5 };
 
+// Accepts Arabic-Indic and Persian digits; returns null for anything that is not a number
+export function parseNumberAnswer(raw) {
+  const text = String(raw ?? '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/٫/g, '.')
+    .replace(/[\s,٬]/g, '');
+  return /^-?\d{1,12}(\.\d{1,4})?$/.test(text) ? Number(text) : null;
+}
+
+export function distanceFrom(q, value) {
+  const n = parseNumberAnswer(value);
+  return n === null ? Infinity : Math.round(Math.abs(n - Number(q.answer)) * 1e4) / 1e4;
+}
+
 export function resolveAnswerLabel(players, q, val) {
   if (val === null || val === undefined || val === '') return 'لم يجب';
   if (q.type === 'who') {
@@ -25,7 +40,18 @@ export function scoreRound(q, match) {
   const tally = {};
   let compatMatched = false;
 
-  if (q.type === 'trivia') {
+  // Closest wins: distances in rank order, so ties share a place
+  let places = [];
+  if (q.type === 'number') {
+    winningKey = q.answer;
+    const diffs = match.players.filter((p) => !p.eliminated).map((p) => distanceFrom(q, answers[p.id]?.value));
+    places = [...new Set(diffs.filter(Number.isFinite))].sort((a, b) => a - b);
+    const winners = match.players.filter((p) => !p.eliminated && distanceFrom(q, answers[p.id]?.value) === places[0]);
+    const truth = `الجواب: ${q.answer}${q.unit ? ` ${q.unit}` : ''}`;
+    headline = places.length
+      ? `${truth} — ${places[0] === 0 ? 'أصابها بالضبط' : 'الأقرب'}: ${winners.map((p) => p.name).join(' و ')}`
+      : `${truth} — لم يجب أحد!`;
+  } else if (q.type === 'trivia') {
     winningKey = q.answer;
     if (isBuzzer && match.buzzerWinner) {
       const bw = match.players.find((p) => p.id === match.buzzerWinner);
@@ -85,7 +111,13 @@ export function scoreRound(q, match) {
     let spotlight = p.spotlightCount || 0;
     let clutchHit = false;
 
-    if (q.type === 'trivia') {
+    if (q.type === 'number') {
+      const diff = distanceFrom(q, val);
+      won = Number.isFinite(diff) && diff === places[0];
+      if (won) earned = Math.round((150 + (diff === 0 ? 50 : 0)) * mult);
+      // Second place only means something with at least three different guesses
+      else if (places.length >= 3 && diff === places[1]) earned = Math.round(60 * mult);
+    } else if (q.type === 'trivia') {
       if (isBuzzer) {
         won = match.buzzerWinner === p.id;
         if (won) {

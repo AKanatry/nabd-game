@@ -1,3 +1,4 @@
+import { parseNumberAnswer } from '../src/shared/scoring.js';
 import { DurableObject } from 'cloudflare:workers';
 import {
   initServerMatch,
@@ -1040,7 +1041,9 @@ export class RoomRelay extends DurableObject {
       if (!q) return;
       if (m.gameMode === 'buzzer' && q.type === 'trivia') return;
       let cleanVal = '';
-      if (q.type === 'open') {
+      if (q.type === 'number') {
+        cleanVal = String(parseNumberAnswer(data.value) ?? '');
+      } else if (q.type === 'open') {
         cleanVal = String(data.value ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 90);
       } else {
         const rawVal = String(data.value ?? '');

@@ -101,6 +101,7 @@ function question(state, store) {
           ${options.map((o) => `<div class="bc-tv-option">${escapeHtml(o.label)}</div>`).join('')}
         </div>
       ` : ''}
+      ${q.type === 'number' ? '<p class="hero-sub">اكتبوا تخمينكم في جوالاتكم — الأقرب يفوز</p>' : ''}
       ${holder ? `<div class="bc-tv-answer">${escapeHtml(holder.name)} خطف الجرس!</div>` : ''}
       <p class="hero-sub tabular">أجاب <span id="hud-answered-count">${answered}/${active.length}</span></p>
       <div id="waiting-roster">

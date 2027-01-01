@@ -30,6 +30,7 @@ export const MODE_BADGES = {
   who: 'تصويت الشلة',
   poll: 'توافق الشلة',
   open: 'صراحة الشلة',
+  number: 'الأقرب يفوز',
 };
 
 export const DIFFICULTIES = [

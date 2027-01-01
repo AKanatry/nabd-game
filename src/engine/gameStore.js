@@ -8,6 +8,7 @@ import { buildKidsDeck } from '../data/qKids.js';
 import { buildEnglishDeck } from '../data/qEnglish.js';
 import { buildMostLikelyDeck } from '../data/qMostLikely.js';
 import { buildBuzzerDeck } from '../data/qBuzzer.js';
+import { buildClosestDeck } from '../data/qClosest.js';
 import { buildDailyDeck, saveDailyResult } from './dailyChallenge.js';
 import { getActiveTheme } from './themeManager.js';
 import { recordMatchStats } from './playerStats.js';
@@ -27,6 +28,7 @@ export const PLAYER_COLORS = [
 ];
 
 export const BASE_TIMES = {
+  number: 20,
   trivia: 15,
   who: 14,
   poll: 15,
@@ -86,7 +88,7 @@ export function createInitialState() {
 
     // Categories, Mode, Difficulty & Timer Settings
     selectedCats: ['all'],
-    gameMode: 'classic', // 'classic' | 'teams' | 'survival' | 'buzzer'
+    gameMode: 'classic', // 'classic' | 'teams' | 'survival' | 'buzzer' | 'closest'
     difficulty: 'all', // 'all' | 'easy' | 'medium' | 'hard'
     customTimerSec: 0, // 0 = auto default per mode, or 10 | 15 | 20 | 30 | 45
     roundCount: 10,
@@ -370,6 +372,7 @@ export class GameStore {
     if (this.state.isEnglish) {
       return buildEnglishDeck(this.state.engCat, this.state.roundCount, this.state.difficulty);
     }
+    if (this.state.gameMode === 'closest') return buildClosestDeck(this.state.roundCount);
     const pack = this.state.activePackId ? getPlayablePack(this.state.activePackId) : null;
     if (pack) return buildPackDeck(pack, this.state.roundCount);
     if (this.state.gameMode === 'buzzer') {

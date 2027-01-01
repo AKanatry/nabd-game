@@ -1,3 +1,4 @@
+import { parseNumberAnswer } from '../shared/scoring.js';
 import { afterSuspense } from '../ui/roundMotion.js';
 import gsap from 'gsap';
 import { gameStore, makePlayer } from './gameStore.js';
@@ -9,7 +10,7 @@ import { burstCelebration, showToast, spawnReaction } from '../ui/effects.js';
 const lastReactionAt = new Map(); // per-peer anti-spam throttle
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-const ALLOWED_Q_TYPES = new Set(['trivia', 'who', 'poll', 'open']);
+const ALLOWED_Q_TYPES = new Set(['trivia', 'who', 'poll', 'open', 'number']);
 const ALLOWED_ART_KEYS = new Set(['candle', 'key', 'rain', 'silhouettes', 'flame', 'mask']);
 
 function sanitizeText(str, maxLen) {
@@ -66,6 +67,7 @@ function sanitizeQuestion(q, idx = 0) {
     text: sanitizeText(q?.text || '', 260),
     answer: q?.answer !== undefined ? sanitizeText(q.answer, 140) : undefined,
     options: Array.isArray(q?.options) ? q.options.slice(0, 8).map((o) => sanitizeText(o, 140)) : undefined,
+    unit: q?.unit ? sanitizeText(q.unit, 24) : undefined,
     placeholder: q?.placeholder ? sanitizeText(q.placeholder, 80) : undefined,
     author: q?.author ? sanitizeText(q.author, 24) : undefined,
     art: ALLOWED_ART_KEYS.has(q?.art) ? q.art : undefined,
@@ -513,7 +515,9 @@ export function bindRoomHandlers({
           if (!q) return;
 
           let cleanVal = '';
-          if (q.type === 'open') {
+          if (q.type === 'number') {
+            cleanVal = String(parseNumberAnswer(data.value) ?? '');
+          } else if (q.type === 'open') {
             cleanVal = sanitizeText(data.value, 90);
           } else {
             const rawVal = String(data.value ?? '');
@@ -809,7 +813,7 @@ export function bindRoomHandlers({
             : s.spectators,
           isSpectator: iAmActivePlayer ? false : s.isSpectator,
           selectedCats: Array.isArray(data.selectedCats) ? data.selectedCats.slice(0, 15).map((c) => sanitizeText(c, 24)) : s.selectedCats,
-          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          gameMode: ['classic', 'teams', 'survival', 'buzzer', 'closest'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           difficulty: ['all', 'easy', 'medium', 'hard'].includes(data.difficulty) ? data.difficulty : s.difficulty,
           customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
           vipVibe: sanitizeText(data.vipVibe || s.vipVibe, 24),
@@ -846,7 +850,7 @@ export function bindRoomHandlers({
             : s.spectators,
           screen: cleanScreen,
           phase: cleanPhase,
-          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          gameMode: ['classic', 'teams', 'survival', 'buzzer', 'closest'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           isVip: typeof data.isVip === 'boolean' ? data.isVip : s.isVip,
           vipMode: data.vipMode === 'compat' ? 'compat' : 'classic',
           isKids: typeof data.isKids === 'boolean' ? data.isKids : s.isKids,
@@ -898,7 +902,7 @@ export function bindRoomHandlers({
           players,
           deck,
           isSpectator: Boolean(data.isSpectator),
-          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          gameMode: ['classic', 'teams', 'survival', 'buzzer', 'closest'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           customTimerSec: safeInt(data.customTimerSec, 0, 0, 60),
           isVip: Boolean(data.isVip),
           vipMode: data.isCompat ? 'compat' : 'classic',
@@ -1017,7 +1021,7 @@ export function bindRoomHandlers({
         gameStore.setState({
           players: nextPlayers,
           isSpectator: stillSpec,
-          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          gameMode: ['classic', 'teams', 'survival', 'buzzer', 'closest'].includes(data.gameMode) ? data.gameMode : s.gameMode,
           customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
         });
         gameStore.startMatch(sanitizeDeck(data.deck));

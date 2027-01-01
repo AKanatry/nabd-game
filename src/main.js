@@ -38,6 +38,7 @@ import { renderPlay, timeShare, timerTone } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
+import { parseNumberAnswer } from './shared/scoring.js';
 import { mountRoundMotion, afterSuspense, onScreenChange, initGameMotion } from './ui/roundMotion.js';
 import { mountCardTable, unmountCardTable, dismissAppSplash, playLobbyEntrance } from './ui/cardTable.js';
 import { animateSegmentedThumbs, popBoardingPassCodeTiles } from './ui/consoleUi.js';
@@ -715,7 +716,16 @@ appEl.addEventListener('submit', (e) => {
 
   if (form.dataset.form === 'open-answer') {
     const inputEl = form.querySelector('#open-answer-input');
-    const val = (inputEl?.value || '').trim();
+    let val = (inputEl?.value || '').trim();
+    if (val && gameStore.currentQuestion?.type === 'number') {
+      const n = parseNumberAnswer(val);
+      if (n === null) {
+        showToast('اكتب رقماً فقط', 'error');
+        inputEl?.focus();
+        return;
+      }
+      val = String(n);
+    }
     if (!val) {
       showToast('اكتب إجابتك أولاً', 'error');
       inputEl?.focus();
@@ -933,7 +943,7 @@ appEl.addEventListener('click', async (e) => {
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'select-game-mode') {
     soundFx.tap();
-    const gm = ['classic', 'teams', 'survival', 'buzzer'].includes(btn.dataset.mode) ? btn.dataset.mode : 'classic';
+    const gm = ['classic', 'teams', 'survival', 'buzzer', 'closest'].includes(btn.dataset.mode) ? btn.dataset.mode : 'classic';
     gameStore.setState({ gameMode: gm });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'toggle-player-team') {

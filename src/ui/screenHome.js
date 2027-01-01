@@ -26,6 +26,7 @@ export function renderGameModePicker(gameMode = 'classic', editable = true) {
       { value: 'teams', label: 'فرق', icon: 'shield' },
       { value: 'survival', label: 'البقاء', icon: 'heart' },
       { value: 'buzzer', label: 'الجرس', icon: 'bell' },
+      { value: 'closest', label: 'الأقرب', icon: 'target' },
     ],
   });
 }

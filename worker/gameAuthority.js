@@ -8,7 +8,7 @@ const WILDCARDS = {
   lightning: { id: 'lightning', multiplier: 1.5, timeOverride: 9 },
 };
 
-const BASE_TIMES = { trivia: 15, who: 14, poll: 15, open: 35 };
+const BASE_TIMES = { trivia: 15, who: 14, poll: 15, open: 35, number: 20 };
 
 function cleanStr(v, max = 140) {
   return String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, max);
@@ -38,7 +38,7 @@ export function stripAnswersForClient(deck) {
 }
 
 export function sanitizeServerQuestion(q, idx = 0) {
-  const allowedTypes = new Set(['trivia', 'who', 'poll', 'open']);
+  const allowedTypes = new Set(['trivia', 'who', 'poll', 'open', 'number']);
   return {
     id: cleanStr(q?.id || `q-${idx}`, 48),
     cat: cleanStr(q?.cat || 'general', 24),
@@ -51,6 +51,7 @@ export function sanitizeServerQuestion(q, idx = 0) {
     text: cleanStr(q?.text || '', 260),
     answer: q?.answer !== undefined ? cleanStr(q.answer, 140) : undefined,
     options: Array.isArray(q?.options) ? q.options.slice(0, 8).map((o) => cleanStr(o, 140)) : undefined,
+    unit: q?.unit ? cleanStr(q.unit, 24) : undefined,
     placeholder: q?.placeholder ? cleanStr(q.placeholder, 80) : undefined,
     author: q?.author ? cleanStr(q.author, 24) : undefined,
     art: ['candle', 'key', 'rain', 'silhouettes', 'flame', 'mask'].includes(q?.art) ? q.art : undefined,
@@ -84,7 +85,7 @@ export function initServerMatch(data) {
     spotlightCount: 0,
   }));
 
-  const allowedModes = ['classic', 'teams', 'survival', 'buzzer'];
+  const allowedModes = ['classic', 'teams', 'survival', 'buzzer', 'closest'];
   const match = {
     active: deck.length > 0 && players.length > 0,
     gameMode: allowedModes.includes(data.gameMode) ? data.gameMode : 'classic',
