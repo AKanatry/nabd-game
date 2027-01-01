@@ -9,7 +9,10 @@ const CONNECT_TIMEOUT_MS = 10000;
 const MAX_RECONNECT_ATTEMPTS = 8;
 
 function randomCode() {
-  return String(Math.floor(1000 + Math.random() * 9000));
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    return String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
 }
 
 function makePeerId(prefix) {
@@ -53,12 +56,16 @@ export class PeerRoom {
       onReconnected: () => {},
       onMessage: () => {},
       onError: () => {},
+      onRoleChange: () => {},
+      onRoomLock: () => {},
     };
     this._pingTimer = null;
     this._reconnectTimer = null;
     this._reconnectAttempts = 0;
     this._intentionalClose = false;
     this._outbox = [];
+    this._ready = false; // true once the server admitted this socket
+    this.hasServerMatch = false;
     this._boundWakeup = () => this._handleWakeup();
 
     if (typeof document !== 'undefined') {
@@ -104,7 +111,7 @@ export class PeerRoom {
   }
 
   _flushOutbox() {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this._outbox.length) return;
+    if (!this._ready || !this.ws || this.ws.readyState !== WebSocket.OPEN || !this._outbox.length) return;
     const batch = this._outbox.splice(0, this._outbox.length);
     for (let i = 0; i < batch.length; i++) {
       try {
@@ -140,13 +147,8 @@ export class PeerRoom {
       peerId: this.myPeerId,
       create: isCreate ? '1' : '0',
       isVip: this.isVip ? '1' : '0',
+      auth: 'msg', // credentials travel in the first message, never in the URL
     });
-    if (this.isVip && this.role === 'host' && this.vipHostToken) {
-      params.set('hostToken', this.vipHostToken);
-    }
-    if (!isCreate && this._sessionKey) {
-      params.set('sessionKey', this._sessionKey);
-    }
     return `${WS_BASE}?${params.toString()}`;
   }
 
@@ -156,6 +158,7 @@ export class PeerRoom {
       let timer = null;
       const ws = new WebSocket(this._buildUrl(isCreate));
       this.ws = ws;
+      this._ready = false;
 
       timer = setTimeout(() => {
         if (!settled) {
@@ -169,6 +172,11 @@ export class PeerRoom {
 
       ws.addEventListener('open', () => {
         this._seq = 0;
+        ws.send(JSON.stringify({
+          _sys: 'AUTH',
+          sessionKey: isCreate ? '' : this._sessionKey,
+          hostToken: this.isVip && this.role === 'host' ? this.vipHostToken : '',
+        }));
         this._startHeartbeat();
       });
 
@@ -184,6 +192,10 @@ export class PeerRoom {
 
         // System control messages from Durable Object
         if (msg._sys === 'HOST_READY') {
+          const promoted = this.role !== 'host';
+          this.role = 'host';
+          this._ready = true;
+          this.hasServerMatch = Boolean(msg.hasMatch);
           this.serverAuthority = Boolean(msg.serverAuthority);
           if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
           if (!settled) {
@@ -194,11 +206,18 @@ export class PeerRoom {
           if (Array.isArray(msg.guestIds)) {
             this.guests = new Set(msg.guestIds);
           }
+          if (promoted) this.handlers.onRoleChange('host');
+          this.handlers.onRoomLock(Boolean(msg.locked));
           this._flushOutbox();
           return;
         }
 
         if (msg._sys === 'GUEST_READY') {
+          if (this.role === 'host') {
+            this.role = 'guest';
+            this.handlers.onRoleChange('guest');
+          }
+          this._ready = true;
           this.serverAuthority = Boolean(msg.serverAuthority);
           if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
           const actorId = msg.peerId || this.myPeerId;
@@ -209,6 +228,11 @@ export class PeerRoom {
           }
           this._flushOutbox();
           this.handlers.onGuestConnected(actorId);
+          return;
+        }
+
+        if (msg._sys === 'ROOM_LOCK') {
+          this.handlers.onRoomLock(Boolean(msg.locked));
           return;
         }
 
@@ -234,6 +258,7 @@ export class PeerRoom {
       ws.addEventListener('close', (ev) => {
         clearTimeout(timer);
         if (this.ws === ws) {
+          this._ready = false;
           clearInterval(this._pingTimer);
           this._pingTimer = null;
         }
@@ -248,6 +273,14 @@ export class PeerRoom {
           }
           if (ev.code === 4010) {
             reject(new Error('الغرفة ممتلئة حالياً بالحد الأقصى للأجهزة'));
+            return;
+          }
+          if (ev.code === 4011) {
+            reject(new Error('الغرفة مقفلة من قِبل القائد'));
+            return;
+          }
+          if (ev.code === 4008) {
+            reject(new Error('محاولات كثيرة جداً — انتظر بضع دقائق وحاول مجدداً'));
             return;
           }
           if (ev.code === 4004) {
@@ -337,6 +370,47 @@ export class PeerRoom {
     }
   }
 
+  // Everything needed to take the same seat again after a page refresh
+  getSession() {
+    if (!this.role || !this.roomKey || !this._sessionKey) return null;
+    return {
+      role: this.role,
+      roomKey: this.roomKey,
+      roomCode: this.roomCode,
+      isVip: this.isVip,
+      vipHostToken: this.vipHostToken,
+      myPeerId: this.myPeerId,
+      sessionKey: this._sessionKey,
+    };
+  }
+
+  async resume(session) {
+    this.destroy(false);
+    this._intentionalClose = false;
+    this.role = session.role;
+    this.roomKey = session.roomKey;
+    this.roomCode = session.roomCode;
+    this.isVip = Boolean(session.isVip);
+    this.vipHostToken = session.vipHostToken || '';
+    this.myPeerId = session.myPeerId;
+    this._sessionKey = session.sessionKey;
+    try {
+      await this._openSocket(false);
+    } catch (err) {
+      this.destroy(false);
+      throw err;
+    }
+  }
+
+  setRoomLock(locked) {
+    this._sendRaw({ _sys: 'LOCK_ROOM', locked: Boolean(locked) });
+  }
+
+  endMatch() {
+    this.hasServerMatch = false;
+    this._sendRaw({ _sys: 'END_MATCH' });
+  }
+
   destroy(closeRoomIfHost = true, migrateIfHost = false) {
     this._intentionalClose = true;
     this._clearTimers();
@@ -369,6 +443,8 @@ export class PeerRoom {
     this._sessionKey = '';
     this.serverAuthority = false;
     this._seq = 0;
+    this._ready = false;
+    this.hasServerMatch = false;
   }
 
   async createRoom(retries = 5) {
@@ -400,9 +476,9 @@ export class PeerRoom {
     const ascii = String(rawCode || '')
       .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
       .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
-    const code = ascii.replace(/\D/g, '').slice(0, 4);
-    if (code.length !== 4) {
-      throw new Error('أدخل كود الغرفة المكون من 4 أرقام');
+    const code = ascii.replace(/\D/g, '').slice(0, 6);
+    if (code.length !== 6 && code.length !== 4) {
+      throw new Error('أدخل كود الغرفة المكون من 6 أرقام');
     }
 
     this.destroy(false);
@@ -470,7 +546,7 @@ export class PeerRoom {
   }
 
   _sendRaw(payloadObj) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+    if (this._ready && this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
         this.ws.send(this._stampEnvelope(payloadObj));
         return true;

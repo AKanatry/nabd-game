@@ -2,6 +2,7 @@
 import gsap from 'gsap';
 import { icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
+import { gameStore } from '../engine/gameStore.js';
 
 const segThumbCache = new Map();
 
@@ -57,6 +58,8 @@ export function renderBoardingPassTicket({
   whatsappLabel = 'إرسال واتساب',
 } = {}) {
   const digits = String(code || '').slice(0, 6).split('');
+  const room = gameStore.state;
+  const canLock = !isVip && room.playMode === 'online' && room.role === 'host';
   return `
     <div class="bc-boarding-pass">
       <div class="bc-bp-header">
@@ -71,6 +74,12 @@ export function renderBoardingPassTicket({
       ` : ''}
 
       <div class="bc-bp-tear" aria-hidden="true"></div>
+
+      ${canLock ? `
+        <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-room-lock" aria-pressed="${Boolean(room.roomLocked)}">
+          <span>${room.roomLocked ? '🔒 الغرفة مقفلة — اضغط للفتح' : '🔓 قفل الغرفة أمام لاعبين جدد'}</span>
+        </button>
+      ` : ''}
 
       <div class="bc-invite-actions ${isVip ? 'is-two-col' : ''}">
         <button type="button" class="btn btn-secondary btn-sm" data-action="${escapeHtml(copyLinkAction)}">

@@ -1,4 +1,4 @@
-// Global Deterministic Daily Challenge (10 identical questions per UTC day for all players worldwide)
+// Global Deterministic Daily Challenge (10 identical questions per calendar day, rolling over at local midnight)
 import { STORAGE_PREFIX } from '../config/env.js';
 import { SPORTS_HISTORY_QUESTIONS } from '../data/qSportsHistory.js';
 import { RELIGION_FIGURES_QUESTIONS } from '../data/qReligionFigures.js';
@@ -11,17 +11,18 @@ const DAILY_KEY = `${STORAGE_PREFIX}daily_challenge_v1`;
 
 export function getTodayKey() {
   const d = new Date();
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
 
 function getYesterdayKey() {
-  const d = new Date(Date.now() - 86400000);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
 
@@ -105,16 +106,13 @@ export function getTodayDailyResult() {
   return st.results[key] || null;
 }
 
-export function computeDailyPercentile(correctCount, score) {
-  // Smooth calibrated community curve (average Arabic trivia player ~5.8/10)
-  const base = Math.min(99, Math.max(8, Math.round((correctCount / 10) * 78 + Math.min(20, score / 85))));
-  return base;
-}
-
 export function saveDailyResult({ score, correctCount, total, pattern }) {
   const st = loadDailyState();
   const today = getTodayKey();
   const yesterday = getYesterdayKey();
+
+  // Only the first finished attempt of the day counts; replays are practice
+  if (st.results[today]) return { state: st, entry: st.results[today], firstAttempt: false };
 
   if (st.lastCompleted !== today) {
     st.currentStreak = st.lastCompleted === yesterday ? st.currentStreak + 1 : 1;
@@ -122,14 +120,12 @@ export function saveDailyResult({ score, correctCount, total, pattern }) {
     st.lastCompleted = today;
   }
 
-  const percentile = computeDailyPercentile(correctCount, score);
   const entry = {
     dateKey: today,
     score,
     correctCount,
     total,
     pattern,
-    percentile,
     completedAt: Date.now(),
   };
   st.results[today] = entry;
@@ -139,10 +135,10 @@ export function saveDailyResult({ score, correctCount, total, pattern }) {
     for (const old of keys.slice(0, keys.length - 30)) delete st.results[old];
   }
   try { localStorage.setItem(DAILY_KEY, JSON.stringify(st)); } catch {}
-  return { state: st, entry };
+  return { state: st, entry, firstAttempt: true };
 }
 
 export function buildDailyShareText(entry, streak = 1) {
   const grid = (entry.pattern || []).map((ok) => (ok ? '🟩' : '🟥')).join('');
-  return `🔥 تحدي اليوم في شلتنا (${entry.dateKey})\n${grid}\nالنتيجة: ${entry.correctCount}/${entry.total} (${entry.score} نقطة) — أعلى من ${entry.percentile}% من اللاعبين!\nسلسلة الأيام: ${streak} 🔥\nتحدّاني الآن: https://akanatry.github.io/nabd-game/`;
+  return `🔥 تحدي اليوم في شلتنا (${entry.dateKey})\n${grid}\nالنتيجة: ${entry.correctCount}/${entry.total} (${entry.score} نقطة)\nسلسلة الأيام: ${streak} 🔥\nتحدّاني الآن: https://akanatry.github.io/nabd-game/`;
 }

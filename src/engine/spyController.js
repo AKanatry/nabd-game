@@ -7,6 +7,18 @@ import { burstCelebration, showToast } from '../ui/effects.js';
 
 let spyTimerId = null;
 
+// Each device records its own outcome: the spy wins when the spy side wins, everyone else when the crew does
+export function recordSpyOutcome(winner, spy) {
+  const s = gameStore.state;
+  if (s.isSpectator || !spy) return;
+  if (s.playMode === 'local') {
+    recordMatchStats({ won: winner === 'crew', isSpy: true });
+    return;
+  }
+  const iAmSpy = Boolean(spy.myIsSpy || (spy.spyIds || []).includes(s.myId));
+  recordMatchStats({ won: (winner === 'spy') === iAmSpy, isSpy: true });
+}
+
 export function stopSpyTimer() {
   if (spyTimerId) {
     clearInterval(spyTimerId);
@@ -173,7 +185,7 @@ function resolveSpyAccused(accusedId) {
     resultHeadline: headline,
   };
   gameStore.setState({ spyState: nextSpy });
-  recordMatchStats({ won: false, isSpy: true });
+  recordSpyOutcome('spy', spy);
   soundFx.match();
   burstCelebration(50);
   if (s.playMode === 'online' && s.role === 'host') {
@@ -256,6 +268,7 @@ export function handleSpyPlayerLeave(peerId) {
         resultHeadline: headline,
       },
     });
+    recordSpyOutcome('crew', spy);
     soundFx.fanfare();
     burstCelebration(50);
     if (s.playMode === 'online' && s.role === 'host') {
@@ -315,7 +328,7 @@ export function spyGuessWord(guesserId, word) {
       resultHeadline,
     },
   });
-  recordMatchStats({ won: winner === 'crew', isSpy: true });
+  recordSpyOutcome(winner, spy);
   soundFx.fanfare();
   burstCelebration(60);
 

@@ -44,7 +44,7 @@ export function renderDailyModal(state) {
             <span class="pill is-live" style="margin:0 auto">${icon('check', 14)} <span>أنهيت تحدي اليوم!</span></span>
             <div style="font-size:1.35rem;letter-spacing:2px">${(todayResult.pattern || []).map((ok) => (ok ? '🟩' : '🟥')).join('')}</div>
             <strong class="tabular" style="font-size:1.05rem">${todayResult.correctCount} / ${todayResult.total} صح • ${todayResult.score} نقطة</strong>
-            <span style="font-size:0.78rem;color:#a7f3d0">أداؤك أعلى من ${todayResult.percentile}% من لاعبي اليوم!</span>
+            <span style="font-size:0.78rem;color:#a7f3d0">هذه نتيجتك المسجّلة لليوم — الإعادة للتمرين فقط</span>
             <div class="row-between" style="gap:8px;margin-top:4px">
               <button type="button" class="btn btn-gold btn-sm" style="flex:1" data-action="share-daily-result">
                 ${icon('copy', 15)} <span>نسخ النتيجة</span>

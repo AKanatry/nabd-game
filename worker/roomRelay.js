@@ -9,6 +9,7 @@ import {
   submitServerBuzzerAnswer,
   releaseExpiredServerBuzzer,
 } from './gameAuthority.js';
+import { verifySignedToken } from './tokens.js';
 
 const ROOM_TTL_MS = 3 * 60 * 60 * 1000;
 const HOST_RECLAIM_GRACE_MS = 15 * 60 * 1000;
@@ -16,7 +17,13 @@ const MAX_PENDING = 60;
 const MAX_GUEST_SOCKETS = 20;
 const RL_WINDOW_MS = 5000;
 const RL_MAX_MSGS_GUEST = 25;
-const RL_MAX_MSGS_HOST = 60;
+const RL_MIN_MSGS_HOST = 120;
+const RL_MSGS_PER_GUEST = 25; // host fan-out (private per-player packets) grows with the room
+const MAX_PENDING_AUTH = 30;
+const ANSWER_GRACE_MS = 2500;
+const HOST_MIGRATE_GRACE_MS = 30000;
+const HOST_PING_STALE_MS = 90000; // hidden tabs may only ping once a minute
+const HOST_CHECK_EVERY_MS = 20000;
 const MAX_AUDIT_ROWS = 500;
 const MAX_SEEN_NONCES = 1200;
 
@@ -101,7 +108,9 @@ export class RoomRelay extends DurableObject {
           ts INTEGER NOT NULL
         );
       `);
-      try { this.ctx.storage.sql.exec('ALTER TABLE room_meta ADD COLUMN last_host_seen INTEGER NOT NULL DEFAULT 0'); } catch {}
+      for (const col of ['last_host_seen', 'host_lost_at', 'locked']) {
+        try { this.ctx.storage.sql.exec(`ALTER TABLE room_meta ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`); } catch {}
+      }
 
       // Restore active match state across DO hibernation
       const snap = this.ctx.storage.sql.exec('SELECT payload FROM match_snapshot WHERE id = 1').toArray()[0];
@@ -163,12 +172,30 @@ export class RoomRelay extends DurableObject {
     return nextCount;
   }
 
+  // Atomic check-and-count: no await between the read and the write
+  async rlHit(bucket, maxAttempts, ttlSeconds) {
+    const now = Date.now();
+    const row = this.ctx.storage.sql.exec('SELECT count, expires_at FROM rate_limits WHERE bucket = ?', String(bucket)).toArray()[0];
+    const count = row && Number(row.expires_at) > now ? Number(row.count) : 0;
+    if (count >= maxAttempts) return { count, blocked: true };
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO rate_limits (bucket, count, expires_at) VALUES (?, ?, ?)', String(bucket), count + 1, now + ttlSeconds * 1000);
+    return { count: count + 1, blocked: false };
+  }
+
+  async rlRefund(bucket) {
+    this.ctx.storage.sql.exec('UPDATE rate_limits SET count = MAX(count - 1, 0) WHERE bucket = ?', String(bucket));
+  }
+
+  async isRoomActive() {
+    return !this._isExpired(this._getMeta());
+  }
+
   async rlClear(bucket) {
     this.ctx.storage.sql.exec('DELETE FROM rate_limits WHERE bucket = ?', String(bucket));
   }
 
   _getMeta() {
-    const rows = this.ctx.storage.sql.exec('SELECT active, host_id, is_vip, created_at, last_host_seen FROM room_meta WHERE id = 1').toArray();
+    const rows = this.ctx.storage.sql.exec('SELECT active, host_id, is_vip, created_at, last_host_seen, host_lost_at, locked FROM room_meta WHERE id = 1').toArray();
     return rows[0] || null;
   }
 
@@ -184,13 +211,16 @@ export class RoomRelay extends DurableObject {
     const raw = JSON.stringify(obj);
     for (const ws of this.ctx.getWebSockets()) {
       const att = ws.deserializeAttachment() || {};
-      if (excludePeerId && att.peerId === excludePeerId) continue;
+      if (att.role === 'pending' || (excludePeerId && att.peerId === excludePeerId)) continue;
       try { ws.send(raw); } catch {}
     }
   }
 
-  _closeSocketsByTag(tag, code = 1000, reason = 'replaced') {
-    for (const ws of this.ctx.getWebSockets(tag)) { try { ws.close(code, reason); } catch {} }
+  _closeSocketsByTag(tag, code = 1000, reason = 'replaced', keep = null) {
+    for (const ws of this.ctx.getWebSockets(tag)) {
+      if (ws === keep || (ws.deserializeAttachment() || {}).role === 'pending') continue;
+      try { ws.close(code, reason); } catch {}
+    }
   }
 
   _closeSocketsByRole(role, code = 1000, reason = 'replaced') {
@@ -216,6 +246,7 @@ export class RoomRelay extends DurableObject {
     if (!clean) return [];
     return this.ctx.getWebSockets().filter((ws) => {
       const att = ws.deserializeAttachment() || {};
+      if (att.role === 'pending') return false;
       const actorId = att.isOrigHost ? 'host' : att.peerId;
       return att.peerId === clean || actorId === clean;
     });
@@ -257,7 +288,7 @@ export class RoomRelay extends DurableObject {
 
     chosen.serializeAttachment({ ...chosenAtt, role: 'host', peerId: newHostPeerId });
     this.ctx.storage.sql.exec(
-      'UPDATE room_meta SET host_id = ?, last_host_seen = ? WHERE id = 1',
+      'UPDATE room_meta SET host_id = ?, last_host_seen = ?, host_lost_at = 0 WHERE id = 1',
       newHostPeerId,
       Date.now()
     );
@@ -372,6 +403,7 @@ export class RoomRelay extends DurableObject {
     const roundIndex = m.currentIndex;
     const result = evaluateServerRound(m);
     if (!result) return;
+    m.history = [...(m.history || []), result].slice(-40);
     this._persistMatch();
     this.auditWrite('round_revealed', 'server', `round=${roundIndex} type=${result.type}`);
     this._broadcastAll({
@@ -398,18 +430,79 @@ export class RoomRelay extends DurableObject {
       return Response.json({ active: Boolean(meta && !this._isExpired(meta)) });
     }
     const url = new URL(request.url);
-    const role = url.searchParams.get('role') === 'host' ? 'host' : 'guest';
-    const peerId = String(url.searchParams.get('peerId') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
-    const providedSessionKey = String(url.searchParams.get('sessionKey') || '').trim().slice(0, 64);
-    const isCreate = url.searchParams.get('create') === '1';
-    const isVip = url.searchParams.get('isVip') === '1' ? 1 : 0;
-    if (!peerId) return new Response('Missing peerId', { status: 400 });
+    const params = {
+      wantRole: url.searchParams.get('role') === 'host' ? 'host' : 'guest',
+      peerId: String(url.searchParams.get('peerId') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48),
+      isCreate: url.searchParams.get('create') === '1',
+      isVip: url.searchParams.get('isVip') === '1' ? 1 : 0,
+      roomKey: String(url.searchParams.get('roomKey') || ''),
+    };
+    if (!params.peerId) return new Response('Missing peerId', { status: 400 });
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
+
+    if (url.searchParams.get('auth') === 'msg') {
+      // Hold the socket as 'pending' (receives nothing) until its AUTH message arrives
+      const waiting = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() || {}).role === 'pending');
+      if (waiting.length >= MAX_PENDING_AUTH) {
+        server.accept(); server.close(4010, 'ROOM_BUSY');
+      } else {
+        this.ctx.acceptWebSocket(server, [params.peerId]);
+        server.serializeAttachment({ ...params, role: 'pending', lastSeq: 0 });
+      }
+    } else {
+      // Legacy clients: credentials still arrive in the URL
+      await this._admit(server, params, {
+        sessionKey: url.searchParams.get('sessionKey'),
+        hostToken: url.searchParams.get('hostToken'),
+      }, { legacy: true });
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async _isValidVipHost(roomKey, hostToken) {
+    const inviteKey = roomKey.slice(4);
+    const prefix = this.env.ENV_NAME === 'staging' ? 'stg:invite:' : 'invite:';
+    const invRaw = await this.env.SHILLATNA_VIP_KV.get(`${prefix}${inviteKey}`);
+    if (!invRaw) return false;
+    const verified = await verifySignedToken(String(hostToken || ''), this.env.HMAC_SECRET);
+    const invData = JSON.parse(invRaw);
+    return Boolean(
+      verified && verified.role === 'host' && verified.inviteKey === inviteKey &&
+      (!invData.activeHostJti || verified.jti === invData.activeHostJti)
+    );
+  }
+
+  async _admit(server, params, creds, { legacy = false } = {}) {
+    const { peerId, isCreate, isVip, roomKey } = params;
+    let role = params.wantRole;
+    const providedSessionKey = String(creds.sessionKey || '').trim().slice(0, 64);
+    const reject = (code, reason) => {
+      if (legacy) server.accept();
+      server.close(code, reason);
+    };
+    const accept = (attachment) => {
+      if (legacy) this.ctx.acceptWebSocket(server, [peerId]);
+      server.serializeAttachment(attachment);
+    };
+
+    // In deferred mode the Worker has not checked the VIP host token yet
+    if (!legacy && role === 'host' && roomKey.startsWith('vip-') && !(await this._isValidVipHost(roomKey, creds.hostToken))) {
+      return reject(4004, 'VIP_HOST_UNAUTHORIZED');
+    }
+
     const meta = this._getMeta();
     const now = Date.now();
     const currentlyActive = Boolean(meta && !this._isExpired(meta));
+    const knownSess = this._getPeerSession(peerId);
+    const ownsSession = Boolean(knownSess && constantTimeEq(providedSessionKey, knownSess.session_key));
+
+    // Leadership may have moved while this device was away: follow the server's record
+    if (!isCreate && currentlyActive && ownsSession) {
+      role = meta.host_id === peerId ? 'host' : 'guest';
+    }
+    const hasMatch = () => Boolean(this._match && (this._match.active || this._match.finished));
 
     if (role === 'host') {
       let issuedSessionKey = '';
@@ -419,8 +512,7 @@ export class RoomRelay extends DurableObject {
         const hostRecentlySeen = now - Number(meta?.last_host_seen || meta?.created_at || 0) < HOST_RECLAIM_GRACE_MS;
         if (currentlyActive && meta.host_id && meta.host_id !== peerId && (liveHost || hostRecentlySeen)) {
           this.auditWrite('room_hijack_blocked', peerId, `existingHost=${meta.host_id}`);
-          server.accept(); server.close(4009, 'CODE_IN_USE');
-          return new Response(null, { status: 101, webSocket: client });
+          return reject(4009, 'CODE_IN_USE');
         }
         this._match = null;
         this._persistMatch();
@@ -439,67 +531,55 @@ export class RoomRelay extends DurableObject {
         );
         this.ctx.storage.sql.exec('INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 1, ?, ?, ?, ?)', peerId, isVip, now, now);
         await this.ctx.storage.setAlarm(now + ROOM_TTL_MS);
+        this._alarmAt = now + ROOM_TTL_MS;
         this.auditWrite('room_created', peerId, isVip ? 'vip' : 'public');
       } else {
-        if (!currentlyActive || meta.host_id !== peerId) {
-          server.accept(); server.close(4004, 'ROOM_NOT_FOUND');
-          return new Response(null, { status: 101, webSocket: client });
-        }
-        const existingSess = this._getPeerSession(peerId);
-        if (existingSess && !constantTimeEq(providedSessionKey, existingSess.session_key)) {
+        if (!currentlyActive || meta.host_id !== peerId) return reject(4004, 'ROOM_NOT_FOUND');
+        if (knownSess && !ownsSession) {
           this.auditWrite('peer_hijack_blocked', peerId, 'host_reconnect_bad_key');
-          server.accept(); server.close(4003, 'PEER_IMPERSONATION_BLOCKED');
-          return new Response(null, { status: 101, webSocket: client });
+          return reject(4003, 'PEER_IMPERSONATION_BLOCKED');
         }
-        issuedSessionKey = existingSess?.session_key || randomSessionHex(16);
-        isOrigHost = existingSess ? existingSess.is_orig_host === 1 : true;
+        issuedSessionKey = knownSess?.session_key || randomSessionHex(16);
+        isOrigHost = knownSess ? knownSess.is_orig_host === 1 : true;
         this._closeSocketsByRole('host', 4002, 'RECONNECTED');
-        this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ? WHERE id = 1', now);
+        this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ?, host_lost_at = 0 WHERE id = 1', now);
       }
-      this.ctx.acceptWebSocket(server, ['host', peerId]);
-      server.serializeAttachment({ role: 'host', peerId, isOrigHost, lastSeq: 0 });
+      accept({ role: 'host', peerId, isOrigHost, lastSeq: 0 });
       const guestIds = this._getGuestSockets()
         .map((g) => {
           const gAtt = g.deserializeAttachment() || {};
           return gAtt.isOrigHost ? 'host' : gAtt.peerId;
         })
         .filter(Boolean);
-      this._safeSend(server, { _sys: 'HOST_READY', peerId, sessionKey: issuedSessionKey, guestIds, serverAuthority: true });
+      this._safeSend(server, {
+        _sys: 'HOST_READY', peerId, sessionKey: issuedSessionKey, guestIds, serverAuthority: true,
+        hasMatch: hasMatch(), locked: Boolean(meta && !isCreate && meta.locked),
+      });
+      this._sendSnapshot(server, isOrigHost ? 'host' : peerId);
       this._flushPendingToHost(server);
-      return new Response(null, { status: 101, webSocket: client });
+      return;
     }
 
-    if (!currentlyActive) {
-      server.accept(); server.close(4004, 'ROOM_NOT_FOUND');
-      return new Response(null, { status: 101, webSocket: client });
-    }
+    if (!currentlyActive) return reject(4004, 'ROOM_NOT_FOUND');
 
     // Cryptographic Per-Peer Session Binding: allow demoted original host to reconnect with valid sessionKey,
     // while strictly blocking unauthenticated guests from claiming reserved host prefixes!
-    const existingSess = this._getPeerSession(peerId);
-    const isDemotedOrigHost = Boolean(
-      existingSess && existingSess.is_orig_host === 1 && constantTimeEq(providedSessionKey, existingSess.session_key)
-    );
+    const isDemotedOrigHost = Boolean(ownsSession && knownSess.is_orig_host === 1);
     if (!isDemotedOrigHost && (peerId === 'host' || /^(host-|vhost-)/i.test(peerId))) {
       this.auditWrite('peer_impersonation_blocked', peerId, 'guest_claimed_host_prefix');
-      server.accept(); server.close(4003, 'INVALID_PEER_ID');
-      return new Response(null, { status: 101, webSocket: client });
+      return reject(4003, 'INVALID_PEER_ID');
     }
 
     let issuedSessionKey = '';
-    if (existingSess) {
-      if (!constantTimeEq(providedSessionKey, existingSess.session_key)) {
+    if (knownSess) {
+      if (!ownsSession) {
         this.auditWrite('peer_hijack_blocked', peerId, 'guest_bad_session_key');
-        server.accept(); server.close(4003, 'PEER_IMPERSONATION_BLOCKED');
-        return new Response(null, { status: 101, webSocket: client });
+        return reject(4003, 'PEER_IMPERSONATION_BLOCKED');
       }
-      issuedSessionKey = existingSess.session_key;
+      issuedSessionKey = knownSess.session_key;
     } else {
-      const totalGuests = this._getGuestSockets().length;
-      if (totalGuests >= MAX_GUEST_SOCKETS) {
-        server.accept(); server.close(4010, 'ROOM_FULL');
-        return new Response(null, { status: 101, webSocket: client });
-      }
+      if (meta.locked) return reject(4011, 'ROOM_LOCKED');
+      if (this._getGuestSockets().length >= MAX_GUEST_SOCKETS) return reject(4010, 'ROOM_FULL');
       issuedSessionKey = randomSessionHex(16);
       this.ctx.storage.sql.exec(
         'INSERT INTO peer_sessions (peer_id, session_key, is_orig_host, created_at) VALUES (?, ?, 0, ?)',
@@ -509,26 +589,112 @@ export class RoomRelay extends DurableObject {
       );
     }
 
-    this._closeSocketsByTag(peerId, 4002, 'RECONNECTED');
-    this.ctx.acceptWebSocket(server, ['guest', peerId]);
-    server.serializeAttachment({ role: 'guest', peerId, isOrigHost: isDemotedOrigHost, lastSeq: 0 });
+    this._closeSocketsByTag(peerId, 4002, 'RECONNECTED', server);
+    accept({ role: 'guest', peerId, isOrigHost: isDemotedOrigHost, lastSeq: 0 });
     const joinActorId = isDemotedOrigHost ? 'host' : peerId;
     this._safeSend(server, { _sys: 'GUEST_READY', peerId: joinActorId, sessionKey: issuedSessionKey, serverAuthority: true });
+    this._sendSnapshot(server, joinActorId);
     const hostWs = this._getActiveHostSocket();
     const joinNotice = JSON.stringify({ _sys: 'GUEST_JOIN', peerId: joinActorId });
     if (hostWs) { try { hostWs.send(joinNotice); } catch { this._queueForHost(joinActorId, joinNotice); } }
     else this._queueForHost(joinActorId, joinNotice);
-    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // Full match state for a (re)connecting device, so nobody is stuck on a missed broadcast
+  _sendSnapshot(ws, actorId) {
+    const m = this._match;
+    if (!m || (!m.active && !m.finished)) return;
+    const reveal = m.phase === 'reveal';
+    const clock = m.buzzerHolder && m.buzzerPausedAt ? m.buzzerPausedAt : Date.now();
+    const elapsed = Math.floor((clock - (m.roundStartedAt || clock)) / 1000);
+    const answers = reveal
+      ? m.answers
+      : Object.fromEntries(Object.entries(m.answers).map(([id, a]) => [id, id === actorId ? a : { value: '__locked__', timeMs: 0 }]));
+    this._safeSend(ws, {
+      type: 'MATCH_SNAPSHOT',
+      from: 'server',
+      data: {
+        matchId: m.matchId || '',
+        finished: Boolean(m.finished),
+        isSpectator: !m.players.some((p) => p.id === actorId),
+        gameMode: m.gameMode,
+        customTimerSec: m.customTimerSec,
+        isVip: m.isVip, isCompat: m.isCompat, isKids: m.isKids, isEnglish: m.isEnglish, isMostLikely: m.isMostLikely,
+        deck: stripAnswersForClient(m.deck),
+        players: m.players,
+        currentIndex: m.currentIndex,
+        phase: m.phase,
+        roundDurationSec: m.roundDurationSec,
+        remainingSec: Math.max(0, m.roundDurationSec - elapsed),
+        answers,
+        openVotes: m.openVotes,
+        personalDoubles: m.personalDoubles,
+        fiftyEliminated: m.fifty?.[actorId] || [],
+        customUsed: m.customCountByPlayer?.[actorId] || 0,
+        buzzerHolder: m.buzzerHolder,
+        buzzerLockedOut: m.buzzerLockedOut,
+        buzzerPenalties: m.buzzerPenalties,
+        buzzerRemainingMs: m.buzzerHolder ? Math.max(0, m.buzzerDeadline - Date.now()) : 0,
+        lastRoundResult: reveal ? m.lastRoundResult : null,
+        history: m.history || [],
+      },
+    });
+  }
+
+  _roundDeadline(m) {
+    return (m.roundStartedAt || Date.now()) + (m.roundDurationSec || 15) * 1000 + ANSWER_GRACE_MS;
+  }
+
+  // One Durable Object alarm drives room expiry, round/buzzer deadlines and absent-host handover
+  async _scheduleAlarm() {
+    const meta = this._getMeta();
+    if (!meta || meta.active !== 1) return;
+    const now = Date.now();
+    const times = [Number(meta.created_at) + ROOM_TTL_MS + 1];
+    const m = this._match;
+    if (m?.active && m.phase === 'question') {
+      times.push(m.buzzerHolder && m.buzzerDeadline ? m.buzzerDeadline + 900 : this._roundDeadline(m));
+    }
+    if ((m?.active || m?.finished) && this.ctx.getWebSockets().length) {
+      if (Number(meta.host_lost_at) > 0) {
+        times.push(Number(meta.host_lost_at) + HOST_MIGRATE_GRACE_MS);
+      } else if (!meta.is_vip) {
+        if (!this._hostCheckAt || this._hostCheckAt <= now) this._hostCheckAt = now + HOST_CHECK_EVERY_MS;
+        times.push(this._hostCheckAt);
+      }
+    }
+    const next = Math.max(now + 250, Math.min(...times));
+    if (next === this._alarmAt) return;
+    this._alarmAt = next;
+    await this.ctx.storage.setAlarm(next);
   }
 
   async webSocketMessage(ws, message) {
     if (typeof message !== 'string' || message === 'PING' || message.length > 65536) return;
     const att = ws.deserializeAttachment() || {};
 
+    if (att.role === 'pending') {
+      let auth = null;
+      try { auth = JSON.parse(message); } catch {}
+      if (auth?._sys !== 'AUTH') { try { ws.close(4003, 'AUTH_REQUIRED'); } catch {} return; }
+      if (att.authStarted) return;
+      ws.serializeAttachment({ ...att, authStarted: true });
+      await this._admit(ws, att, auth);
+      await this._scheduleAlarm();
+      return;
+    }
+    await this._handleMessage(ws, message, att);
+    await this._scheduleAlarm();
+  }
+
+  async _handleMessage(ws, message, att) {
+
     // Enforce burst rate limits on BOTH Guests (25/5s) and Hosts (60/5s) to block DoS floods!
     {
       const now = Date.now();
-      const maxAllowed = att.role === 'host' ? RL_MAX_MSGS_HOST : RL_MAX_MSGS_GUEST;
+      const maxAllowed = att.role === 'host'
+        ? Math.max(RL_MIN_MSGS_HOST, 60 + this._getGuestSockets().length * RL_MSGS_PER_GUEST)
+        : RL_MAX_MSGS_GUEST;
       const key = att.peerId || 'unknown';
       const entry = this._msgRate.get(key) || { start: now, count: 0 };
       if (now - entry.start > RL_WINDOW_MS) { entry.start = now; entry.count = 1; } else { entry.count += 1; }
@@ -635,6 +801,18 @@ export class RoomRelay extends DurableObject {
 
     // Layer 2: Enforce Nonce + Monotonic Sequence on ALL application & control packets
     if (!this._validateReplayGuard(ws, att, msg)) return;
+
+    if (att.role === 'host' && msg._sys === 'LOCK_ROOM') {
+      const locked = msg.locked ? 1 : 0;
+      this.ctx.storage.sql.exec('UPDATE room_meta SET locked = ? WHERE id = 1', locked);
+      this._safeSend(ws, { _sys: 'ROOM_LOCK', locked: Boolean(locked) });
+      return;
+    }
+    if (att.role === 'host' && msg._sys === 'END_MATCH') {
+      this._match = null;
+      this._persistMatch();
+      return;
+    }
 
     if (att.role === 'host' && msg._sys === 'KICK' && msg.to) {
       const targetId = String(msg.to);
@@ -776,6 +954,7 @@ export class RoomRelay extends DurableObject {
     // --- Layer 1: Authoritative Match Lifecycle inside Durable Object ---
     if (type === 'START_MATCH' && att.role === 'host') {
       this._match = initServerMatch(data);
+      this._match.matchId = randomSessionHex(8);
       this._persistMatch();
       this.auditWrite('match_started', 'host', `players=${this._match.players.length} rounds=${this._match.deck.length}`);
       const safeDeck = stripAnswersForClient(this._match.deck);
@@ -784,6 +963,7 @@ export class RoomRelay extends DurableObject {
         from: 'server',
         data: {
           deck: safeDeck,
+          matchId: this._match.matchId,
           players: this._match.players,
           gameMode: this._match.gameMode,
           customTimerSec: this._match.customTimerSec,
@@ -798,6 +978,8 @@ export class RoomRelay extends DurableObject {
       if (typeof data.roundIndex === 'number' && data.roundIndex !== m.currentIndex) return;
       const player = m.players.find((p) => p.id === actorId);
       if (!player || player.eliminated || m.answers[actorId] !== undefined) return;
+      // The server owns the clock: answers after the deadline are refused
+      if (Date.now() > this._roundDeadline(m)) { this._triggerServerReveal(); return; }
 
       const q = m.deck[m.currentIndex];
       if (!q) return;
@@ -846,6 +1028,7 @@ export class RoomRelay extends DurableObject {
         const wrong = q.options.filter((o) => o !== q.answer);
         const eliminated = [...wrong].sort(() => Math.random() - 0.5).slice(0, 2);
         player.lifelines.fifty = false;
+        m.fifty = { ...(m.fifty || {}), [actorId]: eliminated };
         this._persistMatch();
         this._safeSend(ws, {
           type: 'LIFELINE_RESULT',
@@ -926,6 +1109,7 @@ export class RoomRelay extends DurableObject {
       const isSurvival = m.gameMode === 'survival' && !m.isVip;
       if (isSurvival && m.players.length >= 2 && m.players.filter((p) => !p.eliminated).length <= 1) {
         m.active = false;
+        m.finished = true;
         this._persistMatch();
         this._broadcastAll({ type: 'NEXT_ROUND', from: 'server', data: { finished: true, players: m.players } });
         return;
@@ -941,6 +1125,7 @@ export class RoomRelay extends DurableObject {
 
       if (nextIdx >= m.deck.length) {
         m.active = false;
+        m.finished = true;
         this._persistMatch();
         this._broadcastAll({ type: 'NEXT_ROUND', from: 'server', data: { finished: true, players: m.players } });
         return;
@@ -960,6 +1145,7 @@ export class RoomRelay extends DurableObject {
       m.buzzerWinner = null;
       m.buzzerPenalties = {};
       m.lastRoundResult = null;
+      m.fifty = {};
       this._persistMatch();
 
       this._broadcastAll({
@@ -1002,12 +1188,19 @@ export class RoomRelay extends DurableObject {
 
   async webSocketClose(ws, code) {
     const att = ws.deserializeAttachment() || {};
-    if (att.role === 'host') {
-      try { this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ? WHERE id = 1', Date.now()); } catch {}
+    if (att.role === 'host' && ![4000, 4001, 4002].includes(code)) {
+      try {
+        const stillHosted = this.ctx.getWebSockets().some((w) => w !== ws && (w.deserializeAttachment() || {}).role === 'host');
+        if (!stillHosted) {
+          const now = Date.now();
+          this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ?, host_lost_at = ? WHERE id = 1', now, now);
+          await this._scheduleAlarm();
+        }
+      } catch {}
     }
     if (att.role === 'guest' && code !== 4002 && code !== 4003 && code !== 4001 && code !== 4000) {
       this._msgRate.delete(att.peerId);
-      const remaining = this.ctx.getWebSockets(att.peerId).filter((s) => s !== ws);
+      const remaining = this.ctx.getWebSockets(att.peerId).filter((s) => s !== ws && (s.deserializeAttachment() || {}).role !== 'pending');
       if (remaining.length === 0) {
         // Always mark unexpected socket drop as non-intentional so Spy/Taboo/Classic players can auto-reconnect cleanly!
         const closingActorId = att.isOrigHost ? 'host' : att.peerId;
@@ -1021,7 +1214,49 @@ export class RoomRelay extends DurableObject {
 
   async alarm() {
     const meta = this._getMeta();
-    if (this._isExpired(meta)) this._closeRoom('ROOM_EXPIRED');
-    else await this.ctx.storage.setAlarm(Date.now() + 60 * 60 * 1000);
+    this._alarmAt = 0;
+    if (this._isExpired(meta)) { this._closeRoom('ROOM_EXPIRED'); return; }
+    const now = Date.now();
+    const m = this._match;
+
+    if (m?.active && m.phase === 'question') {
+      if (m.buzzerHolder) {
+        const released = releaseExpiredServerBuzzer(m, now);
+        if (released) {
+          this._persistMatch();
+          if (released.resolved) this._triggerServerReveal();
+          else {
+            this._broadcastAll({
+              type: 'BUZZ_REOPEN',
+              from: 'server',
+              data: { roundIndex: m.currentIndex, failedId: released.failedId, lockedOut: released.lockedOut, penalties: m.buzzerPenalties || {} },
+            });
+          }
+        }
+      } else if (now >= this._roundDeadline(m)) {
+        this._triggerServerReveal();
+      }
+    }
+
+    // Hand leadership over if the host vanished during a running match (never in VIP rooms)
+    if ((m?.active || m?.finished) && !meta.is_vip) {
+      const host = this._getActiveHostSocket();
+      if (host && !(Number(meta.host_lost_at) > 0)) {
+        // A phone that went to sleep keeps its socket open but stops pinging
+        const lastPing = this.ctx.getWebSocketAutoResponseTimestamp?.(host);
+        if (lastPing && now - lastPing.getTime() > HOST_PING_STALE_MS) {
+          this.ctx.storage.sql.exec('UPDATE room_meta SET host_lost_at = ? WHERE id = 1', now);
+          try { host.close(4012, 'HOST_STALE'); } catch {}
+        }
+      } else if (Number(meta.host_lost_at) > 0 && now - Number(meta.host_lost_at) >= HOST_MIGRATE_GRACE_MS) {
+        if (this._migrateHost()) {
+          const next = this._getActiveHostSocket();
+          if (next) this._flushPendingToHost(next);
+        } else {
+          this.ctx.storage.sql.exec('UPDATE room_meta SET host_lost_at = 0 WHERE id = 1');
+        }
+      }
+    }
+    await this._scheduleAlarm();
   }
 }

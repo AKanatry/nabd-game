@@ -702,8 +702,8 @@
 /* 4-Digit OTP Boxes ("0 0 0 0") on Matte Cream Stub */
 .bc-otp-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
   direction: ltr;
 }
 

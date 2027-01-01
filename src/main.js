@@ -10,11 +10,13 @@ import { ENV_BADGE_LABEL, IS_NON_PROD, STORAGE_PREFIX } from './config/env.js';
 import { peerRoom } from './engine/peerRoom.js';
 import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
 import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer, rotateVipTokenServer } from './engine/vipClient.js';
-import { setServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
+import { setServerVipDeck, getServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
+import { setServerCompatBank, getServerCompatBank } from './data/qVipCompat.js';
+import { saveRoomSession, loadRoomSession, clearRoomSession } from './engine/roomSession.js';
 import { sessionMemory } from './engine/sessionMemory.js';
 import { loadMegaBank } from './data/categories.js';
 import { loadEnglishBank } from './data/qEnglish.js';
-import { VIP_WHEEL_SEGMENTS, pickWheelPrompt } from './data/qVipWheel.js';
+import { VIP_WHEEL_SEGMENTS, pickWheelPrompt, setServerWheelPrompts, getServerWheelPrompts } from './data/qVipWheel.js';
 import { initTheme, applyTheme } from './engine/themeManager.js';
 import { buildDailyShareText, getTodayDailyResult, loadDailyState } from './engine/dailyChallenge.js';
 import { soundFx } from './engine/soundFx.js';
@@ -49,13 +51,14 @@ import {
   spyFinishVote,
   spyGuessWord,
   handleSpyPlayerLeave,
+  recordSpyOutcome,
 } from './engine/spyController.js';
 
 initTheme();
 
 const appEl = document.getElementById('app');
 const urlParams = new URLSearchParams(window.location.search);
-let joinCodeDraft = (urlParams.get('room') || '').replace(/\D/g, '').slice(0, 4);
+let joinCodeDraft = (urlParams.get('room') || '').replace(/\D/g, '').slice(0, 6);
 let countdownId = null;
 let vipRotateTimerId = null;
 let vipWheelTickId = null;
@@ -98,10 +101,10 @@ function stopVipTokenRotation() {
   }
 }
 
-function startVipTokenRotation() {
+function startVipTokenRotation(immediately = false) {
   stopVipTokenRotation();
   // Rotate short-lived VIP HMAC token every 12 minutes (TTL is 20m) so stolen tokens expire fast!
-  vipRotateTimerId = setInterval(async () => {
+  const rotate = async () => {
     const s = gameStore.state;
     if (!s.isVip || s.playMode !== 'online') {
       stopVipTokenRotation();
@@ -118,9 +121,12 @@ function startVipTokenRotation() {
         } else {
           vipGuestToken = res.token;
         }
+        persistRoomSession();
       }
     } catch {}
-  }, 12 * 60 * 1000);
+  };
+  vipRotateTimerId = setInterval(rotate, 12 * 60 * 1000);
+  if (immediately) rotate();
 }
 
 if ('serviceWorker' in navigator) {
@@ -327,6 +333,7 @@ bindRoomHandlers({
   onHostSpyVote: spyCastVote,
   onHostSpyGuess: spyGuessWord,
   onHostSpyLeave: handleSpyPlayerLeave,
+  onSpyResult: recordSpyOutcome,
   onGuestSpyTimerStart: startSpyTimer,
   onSpyTimerStop: stopSpyTimer,
   onHostTabooAction: recordTabooAction,
@@ -338,11 +345,16 @@ bindRoomHandlers({
 
 let lastRenderedScreen = '';
 function render() {
-  // Preserve open-answer text input & focus if user is typing when a rare re-render happens (e.g. mute toggle)
-  const activeOpenEl = document.getElementById('open-answer-input');
-  const savedOpenVal = activeOpenEl ? activeOpenEl.value : null;
-  const hadOpenFocus = activeOpenEl && document.activeElement === activeOpenEl;
-  const savedSel = hadOpenFocus ? activeOpenEl.selectionStart : null;
+  // Preserve typed text & focus across re-renders (e.g. another player adds a question while you are writing)
+  const drafts = ['open-answer-input', 'custom-q-input', 'vip-custom-q-input']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean)
+    .map((el) => ({
+      id: el.id,
+      value: el.value,
+      focused: document.activeElement === el,
+      caret: document.activeElement === el ? el.selectionStart : null,
+    }));
 
   const s = gameStore.state;
   const muted = soundFx.muted;
@@ -441,21 +453,91 @@ function render() {
   lastRenderedScreen = s.screen;
   requestAnimationFrame(() => animateSegmentedThumbs(appEl));
 
-  if (savedOpenVal !== null) {
-    const newOpenEl = document.getElementById('open-answer-input');
-    if (newOpenEl) {
-      newOpenEl.value = savedOpenVal;
-      if (hadOpenFocus) {
-        newOpenEl.focus();
-        if (typeof savedSel === 'number') {
-          try { newOpenEl.setSelectionRange(savedSel, savedSel); } catch {}
-        }
+  drafts.forEach((draft) => {
+    const el = document.getElementById(draft.id);
+    if (!el) return;
+    el.value = draft.value;
+    if (draft.focused) {
+      el.focus();
+      if (typeof draft.caret === 'number') {
+        try { el.setSelectionRange(draft.caret, draft.caret); } catch {}
       }
     }
-  }
+  });
 }
 
 gameStore.subscribe(render);
+
+// ---------------- Survive page refresh ----------------
+const SESSION_STATE_KEYS = [
+  'screen', 'playMode', 'role', 'myId', 'myName', 'roomCode', 'players', 'spectators', 'isSpectator', 'maxPlayers',
+  'isVip', 'vipMode', 'vipVibe', 'vipSlot', 'vipHostToken', 'vipInviteKey', 'vipCustomQuestions',
+  'isKids', 'isEnglish', 'isSpy', 'isMostLikely', 'isTaboo', 'spyState', 'tabooState',
+  'gameMode', 'selectedCats', 'difficulty', 'customTimerSec', 'roundCount',
+  'kidsCat', 'engCat', 'mostLikelyCat', 'tabooCat', 'tabooDurationSec', 'spyCat', 'spyDurationSec',
+  'matchId', 'statsRecorded', 'roomLocked',
+];
+
+function persistRoomSession() {
+  const s = gameStore.state;
+  if (s.playMode !== 'online' || s.screen === 'home') return;
+  const peer = peerRoom.getSession();
+  if (!peer) return;
+  const state = Object.fromEntries(SESSION_STATE_KEYS.map((key) => [key, s[key]]));
+  const vip = s.isVip
+    ? {
+        deck: getServerVipDeck(),
+        compat: getServerCompatBank(),
+        wheel: getServerWheelPrompts(),
+        guestToken: vipGuestToken,
+      }
+    : null;
+  saveRoomSession({ peer, state, vip });
+}
+
+gameStore.subscribe(persistRoomSession);
+
+async function restoreRoomSession() {
+  const saved = loadRoomSession();
+  if (!saved) return;
+  // An invite link to a different room wins over the remembered one
+  const otherRoom = (joinCodeDraft && joinCodeDraft !== saved.state.roomCode)
+    || (pendingVipRoomParam && pendingVipRoomParam !== saved.state.vipInviteKey);
+  if (otherRoom) {
+    clearRoomSession();
+    return;
+  }
+
+  if (saved.vip) {
+    setServerVipDeck(saved.vip.deck);
+    setServerCompatBank(saved.vip.compat);
+    setServerWheelPrompts(saved.vip.wheel);
+    vipGuestToken = saved.vip.guestToken || '';
+  }
+  gameStore.setState({ ...saved.state, pendingVipInvite: '', showVipGate: false, connected: false });
+  if (saved.state.isEnglish) loadEnglishBank();
+
+  try {
+    await peerRoom.resume(saved.peer);
+  } catch (err) {
+    clearRoomSession();
+    leaveToHome();
+    showToast(err.message || 'انتهت الغرفة السابقة', 'error');
+    return;
+  }
+
+  const s = gameStore.state;
+  gameStore.setState({ connected: true });
+  if (s.isVip) startVipTokenRotation(true);
+  if (s.role === 'host') {
+    // A question match the server no longer holds cannot be resumed: fall back to the lobby
+    if (!peerRoom.hasServerMatch && !s.isSpy && !s.isTaboo && s.screen !== 'lobby') gameStore.setState({ screen: 'lobby' });
+    if (gameStore.state.screen === 'lobby' && !peerRoom.hasServerMatch) syncLobbyToAllGuests();
+  }
+  if (s.isSpy && s.screen === 'play' && s.spyState?.phase === 'discuss') startSpyTimer();
+  if (s.isTaboo && s.screen === 'play' && s.tabooState?.phase === 'turn') startTabooTimer();
+  showToast('عدت إلى غرفتك 👋', 'gold');
+}
 
 function normalizeDigits(str) {
   return String(str || '')
@@ -467,7 +549,7 @@ function normalizeDigits(str) {
 function syncOtpFromDom() {
   const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
   if (!boxes.length) return;
-  joinCodeDraft = boxes.map((b) => normalizeDigits(b.value).slice(0, 1)).join('').slice(0, 4);
+  joinCodeDraft = boxes.map((b) => normalizeDigits(b.value).slice(0, 1)).join('').slice(0, 6);
   if (gameStore.state.screen === 'home') gameStore.state.roomCode = joinCodeDraft;
   boxes.forEach((b) => b.classList.toggle('is-filled', Boolean(b.value)));
 }
@@ -478,10 +560,10 @@ appEl.addEventListener('input', (e) => {
     const digits = normalizeDigits(e.target.value);
     const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
     if (digits.length > 1) {
-      digits.slice(0, 4).split('').forEach((ch, offset) => {
+      digits.slice(0, 6).split('').forEach((ch, offset) => {
         if (boxes[offset]) boxes[offset].value = ch;
       });
-      const focusIdx = Math.min(3, digits.length);
+      const focusIdx = Math.min(5, digits.length);
       boxes[focusIdx]?.focus();
     } else {
       e.target.value = digits.slice(0, 1);
@@ -500,7 +582,7 @@ appEl.addEventListener('input', (e) => {
     gameStore.state.myName = e.target.value;
     localStorage.setItem(`${STORAGE_PREFIX}name`, e.target.value);
   } else if (key === 'joinCode') {
-    const clean = normalizeDigits(e.target.value).slice(0, 4);
+    const clean = normalizeDigits(e.target.value).slice(0, 6);
     e.target.value = clean;
     joinCodeDraft = clean;
   } else if (key === 'localName') {
@@ -514,13 +596,13 @@ appEl.addEventListener('input', (e) => {
 
 appEl.addEventListener('paste', (e) => {
   if (!e.target.classList?.contains('bc-otp-box')) return;
-  const text = normalizeDigits(e.clipboardData?.getData('text') || '').slice(0, 4);
+  const text = normalizeDigits(e.clipboardData?.getData('text') || '').slice(0, 6);
   if (!text) return;
   e.preventDefault();
   const boxes = Array.from(appEl.querySelectorAll('.bc-otp-box'));
   boxes.forEach((b, i) => { b.value = text[i] || ''; });
   syncOtpFromDom();
-  boxes[Math.min(3, text.length - 1)]?.focus();
+  boxes[Math.min(5, text.length - 1)]?.focus();
 });
 
 appEl.addEventListener('keydown', (e) => {
@@ -615,6 +697,7 @@ appEl.addEventListener('submit', (e) => {
       ...list,
       { id: `vip-cust-${Date.now()}`, type: 'open', text, placeholder: 'اكتب إجابتك بصراحة...', art: 'candle' },
     ];
+    inputEl.value = '';
     gameStore.setState({ vipCustomQuestions: next });
     soundFx.pop();
     showToast(`تمت إضافة سؤالك الخاص للجلسة (${next.length}/10)`, 'gold');
@@ -827,6 +910,11 @@ appEl.addEventListener('click', async (e) => {
         showToast('إجابة خاطئة (-50)! الجرس مفتوح للبقية 🔔', 'error');
       }
     }
+  } else if (action === 'toggle-room-lock') {
+    if (s.role !== 'host' || s.playMode !== 'online') return;
+    soundFx.tap();
+    peerRoom.setRoomLock(!s.roomLocked);
+    showToast(s.roomLocked ? 'فُتحت الغرفة للانضمام' : 'قُفلت الغرفة — لن يدخل لاعبون جدد', 'gold');
   } else if (action === 'transfer-host') {
     if (s.role !== 'host' || s.playMode !== 'online') return;
     const targetId = btn.dataset.player;
@@ -1531,6 +1619,8 @@ async function handleVipEnter(rawName, rawPass) {
   }
 
   setServerVipDeck(auth.questions);
+  setServerCompatBank(auth.compat);
+  setServerWheelPrompts(auth.wheelPrompts);
   preloadVipArt();
   const displayName = rawName || auth.slot.label;
   localStorage.setItem(`${STORAGE_PREFIX}name`, displayName);
@@ -1661,6 +1751,9 @@ function leaveToHome() {
     revokeVipInviteServer(s.vipHostToken);
   }
   clearServerVipDeck();
+  setServerCompatBank([]);
+  setServerWheelPrompts({});
+  clearRoomSession();
   peerRoom.destroy(!shouldMigrate, shouldMigrate);
   joinCodeDraft = '';
   try { window.history.replaceState({}, '', window.location.pathname); } catch {}
@@ -1699,6 +1792,8 @@ function leaveToHome() {
     vipHostToken: '',
     vipInviteKey: '',
     pendingVipInvite: '',
+    roomLocked: false,
+    matchId: '',
     players: [],
     connected: false,
     connecting: false,
@@ -1709,10 +1804,8 @@ function leaveToHome() {
   });
 }
 
-window.addEventListener('beforeunload', () => {
-  // Close socket cleanly without revoking VIP invite on simple browser refresh
-  peerRoom.destroy(false);
-});
+// A refresh is not a "leave": keep the seat and come back to it
+window.addEventListener('pagehide', persistRoomSession);
 
 async function copyText(text, successMsg) {
   try {
@@ -1731,6 +1824,7 @@ if (pendingVipRoomParam) {
   gameStore.state.showVipGate = true;
 }
 render();
+restoreRoomSession();
 
 // Defer 4MB Arabic mega-bank fetch/JSON-parse until after opening intro settles so mobile boot stays silky 60fps!
 const scheduleMegaBank = () => {

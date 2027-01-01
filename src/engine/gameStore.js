@@ -152,6 +152,10 @@ export function createInitialState() {
     vipGateError: '',
     vipGateMode: 'online', // 'online' | 'local'
 
+    // Online room
+    roomLocked: false,
+    matchId: '',
+
     // Spectator Mode (Live Audience)
     isSpectator: false,
     spectators: [], // [{ id, name }]
@@ -412,6 +416,7 @@ export class GameStore {
       history: [],
       statsRecorded: false,
       lastMatchRewards: null,
+      matchId: '',
       errorMsg: '',
     });
     return deck;
@@ -691,13 +696,21 @@ export class GameStore {
     const nextDeck = [...this.state.deck];
     const insertAt = Math.min(this.state.currentIndex + 1, nextDeck.length);
     nextDeck.splice(insertAt, 0, q);
-    this.setState({ deck: nextDeck, showCustomModal: false });
+    this.setState({ deck: nextDeck });
     return q;
   }
 
   recordMatchCompletion() {
     const s = this.state;
     if (s.statsRecorded || s.isSpectator) return null;
+    // A refreshed page must not count the same online match twice
+    const recordedKey = `${STORAGE_PREFIX}recorded_match`;
+    if (s.matchId) {
+      try {
+        if (sessionStorage.getItem(recordedKey) === s.matchId) return null;
+        sessionStorage.setItem(recordedKey, s.matchId);
+      } catch {}
+    }
     const ranked = this.getRankedPlayers();
     const myId = s.playMode === 'local' ? s.players[0]?.id : s.myId;
     const me = s.players.find((p) => p.id === myId) || ranked[0];
@@ -712,7 +725,7 @@ export class GameStore {
         total: s.history.length || 10,
         pattern,
       });
-      dailyEntry = { ...saved.entry, streak: saved.state.currentStreak };
+      dailyEntry = { ...saved.entry, streak: saved.state.currentStreak, firstAttempt: saved.firstAttempt };
     }
 
     const won = ranked[0]?.id === me.id;
@@ -723,7 +736,7 @@ export class GameStore {
       totalQuestions: s.history.length,
       bestStreak: me.bestStreak || 0,
       gameMode: s.gameMode,
-      isDaily: s.isDaily,
+      isDaily: s.isDaily && Boolean(dailyEntry?.firstAttempt),
       isSpy: s.isSpy,
       history: s.history,
       myId,

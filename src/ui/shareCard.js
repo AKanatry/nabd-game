@@ -86,7 +86,7 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
   } else if (state.isDaily && state.dailyResult) {
     headline = 'تحدي اليوم العالمي — شلتنا';
     bigTitle = `${state.dailyResult.correctCount} / ${state.dailyResult.total} صح`;
-    subLine = `${winner?.score || 0} نقطة  •  أعلى من ${state.dailyResult.percentile}%`;
+    subLine = `${winner?.score || 0} نقطة  •  سلسلة ${state.dailyResult.streak || 1} يوم`;
   } else if (state.gameMode === 'teams' && teamScores) {
     headline = 'بطل تحدي الفرق';
     if (teamScores.red > teamScores.gold) bigTitle = 'الفريق القرمزي';

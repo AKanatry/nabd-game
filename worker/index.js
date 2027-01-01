@@ -2,6 +2,8 @@
 // Layers: Constant-Time VIP Auth, Atomic SQLite DO Rate Limiting, Token Rotation (short-lived JTI),
 // KV Deck Versioning + Integrity Check, Durable Object Audit Log, & Server-Side Game Authority Relay
 export { RoomRelay } from './roomRelay.js';
+import { sha256Hex, timingSafeStringEqual, signPayload, verifySignedToken } from './tokens.js';
+import { VIP_COMPAT_BANK, VIP_WHEEL_PROMPTS } from './vipExtras.js';
 
 const ALLOWED_ORIGINS = new Set([
   'https://akanatry.github.io',
@@ -19,8 +21,8 @@ const AUTH_LOCK_SECONDS = 900; // 15 minutes
 const INVITE_TTL_SECONDS = 10800; // 3 hours max room invite lifetime
 const TOKEN_TTL_SECONDS = 1200; // 20 minutes short-lived rotating token
 const SECURITY_VERSION = '2.0-enterprise';
-
-const encoder = new TextEncoder();
+const MAX_JOIN_MISSES = 30; // wrong public room codes per IP per 10 minutes
+const MAX_ROOM_CREATES = 40; // public rooms created per IP per 10 minutes
 
 function corsHeaders(origin) {
   const allowed = origin && ALLOWED_ORIGINS.has(origin) ? origin : 'https://akanatry.github.io';
@@ -43,50 +45,10 @@ function jsonResp(data, status, origin) {
   });
 }
 
-async function sha256Bytes(str) {
-  return crypto.subtle.digest('SHA-256', encoder.encode(str));
-}
-
-async function sha256Hex(str) {
-  const buf = await sha256Bytes(str);
-  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function timingSafeStringEqual(a, b) {
-  const [ha, hb] = await Promise.all([sha256Bytes(a), sha256Bytes(b)]);
-  return crypto.subtle.timingSafeEqual(ha, hb);
-}
-
 function randomHex(byteLen = 8) {
   const bytes = new Uint8Array(byteLen);
   crypto.getRandomValues(bytes);
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function signPayload(payloadObj, secret) {
-  const payloadB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
-  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sigBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
-  const sigHex = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `${payloadB64}.${sigHex}`;
-}
-
-async function verifySignedToken(token, secret) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
-  const [payloadB64, sigHex] = token.split('.');
-  if (!payloadB64 || !sigHex) return null;
-  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const expectedBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
-  const expectedHex = Array.from(new Uint8Array(expectedBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-  const ok = await timingSafeStringEqual(sigHex, expectedHex);
-  if (!ok) return null;
-  try {
-    const data = JSON.parse(decodeURIComponent(escape(atob(payloadB64))));
-    if (!data || typeof data.exp !== 'number' || Date.now() > data.exp) return null;
-    return data;
-  } catch {
-    return null;
-  }
 }
 
 async function readBoundedJson(request) {
@@ -110,14 +72,25 @@ async function readSecurityAudit(env, limit = 50) {
   return stub.auditRead(limit);
 }
 
-async function checkRateLimit(env, bucket, ipHash, maxAttempts) {
+// Check-and-count happens in ONE Durable Object call, so parallel requests cannot slip past the limit
+async function hitRateLimit(env, bucket, ipHash, maxAttempts, ttlSeconds) {
   const stub = env.ROOM_RELAY.getByName(`rl-${ipHash}`);
-  const res = await stub.rlCheck(bucket, maxAttempts);
-  return { stub, bucket, count: res.count, blocked: res.blocked };
+  const res = await stub.rlHit(bucket, maxAttempts, ttlSeconds);
+  return { count: res.count, blocked: res.blocked, refund: () => stub.rlRefund(bucket) };
 }
 
-async function bumpRateLimit(rl, ttlSeconds) { await rl.stub.rlBump(rl.bucket, ttlSeconds); }
-async function clearRateLimit(rl) { await rl.stub.rlClear(rl.bucket); }
+async function clientIpHash(request) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  return (await sha256Hex(`ip::${ip}`)).slice(0, 24);
+}
+
+function rejectSocket(code, reason) {
+  const pair = new WebSocketPair();
+  const [client, server] = Object.values(pair);
+  server.accept();
+  server.close(code, reason);
+  return new Response(null, { status: 101, webSocket: client });
+}
 
 // Layer 5: KV Versioned Deck Loader with Manifest & Integrity Verification
 async function loadVersionedVipDeck(env) {
@@ -171,7 +144,9 @@ export default {
       }
       const roomKey = String(url.searchParams.get('roomKey') || '').trim();
       const role = url.searchParams.get('role') === 'host' ? 'host' : 'guest';
-      const isPub = /^pub-\d{4}$/.test(roomKey);
+      const isPub = /^pub-(\d{4}|\d{6})$/.test(roomKey);
+      // New clients send credentials in the first WebSocket message instead of the (logged) URL
+      const deferAuth = url.searchParams.get('auth') === 'msg';
       const isVipRoom = /^vip-[a-zA-Z0-9-]{6,48}$/.test(roomKey);
       if (!isPub && !isVipRoom) {
         return jsonResp({ error: 'معرّف الغرفة غير صالح' }, 400, origin);
@@ -182,7 +157,7 @@ export default {
         const invRaw = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${inviteKey}`);
         let vipAuthorized = Boolean(invRaw);
 
-        if (vipAuthorized && role === 'host') {
+        if (vipAuthorized && role === 'host' && !deferAuth) {
           const hostToken = String(url.searchParams.get('hostToken') || '');
           const verified = await verifySignedToken(hostToken, env.HMAC_SECRET);
           const invData = JSON.parse(invRaw);
@@ -203,6 +178,17 @@ export default {
       }
 
       const stub = env.ROOM_RELAY.getByName(roomKey);
+      if (isPub && (request.headers.get('Upgrade') || '').toLowerCase() === 'websocket') {
+        const ipHash = await clientIpHash(request);
+        if (role === 'guest') {
+          const rl = await hitRateLimit(env, 'ws_join_miss', ipHash, MAX_JOIN_MISSES, 600);
+          if (rl.blocked) return rejectSocket(4008, 'RATE_LIMITED');
+          if (await stub.isRoomActive()) await rl.refund();
+        } else if (url.searchParams.get('create') === '1') {
+          const rl = await hitRateLimit(env, 'ws_create', ipHash, MAX_ROOM_CREATES, 600);
+          if (rl.blocked) return rejectSocket(4008, 'RATE_LIMITED');
+        }
+      }
       return stub.fetch(request);
     }
 
@@ -216,8 +202,7 @@ export default {
     }
 
     try {
-      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-      const ipHash = (await sha256Hex(`ip::${ip}`)).slice(0, 24);
+      const ipHash = await clientIpHash(request);
       const body = await readBoundedJson(request);
       if (!body || typeof body !== 'object') {
         return jsonResp({ error: 'طلب غير صالح' }, 400, origin);
@@ -225,15 +210,15 @@ export default {
 
       // 1) POST /api/vip/auth — Constant-time passcode + Atomic DO Rate Limit + Short-Lived Rotating Token + Versioned Deck
       if (url.pathname === '/api/vip/auth') {
-        const rl = await checkRateLimit(env, 'vip_auth', ipHash, MAX_AUTH_FAILS);
-        if (rl.blocked) {
-          ctx.waitUntil(writeSecurityAudit(env, 'vip_rate_limited', ipHash, 'locked 15m'));
-          return jsonResp({ error: 'تم حظر المحاولات مؤقتاً لمدة 15 دقيقة بسبب تكرار كلمات المرور الخاطئة' }, 429, origin);
-        }
-
         const rawPass = String(body.passcode || '').trim().toUpperCase().replace(/\s+/g, '');
         if (!rawPass || rawPass.length > 40) {
           return jsonResp({ error: 'أدخل كلمة المرور الخاصة بك' }, 400, origin);
+        }
+
+        const rl = await hitRateLimit(env, 'vip_auth', ipHash, MAX_AUTH_FAILS, AUTH_LOCK_SECONDS);
+        if (rl.blocked) {
+          ctx.waitUntil(writeSecurityAudit(env, 'vip_rate_limited', ipHash, 'locked 15m'));
+          return jsonResp({ error: 'تم حظر المحاولات مؤقتاً لمدة 15 دقيقة بسبب تكرار كلمات المرور الخاطئة' }, 429, origin);
         }
 
         const slots = JSON.parse(env.VIP_SLOTS_SECRET || '[]');
@@ -244,8 +229,7 @@ export default {
         }
 
         if (!matchedSlot) {
-          await bumpRateLimit(rl, AUTH_LOCK_SECONDS);
-          const left = Math.max(0, MAX_AUTH_FAILS - (rl.count + 1));
+          const left = Math.max(0, MAX_AUTH_FAILS - rl.count);
           ctx.waitUntil(writeSecurityAudit(env, 'vip_auth_failed', ipHash, `left=${left}`));
           return jsonResp({
             error: left > 0
@@ -254,7 +238,8 @@ export default {
           }, 401, origin);
         }
 
-        if (rl.count > 0) ctx.waitUntil(clearRateLimit(rl));
+        // Refund only this successful attempt: a valid code must not reset the counter for guessing others
+        ctx.waitUntil(rl.refund());
 
         const inviteKey = `${matchedSlot.id}-${randomHex(8)}`;
         const jti = randomHex(10);
@@ -280,14 +265,13 @@ export default {
         const { version: deckVersion, questions } = await loadVersionedVipDeck(env);
         ctx.waitUntil(writeSecurityAudit(env, 'vip_auth_success', slotPublic.id, `deck=${deckVersion}`));
 
-        return jsonResp({ ok: true, slot: slotPublic, inviteKey, hostToken, expiresAt, deckVersion, questions }, 200, origin);
+        return jsonResp({ ok: true, slot: slotPublic, inviteKey, hostToken, expiresAt, deckVersion, questions, compat: VIP_COMPAT_BANK, wheelPrompts: VIP_WHEEL_PROMPTS }, 200, origin);
       }
 
       // 2) POST /api/vip/rotate — Layer 3: Short-Lived Token Rotation (invalidates old JTI immediately!)
       if (url.pathname === '/api/vip/rotate') {
-        const rl = await checkRateLimit(env, 'vip_rotate', ipHash, 30);
+        const rl = await hitRateLimit(env, 'vip_rotate', ipHash, 30, 300);
         if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً — حاول لاحقاً' }, 429, origin);
-        await bumpRateLimit(rl, 300);
 
         const token = String(body.token || '');
         const verified = await verifySignedToken(token, env.HMAC_SECRET);
@@ -346,21 +330,20 @@ export default {
 
       // 3) POST /api/vip/guest-verify — Verify host's temporary 64-bit invite link
       if (url.pathname === '/api/vip/guest-verify') {
-        const rl = await checkRateLimit(env, 'vip_guest', ipHash, 15);
+        const rl = await hitRateLimit(env, 'vip_guest', ipHash, 15, 600);
         if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً — انتظر بضع دقائق وحاول مجدداً' }, 429, origin);
 
         const inviteKey = String(body.inviteKey || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
         if (!inviteKey || inviteKey.length > 48) {
-          await bumpRateLimit(rl, 600);
           return jsonResp({ error: 'رابط الدعوة غير صالح' }, 400, origin);
         }
 
         const invRaw = await env.SHILLATNA_VIP_KV.get(`${invPrefix}${inviteKey}`);
         if (!invRaw) {
-          await bumpRateLimit(rl, 600);
           return jsonResp({ error: 'رابط الدعوة منتهي أو أغلقت الغرفة' }, 403, origin);
         }
 
+        ctx.waitUntil(rl.refund());
         const invData = JSON.parse(invRaw);
         const jti = randomHex(10);
         const expiresAt = Date.now() + TOKEN_TTL_SECONDS * 1000;
@@ -374,9 +357,8 @@ export default {
 
       // 4) POST /api/vip/revoke — Immediately revoke invite link & invalidate host JTI
       if (url.pathname === '/api/vip/revoke') {
-        const rl = await checkRateLimit(env, 'vip_revoke', ipHash, 20);
+        const rl = await hitRateLimit(env, 'vip_revoke', ipHash, 20, 300);
         if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً' }, 429, origin);
-        await bumpRateLimit(rl, 300);
 
         const token = String(body.hostToken || '');
         const verified = await verifySignedToken(token, env.HMAC_SECRET);
@@ -398,9 +380,8 @@ export default {
 
       // 5) POST /api/admin/audit — Owner-only read of persistent SQLite Durable Object Audit Log
       if (url.pathname === '/api/admin/audit') {
-        const rl = await checkRateLimit(env, 'admin_audit', ipHash, 20);
+        const rl = await hitRateLimit(env, 'admin_audit', ipHash, 20, 300);
         if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً' }, 429, origin);
-        await bumpRateLimit(rl, 300);
 
         const token = String(body.hostToken || '');
         const verified = await verifySignedToken(token, env.HMAC_SECRET);

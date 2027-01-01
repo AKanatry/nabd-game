@@ -108,7 +108,7 @@ export function renderSummary(state, store) {
         ${state.isDaily && state.dailyResult ? `
           <div class="panel stack-sm" style="text-align:center;border-color:var(--status-success-border);background:var(--status-success-soft)">
             <div style="font-size:1.45rem;letter-spacing:2px">${(state.dailyResult.pattern || []).map((ok) => (ok ? '🟩' : '🟥')).join('')}</div>
-            <strong class="tabular">نتيجتك أعلى من ${state.dailyResult.percentile}% من لاعبي اليوم! 🔥 سلسلتك: ${state.dailyResult.streak || 1} يوم</strong>
+            <strong class="tabular">نتيجتك المسجّلة اليوم: ${state.dailyResult.correctCount}/${state.dailyResult.total} 🔥 سلسلتك: ${state.dailyResult.streak || 1} يوم</strong>
             <button type="button" class="btn btn-gold btn-sm" style="margin:0 auto" data-action="share-daily-result">
               ${icon('copy', 15)} <span>نسخ نتيجة تحدي اليوم للمشاركة</span>
             </button>

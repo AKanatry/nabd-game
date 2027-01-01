@@ -537,8 +537,8 @@ function renderVipGateModal(state) {
 }
 
 function renderOnlineHome(state, initialJoinCode) {
-  const codeVal = String(state.roomCode || initialJoinCode || '').replace(/\D/g, '').slice(0, 4);
-  const digits = [0, 1, 2, 3].map((i) => codeVal[i] || '');
+  const codeVal = String(state.roomCode || initialJoinCode || '').replace(/\D/g, '').slice(0, 6);
+  const digits = [0, 1, 2, 3, 4, 5].map((i) => codeVal[i] || '');
   const playerPills = [
     { val: 1, label: '1' },
     { val: 2, label: '2' },
@@ -600,7 +600,7 @@ function renderOnlineHome(state, initialJoinCode) {
         </div>
 
         <div class="field">
-          <span class="field-label" id="otp-label">أدخل كود الغرفة المكون من 4 أرقام</span>
+          <span class="field-label" id="otp-label">أدخل كود الغرفة المكون من 6 أرقام</span>
           <div class="bc-otp-row" role="group" aria-labelledby="otp-label">
             ${digits.map((d, i) => `
               <input

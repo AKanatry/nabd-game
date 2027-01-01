@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { gameStore, makePlayer } from './gameStore.js';
 import { peerRoom } from './peerRoom.js';
 import { soundFx } from './soundFx.js';
+import { clearRoomSession } from './roomSession.js';
 import { burstCelebration, showToast, spawnReaction } from '../ui/effects.js';
 
 const lastReactionAt = new Map(); // per-peer anti-spam throttle
@@ -116,6 +117,8 @@ function sanitizeRoundResult(res) {
 
 export function syncLobbyToAllGuests() {
   const s = gameStore.state;
+  // Back in the lobby: drop the finished match so reconnecting devices are not sent to it again
+  if (s.role === 'host' && s.screen === 'lobby' && peerRoom.hasServerMatch) peerRoom.endMatch();
   peerRoom.broadcast('LOBBY_SYNC', {
     players: s.players,
     spectators: s.spectators || [],
@@ -158,8 +161,17 @@ export function bindRoomHandlers({
   onHostTabooLeave,
   onGuestTabooTimerStart,
   onTabooTimerStop,
+  onSpyResult,
 }) {
   peerRoom.setHandlers({
+    onRoleChange(role) {
+      gameStore.setState({ role });
+    },
+
+    onRoomLock(locked) {
+      if (gameStore.state.roomLocked !== locked) gameStore.setState({ roomLocked: locked });
+    },
+
     onHostGuestJoin(peerId) {
       // Allow latecomers or overflow guests to enter as live Spectators instead of kicking!
       soundFx.joined();
@@ -220,6 +232,7 @@ export function bindRoomHandlers({
 
     onGuestDisconnected(reason) {
       stopTimer();
+      clearRoomSession();
       if (gameStore.state.playMode === 'online' && gameStore.state.screen !== 'home') {
         gameStore.setState({ connected: false });
         showToast(reason || 'انقطع الاتصال بالغرفة', 'error');
@@ -237,7 +250,8 @@ export function bindRoomHandlers({
       const s = gameStore.state;
       if (s.playMode === 'online' && s.screen !== 'home') {
         gameStore.setState({ connected: true });
-        if (s.role === 'host' && s.screen === 'lobby') syncLobbyToAllGuests();
+        // A running match is restored by the server snapshot; do not push a stale lobby over it
+        if (s.role === 'host' && s.screen === 'lobby' && !peerRoom.hasServerMatch) syncLobbyToAllGuests();
         showToast('تمت إعادة الاتصال بالغرفة بنجاح!', 'gold');
       }
     },
@@ -251,8 +265,11 @@ export function bindRoomHandlers({
         if (type === 'JOIN_HELLO') {
           const exists = s.players.some((p) => p.id === fromPeerId);
           if (s.screen !== 'lobby') {
+            // Question matches are resynced by the server itself (MATCH_SNAPSHOT)
+            const serverSyncs = peerRoom.serverAuthority && !s.isSpy && !s.isTaboo;
             // Seamless mid-game reconnect if this guest was already part of the match!
             if (exists) {
+              if (serverSyncs) return;
               if (s.isSpy && s.spyState) {
                 const spy = s.spyState;
                 const guestIsSpy = (spy.spyIds || []).includes(fromPeerId);
@@ -367,6 +384,10 @@ export function bindRoomHandlers({
                   resultHeadline: spy.resultHeadline,
                 });
               }
+              showToast(`انضم ${specName} كمتفرّج في الجمهور 👁️`, 'gold');
+              return;
+            }
+            if (serverSyncs) {
               showToast(`انضم ${specName} كمتفرّج في الجمهور 👁️`, 'gold');
               return;
             }
@@ -598,6 +619,7 @@ export function bindRoomHandlers({
       // --- GUEST RECEIVES FROM HOST ---
       if (type === 'KICKED') {
         peerRoom.destroy();
+        clearRoomSession();
         gameStore.setState({
           screen: 'home',
           isVip: false,
@@ -841,6 +863,65 @@ export function bindRoomHandlers({
         return;
       }
 
+      if (type === 'MATCH_SNAPSHOT' && fromPeerId === 'server') {
+        const dur = safeInt(data.roundDurationSec, 15, 5, 120);
+        const rem = safeInt(data.remainingSec, dur, 0, dur);
+        const players = sanitizePlayers(data.players, s.players);
+        const deck = sanitizeDeck(data.deck);
+        const matchId = sanitizeText(data.matchId || '', 32);
+        const sameMatch = matchId === s.matchId;
+        const holder = data.buzzerHolder ? sanitizeText(data.buzzerHolder, 48) : null;
+        const ids = (list) => (Array.isArray(list) ? list.slice(0, 12).map((id) => sanitizeText(id, 140)) : []);
+        const obj = (v) => (v && typeof v === 'object' ? v : {});
+        const patch = {
+          matchId,
+          players,
+          deck,
+          isSpectator: Boolean(data.isSpectator),
+          gameMode: ['classic', 'teams', 'survival', 'buzzer'].includes(data.gameMode) ? data.gameMode : s.gameMode,
+          customTimerSec: safeInt(data.customTimerSec, 0, 0, 60),
+          isVip: Boolean(data.isVip),
+          vipMode: data.isCompat ? 'compat' : 'classic',
+          isKids: Boolean(data.isKids),
+          isEnglish: Boolean(data.isEnglish),
+          isMostLikely: Boolean(data.isMostLikely),
+          isSpy: false,
+          isTaboo: false,
+          currentIndex: safeInt(data.currentIndex, 0, 0, 40),
+          phase: data.phase === 'reveal' ? 'reveal' : 'question',
+          roundStartedAt: Date.now() - (dur - rem) * 1000,
+          roundDurationSec: dur,
+          timeLeft: rem,
+          answers: obj(data.answers),
+          openVotes: obj(data.openVotes),
+          personalDoubles: obj(data.personalDoubles),
+          fiftyEliminated: ids(data.fiftyEliminated),
+          customCountByPlayer: { ...s.customCountByPlayer, [s.myId]: safeInt(data.customUsed, 0, 0, 3) },
+          buzzerHolder: holder,
+          buzzerLockedOut: ids(data.buzzerLockedOut),
+          buzzerPenalties: obj(data.buzzerPenalties),
+          buzzerPausedAt: holder ? Date.now() : 0,
+          buzzerDeadline: holder ? Date.now() + safeInt(data.buzzerRemainingMs, 1000, 0, 15000) : 0,
+          lastRoundResult: sanitizeRoundResult(data.lastRoundResult),
+          history: (Array.isArray(data.history) ? data.history.slice(-40) : []).map(sanitizeRoundResult).filter(Boolean),
+          statsRecorded: sameMatch ? s.statsRecorded : false,
+          lastMatchRewards: sameMatch ? s.lastMatchRewards : null,
+          connected: true,
+        };
+        peerRoom.hasServerMatch = true;
+        if (data.finished) {
+          stopTimer();
+          gameStore.state = { ...gameStore.state, ...patch };
+          gameStore.recordMatchCompletion();
+          gameStore.setState({ screen: 'summary' });
+          return;
+        }
+        gameStore.setState({ ...patch, screen: 'play' });
+        if (patch.phase === 'question') startTimer();
+        else stopTimer();
+        return;
+      }
+
       if (type === 'SPY_ROLE') {
         soundFx.joined();
         const dur = safeInt(data.durationSec, 180, 5, 600);
@@ -878,6 +959,9 @@ export function bindRoomHandlers({
       if (type === 'SPY_STATE') {
         const cur = s.spyState || {};
         const nextPhase = ['discuss', 'vote', 'spy_guess', 'result'].includes(data.phase) ? data.phase : cur.phase;
+        if (nextPhase === 'result' && cur.phase && cur.phase !== 'result' && typeof onSpyResult === 'function') {
+          onSpyResult(data.winner === 'spy' ? 'spy' : 'crew', cur);
+        }
         if (nextPhase !== 'discuss' && typeof onSpyTimerStop === 'function') onSpyTimerStop();
         const cleanVotes = {};
         if (data.votes && typeof data.votes === 'object') {
@@ -917,6 +1001,8 @@ export function bindRoomHandlers({
           customTimerSec: safeInt(data.customTimerSec, s.customTimerSec, 0, 60),
         });
         gameStore.startMatch(sanitizeDeck(data.deck));
+        gameStore.state.matchId = sanitizeText(data.matchId || '', 32);
+        peerRoom.hasServerMatch = true;
         startTimer();
         return;
       }
@@ -1064,6 +1150,7 @@ export function bindRoomHandlers({
     },
 
     onError(err) {
+      clearRoomSession();
       gameStore.setState({ connecting: false, errorMsg: err.message });
       showToast(err.message, 'error');
     },

@@ -37,6 +37,10 @@ export function setServerVipDeck(rawQuestions) {
   }));
 }
 
+export function getServerVipDeck() {
+  return serverVipDeck;
+}
+
 export function clearServerVipDeck() {
   serverVipDeck = [];
 }
