@@ -74,43 +74,99 @@ export function mountCardTable() {
   const count = cards.length;
   const section = hand.closest('.ct-section');
   const cleanups = [];
-  let shuffleId = null;
+  const timers = [];
+  const motion = { pos: selected };
+  let cardWidth = 0;
+  let spread = 0;
   let drag = null;
+  let tossing = false;
+  let shuffling = false;
+  let heading = selected; // where the current glide will stop
 
-  const listen = (target, type, fn) => {
-    target.addEventListener(type, fn);
-    cleanups.push(() => target.removeEventListener(type, fn));
+  const listen = (target, type, fn, options) => {
+    target.addEventListener(type, fn, options);
+    cleanups.push(() => target.removeEventListener(type, fn, options));
   };
+
+  const wrapIndex = (n) => ((n % count) + count) % count;
 
   // Shortest way round the hand, so the first and last cards are neighbours
   const offsetOf = (i) => {
-    let d = i - selected;
+    let d = wrapIndex(i - motion.pos);
     if (d > count / 2) d -= count;
-    if (d < -count / 2) d += count;
     return d;
   };
 
+  const poseOf = (i) => {
+    const d = offsetOf(i);
+    const away = Math.abs(d);
+    const front = Math.max(0, 1 - away);
+    return {
+      d,
+      x: -d * spread, // RTL: the next card sits to the left
+      y: away * away * 3 - 26 * front,
+      rotate: -d * 6,
+      scale: 1 + 0.08 * front,
+    };
+  };
+
+  const transformOf = ({ x, y, rotate, scale }) => `translate3d(${x}px, ${y}px, 0) rotate(${rotate}deg) scale(${scale})`;
+
+  function measure() {
+    cardWidth = cards[0].offsetWidth || 160;
+    spread = Math.min(cardWidth * 0.62, Math.max(30, (hand.clientWidth - cardWidth) / 6.4));
+  }
+
+  // One frame of the hand at the current (fractional) position
   function layout() {
-    const cardWidth = cards[0].offsetWidth || 160;
-    const spread = Math.min(cardWidth * 0.62, Math.max(30, (hand.clientWidth - cardWidth) / 6.4));
+    const front = wrapIndex(Math.round(motion.pos));
     cards.forEach((card, i) => {
-      const d = offsetOf(i);
-      const lift = d === 0 ? -26 : Math.abs(d) * Math.abs(d) * 3;
-      // RTL: the next card sits to the left
-      card.style.transform = `translate(${-d * spread}px, ${lift}px) rotate(${-d * 6}deg) scale(${d === 0 ? 1.08 : 1})`;
-      card.style.zIndex = String(10 - Math.abs(d));
-      card.classList.toggle('is-selected', d === 0);
-      card.classList.toggle('is-flipped', d === 0 && flipped);
+      const pose = poseOf(i);
+      const away = Math.abs(pose.d);
+      card.style.transform = transformOf(pose);
+      card.style.zIndex = String(100 - Math.round(away * 10));
+      // The card passing from one end of the hand to the other fades instead of jumping
+      card.style.opacity = String(Math.min(1, Math.max(0, (count / 2 - away) * 2)));
+      card.style.setProperty('--dim', String(Math.min(0.34, away * 0.34)));
+      card.classList.toggle('is-selected', i === front);
+      card.classList.toggle('is-flipped', i === front && flipped);
     });
   }
 
-  function select(i, { sound = true } = {}) {
-    const next = (i + count) % count;
-    if (next === selected) return;
-    selected = next;
+  function glideTo(target, { duration = 0.55, ease = 'power3.out', onDone } = {}) {
+    gsap.killTweensOf(motion);
+    selected = wrapIndex(target);
+    heading = target;
+    if (reducedMotion()) {
+      motion.pos = target;
+      layout();
+      onDone?.();
+      return;
+    }
+    let lastFront = Math.round(motion.pos);
+    gsap.to(motion, {
+      pos: target,
+      duration,
+      ease,
+      onUpdate() {
+        const front = Math.round(motion.pos);
+        if (front !== lastFront) { lastFront = front; soundFx.carouselTick(); }
+        layout();
+      },
+      onComplete: onDone,
+    });
+  }
+
+  function step(delta) {
+    if (shuffling) return;
     flipped = false;
-    if (sound) soundFx.carouselTick();
+    // Quick repeated presses add up instead of restarting from wherever the cards are
+    glideTo((gsap.getTweensOf(motion).length ? heading : Math.round(motion.pos)) + delta);
     layout();
+  }
+
+  function goTo(i) {
+    step(Math.round(offsetOf(i)));
   }
 
   function flip() {
@@ -119,84 +175,125 @@ export function mountCardTable() {
     layout();
   }
 
-  function toss(card) {
+  function toss(card, i) {
     const launch = () => card.querySelector('.ct-play')?.click();
+    tossing = true;
     soundFx.stamp();
-    if (reducedMotion()) { launch(); return; }
+    if (reducedMotion()) { tossing = false; launch(); return; }
+    const pose = poseOf(i);
     card.classList.add('is-tossed');
-    const id = setTimeout(() => {
+    card.style.transform = transformOf({ x: pose.x, y: -320, rotate: 14, scale: 0.72 });
+    card.style.opacity = '0';
+    timers.push(setTimeout(() => {
+      tossing = false;
       card.classList.remove('is-tossed');
       layout();
       launch();
-    }, 320);
-    cleanups.push(() => clearTimeout(id));
+    }, 340));
   }
 
   function shuffle() {
-    if (shuffleId) return;
+    if (shuffling || tossing) return;
+    shuffling = true;
     flipped = false;
-    let steps = count + Math.floor(Math.random() * count);
-    const land = () => { flipped = true; soundFx.lockIn(); layout(); };
-    if (reducedMotion()) { selected = Math.floor(Math.random() * count); land(); return; }
-    shuffleId = setInterval(() => {
-      select(selected + 1);
-      steps -= 1;
-      if (steps <= 0) {
-        clearInterval(shuffleId);
-        shuffleId = null;
-        land();
-      }
-    }, 90);
+    const from = Math.round(motion.pos);
+    const steps = count + Math.floor(Math.random() * count);
+    glideTo(from + steps, {
+      duration: 1.9,
+      ease: 'power3.inOut',
+      onDone() {
+        shuffling = false;
+        flipped = true;
+        soundFx.lockIn();
+        layout();
+      },
+    });
+  }
+
+  function settle(card) {
+    card.classList.remove('is-dragging');
+    card.classList.add('is-returning');
+    timers.push(setTimeout(() => card.classList.remove('is-returning'), 380));
+    layout();
   }
 
   cards.forEach((card, i) => {
     listen(card, 'pointerdown', (e) => {
-      if (e.target.closest('.ct-play') || e.button > 0) return;
-      drag = { card, i, x: e.clientX, y: e.clientY, dx: 0, dy: 0, base: card.style.transform };
+      if (e.target.closest('.ct-play') || e.button > 0 || tossing || shuffling) return;
+      gsap.killTweensOf(motion);
+      drag = {
+        card, i, x: e.clientX, y: e.clientY, dx: 0, dy: 0, axis: '',
+        pos: motion.pos, samples: [{ x: e.clientX, t: performance.now() }],
+      };
       try { card.setPointerCapture(e.pointerId); } catch {}
     });
     listen(card, 'pointermove', (e) => {
       if (!drag || drag.card !== card) return;
       drag.dx = e.clientX - drag.x;
       drag.dy = e.clientY - drag.y;
-      if (drag.dy < -TAP_SLOP && i === selected) {
+      if (!drag.axis) {
+        if (Math.max(Math.abs(drag.dx), Math.abs(drag.dy)) <= TAP_SLOP) return;
+        const front = i === wrapIndex(Math.round(motion.pos));
+        drag.axis = front && drag.dy < 0 && -drag.dy > Math.abs(drag.dx) ? 'lift' : 'swipe';
+        if (drag.axis === 'swipe') flipped = false;
+      }
+      if (drag.axis === 'lift') {
+        const pose = poseOf(i);
         card.classList.add('is-dragging');
-        card.style.transform = `translateY(${drag.dy}px) ${drag.base}`;
+        card.style.transform = transformOf({
+          x: pose.x + drag.dx * 0.6, y: pose.y + Math.min(0, drag.dy), rotate: pose.rotate + drag.dx * 0.06, scale: pose.scale,
+        });
+      } else {
+        const now = performance.now();
+        drag.samples.push({ x: e.clientX, t: now });
+        while (drag.samples.length > 2 && now - drag.samples[0].t > 100) drag.samples.shift();
+        motion.pos = drag.pos + drag.dx / Math.max(spread, 60);
+        layout();
       }
     });
     listen(card, 'pointerup', () => {
       if (!drag || drag.card !== card) return;
-      const { dx, dy } = drag;
+      const { dx, dy, axis, samples, pos } = drag;
       drag = null;
-      card.classList.remove('is-dragging');
-      if (dy < -TOSS_DISTANCE && i === selected) toss(card);
-      else if (Math.abs(dx) > SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy)) select(selected + (dx > 0 ? 1 : -1));
-      else if (Math.abs(dx) <= TAP_SLOP && Math.abs(dy) <= TAP_SLOP) {
-        if (i === selected) flip(); else select(i);
-      } else layout();
+      if (!axis) {
+        if (i === wrapIndex(Math.round(motion.pos))) { glideTo(Math.round(motion.pos)); flip(); } else goTo(i);
+      } else if (axis === 'lift') {
+        if (dy < -TOSS_DISTANCE) toss(card, i); else settle(card);
+      } else {
+        // A quick flick carries on for a few cards, a slow drag settles on the nearest one
+        const first = samples[0];
+        const last = samples[samples.length - 1];
+        const speed = performance.now() - last.t > 80 ? 0 : (last.x - first.x) / Math.max(1, last.t - first.t);
+        const throwBy = Math.max(-3, Math.min(3, (speed * 100) / Math.max(spread, 60)));
+        let target = Math.round(motion.pos + throwBy);
+        const start = Math.round(pos);
+        if (target === start && Math.abs(dx) > SWIPE_DISTANCE) target = start + (dx > 0 ? 1 : -1);
+        glideTo(target);
+      }
     });
     listen(card, 'pointercancel', () => {
+      if (!drag) return;
       drag = null;
-      card.classList.remove('is-dragging');
-      layout();
+      settle(card);
+      glideTo(Math.round(motion.pos));
     });
     listen(card, 'keydown', (e) => {
       if (e.target !== card) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        if (i === selected) flip(); else select(i);
+        if (i === selected) flip(); else goTo(i);
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        select(selected + (e.key === 'ArrowLeft' ? 1 : -1));
-        cards[selected].focus();
+        step(e.key === 'ArrowLeft' ? 1 : -1);
+        cards[selected].focus({ preventScroll: true });
       }
     });
   });
 
   listen(section, 'click', (e) => {
     const kind = e.target.closest('[data-ct]')?.dataset.ct;
-    if (kind === 'prev') select(selected - 1);
-    else if (kind === 'next') select(selected + 1);
+    if (kind === 'prev') step(-1);
+    else if (kind === 'next') step(1);
     else if (kind === 'random') shuffle();
   });
 
@@ -207,14 +304,16 @@ export function mountCardTable() {
       const r = eye.getBoundingClientRect();
       const a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
       pupil.style.transform = `translate(${Math.cos(a) * 18}px, ${Math.sin(a) * 8}px)`;
-    });
+    }, { passive: true });
   }
 
-  listen(window, 'resize', layout);
+  listen(window, 'resize', () => { measure(); layout(); });
+  measure();
   layout();
 
   activeCleanup = () => {
-    if (shuffleId) clearInterval(shuffleId);
+    gsap.killTweensOf(motion);
+    timers.forEach(clearTimeout);
     cleanups.forEach((fn) => fn());
   };
 }

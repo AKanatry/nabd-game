@@ -198,6 +198,8 @@ export class PeerRoom {
           this._ready = true;
           this.hasServerMatch = Boolean(msg.hasMatch);
           this.serverAuthority = Boolean(msg.serverAuthority);
+          // Only a server that says so keeps host state private; an older one would relay it to every guest
+          this.supportsHostBackup = Boolean(msg.hostBackup);
           if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
           if (!settled) {
             settled = true;
@@ -220,6 +222,8 @@ export class PeerRoom {
           }
           this._ready = true;
           this.serverAuthority = Boolean(msg.serverAuthority);
+          // Only a server that says so keeps host state private; an older one would relay it to every guest
+          this.supportsHostBackup = Boolean(msg.hostBackup);
           if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
           const actorId = msg.peerId || this.myPeerId;
           if (!settled) {

@@ -1162,10 +1162,11 @@
 .ct-title { margin: 0; font-size: 1.35rem; }
 .ct-hint { margin: 4px 0 0; font-size: .85rem; opacity: .75; }
 .ct-hand { position: relative; height: 350px; }
-.ct-card { --ct-accent: #f4b942; position: absolute; left: calc(50% - 82px); top: 52px; width: 164px; height: 240px; cursor: pointer; perspective: 900px; transform-origin: 50% 120%; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .3s; touch-action: pan-y; user-select: none; -webkit-user-select: none; outline: none; }
+.ct-card { --ct-accent: #f4b942; position: absolute; left: calc(50% - 82px); top: 52px; width: 164px; height: 240px; cursor: pointer; perspective: 900px; transform-origin: 50% 120%; will-change: transform; -webkit-tap-highlight-color: transparent; touch-action: pan-y; user-select: none; -webkit-user-select: none; outline: none; }
 .ct-card.is-selected { touch-action: none; cursor: grab; }
-.ct-card.is-dragging { transition: none; cursor: grabbing; }
-.ct-card.is-tossed { transform: translateY(-260px) rotate(12deg) scale(.7) !important; opacity: 0; }
+.ct-card.is-dragging { cursor: grabbing; }
+.ct-card.is-returning { transition: transform .38s cubic-bezier(.22,1.2,.36,1); }
+.ct-card.is-tossed { transition: transform .34s cubic-bezier(.4,0,.7,.4), opacity .34s ease-in; }
 .ct-card.kc-emerald { --ct-accent: #34d399; }
 .ct-card.kc-violet { --ct-accent: #a78bfa; }
 .ct-card.kc-terracotta { --ct-accent: #fb923c; }
@@ -1173,13 +1174,13 @@
 .ct-card.kc-ochre { --ct-accent: #fbbf24; }
 .ct-card.kc-royal { --ct-accent: #60a5fa; }
 .ct-card.kc-vip { --ct-accent: #f4d58d; }
-.ct-flip { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .45s; }
+.ct-flip { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.3,1.15,.4,1); }
 .ct-card.is-flipped .ct-flip { transform: rotateY(180deg); }
 .ct-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 10px; border: 2px solid var(--ct-accent); border-radius: 16px; background: linear-gradient(165deg, color-mix(in srgb, var(--ct-accent) 24%, #14141d), #14141d 70%); color: #fff; text-align: center; overflow: hidden; box-shadow: 0 10px 24px rgba(0,0,0,.35); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .ct-card:focus-visible .ct-face { outline: 3px solid #fff; outline-offset: 2px; }
-.ct-card:not(.is-selected) .ct-face { filter: brightness(.7); }
+.ct-face::after { content: ''; position: absolute; inset: 0; background: #000; opacity: var(--dim, 0); pointer-events: none; }
 .ct-back { transform: rotateY(180deg); }
-.ct-card:not(.is-flipped) .ct-back { visibility: hidden; transition: visibility 0s .22s; }
+.ct-card:not(.is-flipped) .ct-back { visibility: hidden; transition: visibility 0s .26s; }
 .ct-num { align-self: flex-start; font-size: .75rem; color: var(--ct-accent); }
 .ct-art { position: relative; flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; color: var(--ct-accent); }
 .ct-art svg { width: 100%; max-height: 112px; }
@@ -1201,5 +1202,11 @@
 .ct-stub { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 10px 12px; border: 2px dashed rgba(244,185,66,.55); border-radius: 12px; font-size: .85rem; }
 .bc-pane-create.is-tearing .ct-stub { animation: ct-tear .6s ease-out forwards; }
 @keyframes ct-tear { to { transform: translate(-22px, 10px) rotate(-7deg); opacity: .55; } }
-html[data-reduced-motion="true"] .ct-card, html[data-reduced-motion="true"] .ct-flip { transition: none; }
+html[data-reduced-motion="true"] .ct-card, html[data-reduced-motion="true"] .ct-flip { transition: none !important; }
 html[data-reduced-motion="true"] .ct-card *, html[data-reduced-motion="true"] .ct-stub { animation: none !important; }
+
+/* Daylight: lobby pieces that are hardcoded dark elsewhere need a light face, or their dark text disappears */
+[data-theme="daylight"] .bc-console-panel .bc-cat-grid .cat-chip:not(.is-selected),
+[data-theme="daylight"] .bc-console-panel .bc-roster-card,
+[data-theme="daylight"] .bc-console-panel .bc-sticky-footer { background: var(--bg-input); border-color: var(--border-strong); color: var(--text-primary); }
+[data-theme="daylight"] .bc-console-panel .bc-capacity-bar .bc-seg-opt:not(.is-active) { color: #e5e7eb; }

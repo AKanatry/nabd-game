@@ -591,7 +591,7 @@ export class RoomRelay extends DurableObject {
         })
         .filter(Boolean);
       this._safeSend(server, {
-        _sys: 'HOST_READY', peerId, sessionKey: issuedSessionKey, guestIds, serverAuthority: true,
+        _sys: 'HOST_READY', peerId, sessionKey: issuedSessionKey, guestIds, serverAuthority: true, hostBackup: true,
         hasMatch: hasMatch(), locked: Boolean(meta && !isCreate && meta.locked),
       });
       this._sendSnapshot(server, isOrigHost ? 'host' : peerId);
@@ -631,7 +631,7 @@ export class RoomRelay extends DurableObject {
     this._closeSocketsByTag(peerId, 4002, 'RECONNECTED', server);
     accept({ role: 'guest', peerId, isOrigHost: isDemotedOrigHost, lastSeq: 0 });
     const joinActorId = isDemotedOrigHost ? 'host' : peerId;
-    this._safeSend(server, { _sys: 'GUEST_READY', peerId: joinActorId, sessionKey: issuedSessionKey, serverAuthority: true });
+    this._safeSend(server, { _sys: 'GUEST_READY', peerId: joinActorId, sessionKey: issuedSessionKey, serverAuthority: true, hostBackup: true });
     this._sendSnapshot(server, joinActorId);
     const hostWs = this._getActiveHostSocket();
     const joinNotice = JSON.stringify({ _sys: 'GUEST_JOIN', peerId: joinActorId });

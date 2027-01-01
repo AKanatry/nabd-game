@@ -360,11 +360,13 @@ function render() {
   const muted = soundFx.muted;
 
   appEl.classList.toggle('is-home-shell', s.screen === 'home');
-  appEl.classList.toggle('is-display-shell', Boolean(s.isDisplay) && s.screen !== 'home');
+  // A TV screen only exists inside an online room: a local game must never render as one
+  const isTvView = Boolean(s.isDisplay) && s.playMode === 'online';
+  appEl.classList.toggle('is-display-shell', isTvView && s.screen !== 'home');
 
   let bodyHtml = '';
   if (s.screen === 'home') bodyHtml = renderHome(s, joinCodeDraft);
-  else if (s.isDisplay) bodyHtml = renderDisplay(s, gameStore);
+  else if (isTvView) bodyHtml = renderDisplay(s, gameStore);
   else if (s.screen === 'lobby') bodyHtml = renderLobby(s);
   else if (s.screen === 'play') bodyHtml = renderPlay(s, gameStore);
   else if (s.screen === 'summary') bodyHtml = renderSummary(s, gameStore);
@@ -1300,7 +1302,7 @@ async function joinOnlineRoom({ display = false } = {}) {
       connecting: false,
     });
   } catch (err) {
-    gameStore.setState({ role: 'host', connecting: false, errorMsg: err.message });
+    gameStore.setState({ role: 'host', isDisplay: false, connecting: false, errorMsg: err.message });
   }
 }
 
