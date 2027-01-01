@@ -38,7 +38,7 @@ import { renderPlay, timeShare } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
-import { mountKineticCarousel, unmountKineticCarousel, playLobbyEntrance } from './ui/kineticCarousel.js';
+import { mountCardTable, unmountCardTable, dismissAppSplash, playLobbyEntrance } from './ui/cardTable.js';
 import { animateSegmentedThumbs, popBoardingPassCodeTiles } from './ui/consoleUi.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
 import { recordTabooAction, startTabooTimer, stopTabooTimer, syncTabooToGuest, handleTabooPlayerLeave } from './engine/tabooController.js';
@@ -451,20 +451,15 @@ function render() {
   `, viewKey);
 
   if (s.screen === 'home') {
-    mountKineticCarousel({
-      onLaunchAction(act) {
-        if (!act) return;
-        const fakeBtn = appEl.querySelector(`.kc-card-cta[data-action="${CSS.escape(act)}"]`);
-        if (fakeBtn) fakeBtn.click();
-      },
-    });
+    mountCardTable();
   } else {
-    unmountKineticCarousel();
+    unmountCardTable();
     if (s.screen === 'lobby' && lastRenderedScreen !== 'lobby') {
       playLobbyEntrance();
     }
   }
   lastRenderedScreen = s.screen;
+  dismissAppSplash();
   requestAnimationFrame(() => animateSegmentedThumbs(appEl));
 
   drafts.forEach((draft) => {

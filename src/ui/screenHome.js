@@ -7,7 +7,8 @@ import { sessionMemory } from '../engine/sessionMemory.js';
 import { renderSpyGateModal } from './screenSpy.js';
 import { renderTabooGateModal } from './screenTaboo.js';
 import { renderDailyModal, renderMostLikelyGateModal } from './modalDaily.js';
-import { renderKineticCarouselHtml } from './kineticCarousel.js';
+import { renderCardTableHtml } from './cardTable.js';
+import { loadMatches, getLeaderboard } from '../engine/groupHistory.js';
 import { renderSegmentedControl, renderStickyFooter } from './consoleUi.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
@@ -124,7 +125,7 @@ export function renderHome(state, initialJoinCode = '') {
       </div>
 
       <div class="bc-stagger">
-        ${renderKineticCarouselHtml()}
+        ${renderCardTableHtml()}
       </div>
 
       ${state.showDailyModal ? renderDailyModal(state) : ''}
@@ -550,16 +551,14 @@ function renderOnlineHome(state, initialJoinCode) {
   ];
   const activeTier = state.maxPlayers >= 5 ? 8 : (state.maxPlayers || 4);
 
-  return `
-    <div class="bc-console-grid">
-      <div class="bc-pane bc-pane-create">
-        <div class="bc-pane-head">
-          <h2 class="bc-pane-title">إنشاء غرفة</h2>
-          <span class="bc-pane-code">HOST // 01</span>
-        </div>
+  const night = loadMatches().length + 1;
+  const champion = getLeaderboard().find((p) => p.wins > 0)?.name;
+  const tearing = state.connecting && state.role === 'host';
 
+  return `
+    <div class="ct-name-row">
         <div class="field">
-          <label class="field-label" for="my-name-input">اسمك في اللعبة (مثلاً: أبو فهد أو سارة)</label>
+          <label class="field-label" for="my-name-input">اسمك على التذكرة</label>
           <input
             id="my-name-input"
             class="bc-input"
@@ -569,6 +568,17 @@ function renderOnlineHome(state, initialJoinCode) {
             value="${escapeHtml(state.myName)}"
             data-input="myName"
           />
+        </div>
+    </div>
+    <div class="bc-console-grid">
+      <div class="bc-pane bc-pane-create ${tearing ? 'is-tearing' : ''}">
+        <div class="bc-pane-head">
+          <h2 class="bc-pane-title">إنشاء غرفة</h2>
+        </div>
+
+        <div class="ct-stub">
+          <span>تذكرة سهرة · الليلة <b class="tabular">${night}</b></span>
+          ${champion ? `<span>حامل اللقب: <b>${escapeHtml(champion)}</b></span>` : '<span>اللقب ما زال شاغراً</span>'}
         </div>
 
         <div class="bc-pills-row">
@@ -591,7 +601,7 @@ function renderOnlineHome(state, initialJoinCode) {
           data-action="create-room"
           ${state.connecting ? 'disabled' : ''}
         >
-          <span>${state.connecting ? 'جاري فتح الغرفة...' : 'أنشئ غرفة شلتنا والعبوا! ←'}</span>
+          <span>${tearing ? 'جاري فتح الغرفة...' : 'مزّق التذكرة وأنشئ الغرفة ←'}</span>
         </button>
       </div>
 
