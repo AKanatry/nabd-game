@@ -1,3 +1,4 @@
+import { sanitizeTournament } from './tournament.js';
 import { parseNumberAnswer } from '../shared/scoring.js';
 import { afterSuspense } from '../ui/roundMotion.js';
 import gsap from 'gsap';
@@ -121,8 +122,13 @@ function sanitizeRoundResult(res) {
   };
 }
 
+export function publishTournament() {
+  peerRoom.broadcast('TOURNEY', { tournament: gameStore.state.tournament });
+}
+
 export function syncLobbyToAllGuests() {
   const s = gameStore.state;
+  publishTournament();
   // Back in the lobby: drop the finished match so reconnecting devices are not sent to it again
   if (s.role === 'host' && s.screen === 'lobby' && (peerRoom.hasServerMatch || peerRoom.hostStateStored)) peerRoom.endMatch();
   peerRoom.broadcast('LOBBY_SYNC', {
@@ -795,6 +801,16 @@ export function bindRoomHandlers({
               { rotation: nextAngle, duration: 3.35, ease: 'power3.out' }
             );
           }
+        }
+        return;
+      }
+
+      if (type === 'TOURNEY') {
+        const over = Boolean(data.tournament?.over) && !s.tournament?.over;
+        gameStore.setState({ tournament: sanitizeTournament(data.tournament) });
+        if (over) {
+          soundFx.fanfare();
+          burstCelebration(90);
         }
         return;
       }

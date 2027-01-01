@@ -1306,3 +1306,7 @@ html[data-reduced-motion="true"] .rm-buzz { animation: none !important; }
 @keyframes rm-sit { from { opacity: 0; transform: translateY(-26px) scale(1.15); } }
 html[data-reduced-motion="true"] [class*="rm-"], html[data-reduced-motion="true"] .podium-col,
 html[data-reduced-motion="true"] .bc-tv *, html[data-reduced-motion="true"] .bc-roster-card .roster-card { animation: none !important; }
+
+/* Night tournament */
+.rm-tourney { margin-bottom: 10px; }
+.rm-champion { animation: bcPop .6s cubic-bezier(.2,1.6,.4,1) backwards; }

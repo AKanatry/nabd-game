@@ -88,7 +88,8 @@ export function createInitialState() {
 
     // Categories, Mode, Difficulty & Timer Settings
     selectedCats: ['all'],
-    gameMode: 'classic', // 'classic' | 'teams' | 'survival' | 'buzzer' | 'closest'
+    gameMode: 'classic',
+    tournament: null, // 'classic' | 'teams' | 'survival' | 'buzzer' | 'closest'
     difficulty: 'all', // 'all' | 'easy' | 'medium' | 'hard'
     customTimerSec: 0, // 0 = auto default per mode, or 10 | 15 | 20 | 30 | 45
     roundCount: 10,

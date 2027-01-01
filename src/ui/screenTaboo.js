@@ -203,6 +203,7 @@ export function renderTabooPlay(state) {
           ${renderStickyFooter({
             ctaHtml: `
               ${isLocal || isHost ? `<button type="button" class="btn btn-gold bc-sticky-cta" data-action="taboo-replay">${icon('replay', 18)} <span>جولة جديدة ←</span></button>` : ''}
+              ${!isLocal && isHost ? '<button type="button" class="btn btn-ghost btn-sm" data-action="back-lobby"><span>الردهة</span></button>' : ''}
               <button type="button" class="btn ${isLocal || isHost ? 'btn-ghost btn-sm' : 'btn-gold bc-sticky-cta'}" data-action="back-home"><span>الرئيسية</span></button>
             `,
           })}

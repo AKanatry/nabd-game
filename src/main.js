@@ -14,7 +14,7 @@ import gsap from 'gsap';
 import { gameStore, makePlayer } from './engine/gameStore.js';
 import { ENV_BADGE_LABEL, IS_NON_PROD, STORAGE_PREFIX } from './config/env.js';
 import { peerRoom } from './engine/peerRoom.js';
-import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js';
+import { bindRoomHandlers, publishTournament, syncLobbyToAllGuests } from './engine/roomHandlers.js';
 import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer, rotateVipTokenServer } from './engine/vipClient.js';
 import { setServerVipDeck, getServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
 import { setServerCompatBank, getServerCompatBank } from './data/qVipCompat.js';
@@ -39,6 +39,8 @@ import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
 import { parseNumberAnswer } from './shared/scoring.js';
+import { newTournament, trackGame } from './engine/tournament.js';
+import { renderTournamentPanel, gameFlags } from './ui/tournamentPanel.js';
 import { mountRoundMotion, afterSuspense, onScreenChange, initGameMotion } from './ui/roundMotion.js';
 import { mountCardTable, unmountCardTable, dismissAppSplash, playLobbyEntrance } from './ui/cardTable.js';
 import { animateSegmentedThumbs, popBoardingPassCodeTiles } from './ui/consoleUi.js';
@@ -359,7 +361,22 @@ bindRoomHandlers({
 
 let lastRenderedScreen = '';
 initGameMotion();
+function trackTournament() {
+  const s = gameStore.state;
+  if (s.screen === 'home') {
+    if (s.tournament) gameStore.state = { ...s, tournament: null };
+    return;
+  }
+  if (s.role !== 'host' || s.playMode !== 'online') return;
+  const next = trackGame(s);
+  if (!next) return;
+  gameStore.state = { ...s, tournament: next };
+  persistRoomSession();
+  publishTournament();
+}
+
 function render() {
+  trackTournament();
   // Preserve typed text & focus across re-renders (e.g. another player adds a question while you are writing)
   const drafts = ['open-answer-input', 'custom-q-input', 'vip-custom-q-input', 'pack-name', 'pack-q-text', 'pack-q-answer', 'pack-q-w1', 'pack-q-w2', 'pack-q-w3']
     .map((id) => document.getElementById(id))
@@ -385,6 +402,9 @@ function render() {
   else if (s.screen === 'lobby') bodyHtml = renderLobby(s);
   else if (s.screen === 'play') bodyHtml = renderPlay(s, gameStore);
   else if (s.screen === 'summary') bodyHtml = renderSummary(s, gameStore);
+
+  const panel = s.screen === 'home' ? '' : renderTournamentPanel(s);
+  if (panel) bodyHtml = bodyHtml.replace(/<section\b[^>]*>/, (open) => open + panel);
 
   const showUnifiedSettings = s.showSettingsModal || s.showThemeModal || s.showStatsModal;
 
@@ -527,7 +547,7 @@ const SESSION_STATE_KEYS = [
   'isKids', 'isEnglish', 'isSpy', 'isMostLikely', 'isTaboo', 'spyState', 'tabooState',
   'gameMode', 'selectedCats', 'difficulty', 'customTimerSec', 'roundCount',
   'kidsCat', 'engCat', 'mostLikelyCat', 'tabooCat', 'tabooDurationSec', 'spyCat', 'spyDurationSec',
-  'matchId', 'statsRecorded', 'roomLocked',
+  'matchId', 'statsRecorded', 'roomLocked', 'tournament',
 ];
 
 function persistRoomSession() {
@@ -1173,6 +1193,21 @@ appEl.addEventListener('click', async (e) => {
     gameStore.promoteSpectators();
     gameStore.setState({ screen: 'lobby', showVipWheel: false });
     syncLobbyToAllGuests();
+  } else if (action.startsWith('tourney-')) {
+    if (s.role !== 'host' || s.playMode !== 'online') return;
+    soundFx.tap();
+    if (action === 'tourney-start') gameStore.setState({ tournament: newTournament() });
+    else if (action === 'tourney-stop') gameStore.setState({ tournament: null });
+    else if (action === 'tourney-finish' && s.tournament) {
+      gameStore.setState({ tournament: { ...s.tournament, over: true } });
+      soundFx.fanfare();
+      burstCelebration(90);
+    } else if (action === 'tourney-game' && s.screen === 'lobby') {
+      const flags = gameFlags(btn.dataset.game);
+      if (flags) gameStore.setState(flags);
+    }
+    publishTournament();
+    if (action === 'tourney-game') syncLobbyToAllGuests();
   } else if (action === 'leave-room' || action === 'back-home') {
     leaveToHome();
   }

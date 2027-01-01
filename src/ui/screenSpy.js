@@ -481,6 +481,7 @@ export function renderSpyPlay(state) {
         ${renderStickyFooter({
           ctaHtml: canControl
             ? `<button type="button" class="btn btn-primary bc-sticky-cta" data-action="spy-rematch">${icon('replay', 18)} <span>جولة جديدة ←</span></button>
+               ${state.playMode === 'online' ? '<button type="button" class="btn btn-ghost btn-sm" data-action="back-lobby"><span>الردهة</span></button>' : ''}
                <button type="button" class="btn btn-ghost btn-sm" data-action="leave-room"><span>الرئيسية</span></button>`
             : `<button type="button" class="btn btn-ghost bc-sticky-cta" data-action="leave-room"><span>العودة للرئيسية</span></button>`,
           helperText: !canControl ? 'بانتظار قائد الغرفة يبدأ جولة جديدة...' : '',
