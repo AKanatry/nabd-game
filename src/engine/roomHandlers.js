@@ -1,3 +1,4 @@
+import { afterSuspense } from '../ui/roundMotion.js';
 import gsap from 'gsap';
 import { gameStore, makePlayer } from './gameStore.js';
 import { peerRoom } from './peerRoom.js';
@@ -110,6 +111,9 @@ function sanitizeRoundResult(res) {
     wildcard: res.wildcard === 'double' || res.wildcard === 'lightning' ? res.wildcard : null,
     tally: cleanTally,
     compatMatched: Boolean(res.compatMatched),
+    winningKey: Array.isArray(res.winningKey)
+      ? res.winningKey.slice(0, 16).map((v) => sanitizeText(v, 140))
+      : sanitizeText(res.winningKey ?? '', 140),
     headline: sanitizeText(res.headline || '', 180),
     perPlayer: cleanPerPlayer,
   };
@@ -1102,13 +1106,15 @@ export function bindRoomHandlers({
           lastRoundResult: cleanResult,
           history: cleanResult ? [...s.history, cleanResult] : s.history,
         });
-        const myRes = cleanResult?.perPlayer?.[s.myId];
-        if (myRes?.won) {
-          soundFx.match();
-          burstCelebration(34);
-        } else {
-          soundFx.mismatch();
-        }
+        const won = Boolean(cleanResult?.perPlayer?.[s.myId]?.won);
+        afterSuspense(gameStore.currentQuestion, () => {
+          if (won) {
+            soundFx.match();
+            burstCelebration(34);
+          } else {
+            soundFx.mismatch();
+          }
+        });
         return;
       }
 

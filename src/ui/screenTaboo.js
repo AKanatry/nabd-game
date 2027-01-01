@@ -285,6 +285,7 @@ export function renderTabooPlay(state) {
             </div>
           `}
 
+          ${canControl && canSeeCard ? '<p class="hero-sub" style="margin:0;text-align:center">اسحب البطاقة: يمين «عرفوها»، يسار «تخطي»</p>' : ''}
           <div class="taboo-actions-grid">
             ${canControl ? `
               <button type="button" class="btn btn-kids" data-action="taboo-act" data-kind="correct">

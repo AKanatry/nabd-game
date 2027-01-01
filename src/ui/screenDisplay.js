@@ -33,16 +33,20 @@ function playerChips(players, note = () => '') {
   `;
 }
 
-function board(players) {
+function board(players, res = null) {
+  // Places moved this round, so rows slide from where they were
+  const ranked = [...players].sort((a, b) => b.score - a.score);
+  const earlier = (p) => p.score - (res?.perPlayer?.[p.id]?.earned || 0) + (res?.perPlayer?.[p.id]?.penalty || 0);
+  const before = [...ranked].sort((a, b) => earlier(b) - earlier(a)).map((p) => p.id);
   return `
     <div class="bc-tv-board">
-      ${[...players].sort((a, b) => b.score - a.score).slice(0, 8).map((p, i) => `
-        <div class="leaderboard-row ${i === 0 ? 'is-first' : ''}">
+      ${ranked.slice(0, 8).map((p, i) => `
+        <div class="leaderboard-row ${i === 0 ? 'is-first' : ''}" style="--move:${before.indexOf(p.id) - i}">
           <div style="display:flex;align-items:center;gap:10px">
             <span class="player-dot" style="background:${safeColor(p.color)}">${i + 1}</span>
             <strong>${escapeHtml(p.name)}</strong>
           </div>
-          <strong class="tabular" style="color:var(--accent-gold-bright)">${p.score}</strong>
+          <strong class="tabular" style="color:var(--accent-gold-bright)" data-count-from="${earlier(p)}" data-count-to="${p.score}">${p.score}</strong>
         </div>
       `).join('')}
     </div>
@@ -90,7 +94,7 @@ function question(state, store) {
     <h1 class="bc-tv-title" ${state.isEnglish ? 'dir="ltr"' : ''}>${escapeHtml(q.text)}</h1>
     ${reveal && res ? `
       <div class="bc-tv-answer">${escapeHtml(res.headline)}</div>
-      ${board(state.players)}
+      ${board(state.players, res)}
     ` : `
       ${options.length ? `
         <div class="bc-tv-options" ${state.isEnglish ? 'dir="ltr"' : ''}>

@@ -180,15 +180,20 @@ export function mountCardTable() {
     tossing = true;
     soundFx.stamp();
     if (reducedMotion()) { tossing = false; launch(); return; }
-    const pose = poseOf(i);
     card.classList.add('is-tossed');
-    card.style.transform = transformOf({ x: pose.x, y: -320, rotate: 14, scale: 0.72 });
+    // The card grows to the middle and becomes the mode's screen
+    card.style.zIndex = '200';
+    card.style.transform = transformOf({ x: 0, y: -120, rotate: 0, scale: 1.9 });
     card.style.opacity = '0';
     timers.push(setTimeout(() => {
       tossing = false;
       card.classList.remove('is-tossed');
       layout();
       launch();
+      document.querySelector('.modal-card')?.animate?.(
+        [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 320, easing: 'cubic-bezier(.3,1.3,.5,1)' },
+      );
     }, 340));
   }
 

@@ -38,6 +38,35 @@ export function timeShare(state) {
   return Math.max(0, Math.min(100, Math.round((state.timeLeft / full) * 100)));
 }
 
+export function timerTone(timeLeft) {
+  return timeLeft <= 4 ? 'is-low' : (timeLeft <= 7 ? 'is-mid' : '');
+}
+
+// Trivia reveal: the options again, with who picked what
+function renderRevealOptions(state, store, q, res) {
+  if (q.type !== 'trivia') return '';
+  const options = store.getOptionsForQuestion(q);
+  if (!options.length) return '';
+  const isEng = q.cat === 'english' || state.isEnglish;
+  const singleCol = options.length > 4 || options.some((o) => String(o.label || '').length > 36);
+  return `
+    <div class="rm-options ${singleCol ? 'is-single-col' : ''}" ${isEng ? 'dir="ltr"' : ''}>
+      ${options.map((opt) => {
+        const pickers = state.players.filter((p) => res.perPlayer?.[p.id]?.value === opt.id);
+        const kind = opt.id === res.winningKey ? 'is-right' : (pickers.length ? 'is-wrong' : 'is-idle');
+        return `
+          <div class="rm-option ${kind}">
+            <span>${escapeHtml(opt.label)}</span>
+            <span class="rm-pickers">
+              ${pickers.map((p, i) => `<span class="rm-picker" style="--i:${i};background:${safeColor(p.color)}" title="${escapeHtml(p.name)}">${escapeHtml(Array.from(p.name || '?')[0])}</span>`).join('')}
+            </span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
 export function renderPlay(state, store) {
   if (state.isSpy) return renderSpyPlay(state);
   if (state.isTaboo) return renderTabooPlay(state);
@@ -98,7 +127,10 @@ export function renderPlay(state, store) {
           id="hud-timer"
           class="pill timer-pill tabular ${state.phase === 'question' && state.timeLeft <= 4 ? 'is-urgent' : ''}"
         >
-          ${icon('clock', 14)}
+          <svg class="rm-ring ${timerTone(state.timeLeft)}" id="hud-ring" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="rm-ring-track" cx="12" cy="12" r="9" />
+            <circle class="rm-ring-arc" cx="12" cy="12" r="9" pathLength="100" style="stroke-dashoffset:${state.phase === 'reveal' ? 0 : 100 - timeShare(state)}" />
+          </svg>
           <span id="hud-timer-value">${state.phase === 'reveal' ? 'كشف' : `${state.timeLeft}ث`}</span>
         </div>
       </div>
@@ -183,7 +215,7 @@ function renderQuestionSection(state, store, q) {
   const artCaption = q.artDesc || artInfo?.mood || '';
 
   return `
-    <article class="question-card ${state.isVip ? 'is-vip' : (state.isKids || q.cat === 'kids' ? 'is-kids' : (isEng ? 'is-eng' : ''))}">
+    <article class="question-card ${isReveal ? '' : 'rm-enter'} ${state.isVip ? 'is-vip' : (state.isKids || q.cat === 'kids' ? 'is-kids' : (isEng ? 'is-eng' : ''))}">
       ${artInfo ? `
         <div class="vip-art-wrap">
           <img class="vip-art-img" src="${artInfo.src}" alt="${escapeHtml(artCaption)}" loading="eager" />
@@ -312,7 +344,7 @@ function renderAnswerArea(state, store, q) {
     const canAnswer = state.playMode === 'local' || holderId === state.myId;
     if (!canAnswer) {
       return `
-        <div class="panel stack-sm" style="text-align:center;border-color:var(--accent-gold-border)">
+        <div class="panel stack-sm rm-buzz" style="text-align:center;border-color:var(--accent-gold-border)">
           <span class="pill is-gold" style="margin:0 auto">${icon('bell', 15)} <span>${escapeHtml(holder?.name || 'لاعب')} خطف الجرس!</span></span>
           <p class="hero-sub" style="margin:0">بانتظار إجابته خلال ثوانٍ — لو أخطأ سيُفتح الجرس لك فوراً!</p>
         </div>
@@ -321,7 +353,7 @@ function renderAnswerArea(state, store, q) {
     }
 
     return `
-      <div class="wildcard-strip" style="background:var(--accent-gold-soft);border-color:var(--accent-gold-border);color:var(--accent-gold-bright)">
+      <div class="wildcard-strip rm-buzz" style="background:var(--accent-gold-soft);border-color:var(--accent-gold-border);color:var(--accent-gold-bright)">
         ${icon('bell', 17)}
         <span>الجرس لك يا ${escapeHtml(holder?.name || '')}! اختر الإجابة الصحيحة الآن (×2 نقاط)</span>
       </div>
@@ -489,7 +521,9 @@ function renderRevealArea(state, store, q) {
   const moves = rankMoves(allRanked, res);
 
   return `
-    <div class="stack-md">
+    <div class="stack-md rm-reveal ${q.type === 'trivia' ? 'has-suspense' : ''}">
+      ${renderRevealOptions(state, store, q, res)}
+
       <div class="bc-ticket-card stack-xs" style="align-items:center;text-align:center;border-color:var(--status-success-border)">
         <span class="bc-tech-label" style="color:#6ee7b7">ROUND // REVEAL</span>
         <div style="display:flex;align-items:center;gap:7px;font-weight:800;font-size:0.96rem;color:#ecfdf5">
@@ -535,14 +569,14 @@ function renderRevealArea(state, store, q) {
           <span class="pill tabular" style="font-size:0.72rem">أفضل ${ranked.length}</span>
         </div>
         ${ranked.map((p, idx) => `
-          <div class="leaderboard-row ${idx === 0 ? 'is-first' : ''}">
+          <div class="leaderboard-row ${idx === 0 ? 'is-first' : ''}" style="--move:${moves[p.id] || 0}">
             <div style="display:flex;align-items:center;gap:8px">
               <span class="player-dot" style="width:24px;height:24px;font-size:0.76rem;background:${safeColor(p.color)}">${idx + 1}</span>
               <strong style="font-size:0.9rem">${escapeHtml(p.name)}</strong>
               ${p.streak >= 2 ? `<span class="pill is-crimson tabular" style="padding:1px 6px;font-size:0.7rem">${p.streak}×</span>` : ''}
               ${moves[p.id] ? `<span class="bc-rank-move ${moves[p.id] > 0 ? 'is-up' : 'is-down'}" aria-label="${moves[p.id] > 0 ? 'صعد' : 'نزل'}">${moves[p.id] > 0 ? '▲' : '▼'}${Math.abs(moves[p.id])}</span>` : ''}
             </div>
-            <strong class="tabular" style="color:var(--accent-gold-bright)">${p.score}</strong>
+            <strong class="tabular" style="color:var(--accent-gold-bright)" data-count-from="${p.score - (res.perPlayer?.[p.id]?.earned || 0) + (res.perPlayer?.[p.id]?.penalty || 0)}" data-count-to="${p.score}">${p.score}</strong>
           </div>
         `).join('')}
       </div>

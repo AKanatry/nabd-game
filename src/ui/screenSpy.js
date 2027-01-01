@@ -226,6 +226,17 @@ export function renderSpyLobby(state) {
   `;
 }
 
+// A searchlight runs over the players and stops on the spy
+function renderSpotlight(players, spyIds) {
+  return `
+    <div class="rm-lineup" style="--n:${players.length}">
+      ${players.map((p, i) => `
+        <span class="rm-spot ${spyIds.includes(p.id) ? 'is-spy' : ''}" style="--i:${i}">${escapeHtml(p.name)}</span>
+      `).join('')}
+    </div>
+  `;
+}
+
 export function renderSpyPlay(state) {
   const spy = state.spyState;
   if (!spy) return '';
@@ -251,9 +262,9 @@ export function renderSpyPlay(state) {
             </span>
             <h2 class="hero-title" style="font-size:1.5rem">دور <span>${escapeHtml(curPlayer?.name || '')}</span></h2>
             <p class="hero-sub">تأكد ما حد يناظر الشاشة! اضغط لتعرف إن كنت من الشلة أم أنت الجاسوس.</p>
-            <button type="button" class="btn btn-gold" data-action="spy-show-card">
+            <button type="button" class="btn btn-gold rm-hold" data-action="spy-show-card" data-hold>
               ${icon('eye', 19)}
-              <span>اكشف بطاقتي سراً</span>
+              <span>اضغط مطوّلاً لكشف بطاقتي</span>
             </button>
           </div>
         </section>
@@ -262,7 +273,7 @@ export function renderSpyPlay(state) {
 
     return `
       <section class="screen" aria-label="بطاقتك السرية">
-        <div class="panel stack-md" style="text-align:center;border-color:${isSpy ? 'var(--accent-crimson-border)' : 'var(--status-success-border)'}">
+        <div class="panel stack-md rm-secret" style="text-align:center;border-color:${isSpy ? 'var(--accent-crimson-border)' : 'var(--status-success-border)'}">
           <span class="pill ${isSpy ? 'is-crimson' : 'is-live'}" style="margin:0 auto">
             ${icon(isSpy ? 'skull' : 'check', 15)}
             <span>${isSpy ? 'أنت الجاسوس الدخيل!' : 'أنت من الشلة'}</span>
@@ -415,7 +426,8 @@ export function renderSpyPlay(state) {
     return `
       <section class="screen mode-spy" aria-label="فرصة الجاسوس الأخيرة">
         <div class="panel bc-console-panel stack-md">
-          <span class="pill is-gold" style="margin:0 auto">
+          ${renderSpotlight(state.players, spy.spyIds)}
+          <span class="pill is-gold rm-after-spot" style="margin:0 auto;--n:${state.players.length}">
             ${icon('crown', 15)}
             <span>تم كشف الجاسوس: ${escapeHtml(spyNames)}!</span>
           </span>
@@ -457,6 +469,7 @@ export function renderSpyPlay(state) {
           ${icon(crewWon ? 'trophy' : 'skull', 16)}
           <span>${crewWon ? 'فازت الشلة!' : 'انتصر الجاسوس!'}</span>
         </span>
+        ${crewWon ? '' : renderSpotlight(state.players, spy.spyIds)}
         <h2 class="hero-title" style="font-size:1.55rem">${escapeHtml(spy.resultHeadline || '')}</h2>
         <div class="bc-ticket-card stack-xs" style="align-items:center">
           <span class="bc-tech-label">SECRET // REVEAL</span>

@@ -34,10 +34,11 @@ import { burstCelebration, showToast, spawnReaction } from './ui/effects.js';
 import { renderHome } from './ui/screenHome.js';
 import { renderLobby } from './ui/screenLobby.js';
 import { renderDisplay } from './ui/screenDisplay.js';
-import { renderPlay, timeShare } from './ui/screenPlay.js';
+import { renderPlay, timeShare, timerTone } from './ui/screenPlay.js';
 import { renderSummary } from './ui/screenSummary.js';
 import { renderSettingsModal } from './ui/modalStats.js';
 import { renderVipWheelModal } from './ui/screenVipTools.js';
+import { mountRoundMotion, afterSuspense, onScreenChange, initGameMotion } from './ui/roundMotion.js';
 import { mountCardTable, unmountCardTable, dismissAppSplash, playLobbyEntrance } from './ui/cardTable.js';
 import { animateSegmentedThumbs, popBoardingPassCodeTiles } from './ui/consoleUi.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
@@ -195,6 +196,11 @@ function startTimer() {
     const pillEl = document.getElementById('hud-timer');
     if (valEl) valEl.textContent = `${nextTime}ث`;
     if (pillEl) pillEl.classList.toggle('is-urgent', nextTime <= 4);
+    const ringEl = document.getElementById('hud-ring');
+    if (ringEl) {
+      ringEl.setAttribute('class', `rm-ring ${timerTone(nextTime)}`);
+      ringEl.lastElementChild.style.strokeDashoffset = String(100 - timeShare(gameStore.state));
+    }
     const barEl = document.getElementById('hud-timebar');
     if (barEl) {
       barEl.classList.toggle('is-urgent', nextTime <= 4);
@@ -244,17 +250,24 @@ function handleTimeExpired() {
   }
 }
 
+// currentQuestion still points at the revealed round here
+function celebrateReveal(won) {
+  afterSuspense(gameStore.currentQuestion, () => {
+    if (won) {
+      soundFx.match();
+      burstCelebration(34);
+    } else {
+      soundFx.mismatch();
+    }
+  });
+}
+
 function finalizeReveal() {
   stopTimer();
   const res = gameStore.evaluateRound();
   if (!res) return;
   const myId = gameStore.state.playMode === 'local' ? gameStore.state.players[0]?.id : gameStore.state.myId;
-  if (res.perPlayer?.[myId]?.won) {
-    soundFx.match();
-    burstCelebration(34);
-  } else {
-    soundFx.mismatch();
-  }
+  celebrateReveal(Boolean(res.perPlayer?.[myId]?.won));
 }
 
 function triggerHostReveal() {
@@ -344,6 +357,7 @@ bindRoomHandlers({
 });
 
 let lastRenderedScreen = '';
+initGameMotion();
 function render() {
   // Preserve typed text & focus across re-renders (e.g. another player adds a question while you are writing)
   const drafts = ['open-answer-input', 'custom-q-input', 'vip-custom-q-input', 'pack-name', 'pack-q-text', 'pack-q-answer', 'pack-q-w1', 'pack-q-w2', 'pack-q-w3']
@@ -376,7 +390,7 @@ function render() {
   // The home screen is rebuilt every time because the carousel binds listeners to its nodes
   const viewKey = s.screen === 'home' ? '' : [
     s.screen, s.playMode, s.currentIndex, s.phase, s.localTurnIndex,
-    s.spyState?.phase, s.tabooState?.phase, s.tabooState?.cardIndex,
+    s.spyState?.phase, s.spyState?.revealIdx, s.spyState?.cardVisible, s.tabooState?.phase, s.tabooState?.cardIndex,
   ].join('|');
 
   renderView(appEl, `
@@ -460,7 +474,9 @@ function render() {
       playLobbyEntrance();
     }
   }
+  onScreenChange(s, lastRenderedScreen, burstCelebration);
   lastRenderedScreen = s.screen;
+  mountRoundMotion(appEl);
   dismissAppSplash();
   requestAnimationFrame(() => animateSegmentedThumbs(appEl));
 
