@@ -118,7 +118,7 @@ function sanitizeRoundResult(res) {
 export function syncLobbyToAllGuests() {
   const s = gameStore.state;
   // Back in the lobby: drop the finished match so reconnecting devices are not sent to it again
-  if (s.role === 'host' && s.screen === 'lobby' && peerRoom.hasServerMatch) peerRoom.endMatch();
+  if (s.role === 'host' && s.screen === 'lobby' && (peerRoom.hasServerMatch || peerRoom.hostStateStored)) peerRoom.endMatch();
   peerRoom.broadcast('LOBBY_SYNC', {
     players: s.players,
     spectators: s.spectators || [],
@@ -162,6 +162,7 @@ export function bindRoomHandlers({
   onGuestTabooTimerStart,
   onTabooTimerStop,
   onSpyResult,
+  onHostStateRestore,
 }) {
   peerRoom.setHandlers({
     onRoleChange(role) {
@@ -234,22 +235,21 @@ export function bindRoomHandlers({
       stopTimer();
       clearRoomSession();
       if (gameStore.state.playMode === 'online' && gameStore.state.screen !== 'home') {
-        gameStore.setState({ connected: false });
+        gameStore.setState({ connected: false, reconnecting: false });
         showToast(reason || 'انقطع الاتصال بالغرفة', 'error');
       }
     },
 
     onReconnecting() {
       if (gameStore.state.playMode === 'online' && gameStore.state.screen !== 'home') {
-        gameStore.setState({ connected: false });
-        showToast('انقطع الإنترنت لحظياً — جاري إعادة الاتصال تلقائياً...', 'gold');
+        gameStore.setState({ connected: false, reconnecting: true });
       }
     },
 
     onReconnected() {
       const s = gameStore.state;
       if (s.playMode === 'online' && s.screen !== 'home') {
-        gameStore.setState({ connected: true });
+        gameStore.setState({ connected: true, reconnecting: false });
         // A running match is restored by the server snapshot; do not push a stale lobby over it
         if (s.role === 'host' && s.screen === 'lobby' && !peerRoom.hasServerMatch) syncLobbyToAllGuests();
         showToast('تمت إعادة الاتصال بالغرفة بنجاح!', 'gold');
@@ -634,6 +634,11 @@ export function bindRoomHandlers({
       if (type === 'SPECTATOR_MODE') {
         gameStore.setState({ isSpectator: Boolean(data.isSpectator) });
         if (data.isSpectator) showToast('انضممت في وضع الجمهور (مشاهدة وتفاعل حي 👁️)', 'gold');
+        return;
+      }
+
+      if (type === 'HOST_STATE_RESTORE' && fromPeerId === 'server') {
+        if (typeof onHostStateRestore === 'function') onHostStateRestore(data);
         return;
       }
 
@@ -1151,7 +1156,7 @@ export function bindRoomHandlers({
 
     onError(err) {
       clearRoomSession();
-      gameStore.setState({ connecting: false, errorMsg: err.message });
+      gameStore.setState({ reconnecting: false, connecting: false, errorMsg: err.message });
       showToast(err.message, 'error');
     },
   });

@@ -64,6 +64,7 @@ export class RoomRelay extends DurableObject {
     this._seqBySocket = new WeakMap();
     this._seenNonces = new Set();
     this._match = null;
+    this._hostState = null;
 
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
@@ -93,6 +94,10 @@ export class RoomRelay extends DurableObject {
           actor TEXT NOT NULL DEFAULT '',
           detail TEXT NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS host_backup (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          payload TEXT NOT NULL DEFAULT ''
+        );
         CREATE TABLE IF NOT EXISTS match_snapshot (
           id INTEGER PRIMARY KEY CHECK (id = 1),
           payload TEXT NOT NULL DEFAULT ''
@@ -116,6 +121,10 @@ export class RoomRelay extends DurableObject {
       const snap = this.ctx.storage.sql.exec('SELECT payload FROM match_snapshot WHERE id = 1').toArray()[0];
       if (snap?.payload) {
         try { this._match = JSON.parse(snap.payload); } catch { this._match = null; }
+      }
+      const backup = this.ctx.storage.sql.exec('SELECT payload FROM host_backup WHERE id = 1').toArray()[0];
+      if (backup?.payload) {
+        try { this._hostState = JSON.parse(backup.payload); } catch { this._hostState = null; }
       }
     });
   }
@@ -184,6 +193,26 @@ export class RoomRelay extends DurableObject {
 
   async rlRefund(bucket) {
     this.ctx.storage.sql.exec('UPDATE rate_limits SET count = MAX(count - 1, 0) WHERE bucket = ?', String(bucket));
+  }
+
+  _setHostState(value) {
+    this._hostState = value;
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO host_backup (id, payload) VALUES (1, ?)', value ? JSON.stringify(value) : '');
+  }
+
+  async addReport({ id, text, answer }) {
+    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS question_reports (id TEXT PRIMARY KEY, text TEXT NOT NULL, answer TEXT NOT NULL, count INTEGER NOT NULL, last_at INTEGER NOT NULL)');
+    this.ctx.storage.sql.exec(
+      'INSERT INTO question_reports (id, text, answer, count, last_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT(id) DO UPDATE SET count = count + 1, last_at = excluded.last_at',
+      id, text, answer, Date.now()
+    );
+    // Keep the table bounded: drop the oldest beyond 2000 distinct questions
+    this.ctx.storage.sql.exec('DELETE FROM question_reports WHERE id NOT IN (SELECT id FROM question_reports ORDER BY last_at DESC LIMIT 2000)');
+  }
+
+  async listReports(limit = 100) {
+    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS question_reports (id TEXT PRIMARY KEY, text TEXT NOT NULL, answer TEXT NOT NULL, count INTEGER NOT NULL, last_at INTEGER NOT NULL)');
+    return this.ctx.storage.sql.exec('SELECT id, text, answer, count, last_at FROM question_reports ORDER BY count DESC, last_at DESC LIMIT ?', Math.max(1, Math.min(500, Number(limit) || 100))).toArray();
   }
 
   async isRoomActive() {
@@ -309,6 +338,14 @@ export class RoomRelay extends DurableObject {
       from: 'server',
       data: { newHostId: newHostActorId, ...(removedPlayerId ? { removedPlayerId } : {}) },
     });
+    if (this._hostState) {
+      const { kind, state, elapsedMs, at } = this._hostState;
+      this._safeSend(chosen, {
+        type: 'HOST_STATE_RESTORE',
+        from: 'server',
+        data: { kind, state, elapsedMs: elapsedMs + (Date.now() - at), removedPlayerId },
+      });
+    }
     return true;
   }
 
@@ -330,6 +367,7 @@ export class RoomRelay extends DurableObject {
   _closeRoom(reason = 'ROOM_CLOSED') {
     this._match = null;
     this._persistMatch();
+    this._setHostState(null);
     this._seenNonces.clear();
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 0, "", 0, 0, 0)');
     this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
@@ -516,6 +554,7 @@ export class RoomRelay extends DurableObject {
         }
         this._match = null;
         this._persistMatch();
+        this._setHostState(null);
         this._seenNonces.clear();
         this._closeSocketsByRole('host', 4002, 'REPLACED');
         this._closeSocketsByRole('guest', 4000, 'ROOM_RESET');
@@ -655,7 +694,7 @@ export class RoomRelay extends DurableObject {
     if (m?.active && m.phase === 'question') {
       times.push(m.buzzerHolder && m.buzzerDeadline ? m.buzzerDeadline + 900 : this._roundDeadline(m));
     }
-    if ((m?.active || m?.finished) && this.ctx.getWebSockets().length) {
+    if ((m?.active || m?.finished || this._hostState) && this.ctx.getWebSockets().length) {
       if (Number(meta.host_lost_at) > 0) {
         times.push(Number(meta.host_lost_at) + HOST_MIGRATE_GRACE_MS);
       } else if (!meta.is_vip) {
@@ -811,6 +850,15 @@ export class RoomRelay extends DurableObject {
     if (att.role === 'host' && msg._sys === 'END_MATCH') {
       this._match = null;
       this._persistMatch();
+      this._setHostState(null);
+      return;
+    }
+    if (msg.type === 'HOST_STATE') {
+      // Secret game state: stored for a future host, never relayed to anyone else
+      const data = msg.data;
+      if (att.role === 'host' && (data?.kind === 'spy' || data?.kind === 'taboo') && data.state) {
+        this._setHostState({ kind: data.kind, state: data.state, elapsedMs: Number(data.elapsedMs) || 0, at: Date.now() });
+      }
       return;
     }
 
@@ -953,6 +1001,7 @@ export class RoomRelay extends DurableObject {
 
     // --- Layer 1: Authoritative Match Lifecycle inside Durable Object ---
     if (type === 'START_MATCH' && att.role === 'host') {
+      this._setHostState(null);
       this._match = initServerMatch(data);
       this._match.matchId = randomSessionHex(8);
       this._persistMatch();
@@ -1239,7 +1288,7 @@ export class RoomRelay extends DurableObject {
     }
 
     // Hand leadership over if the host vanished during a running match (never in VIP rooms)
-    if ((m?.active || m?.finished) && !meta.is_vip) {
+    if ((m?.active || m?.finished || this._hostState) && !meta.is_vip) {
       const host = this._getActiveHostSocket();
       if (host && !(Number(meta.host_lost_at) > 0)) {
         // A phone that went to sleep keeps its socket open but stops pinging

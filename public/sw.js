@@ -3,7 +3,7 @@
 // Does NOT forcefully hijack open gameplay tabs on update — players finish active matches cleanly.
 
 const SCOPE_KEY = self.registration.scope.includes('/staging') ? 'staging' : 'prod';
-const CACHE_NAME = `shillatna-pwa-${SCOPE_KEY}-v13`;
+const CACHE_NAME = `shillatna-pwa-${SCOPE_KEY}-v14`;
 const STATIC_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -30,6 +30,21 @@ self.addEventListener('activate', (event) => {
       )
       .then(() => self.clients.claim())
   );
+});
+
+// The page lists files to keep for offline play
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'PRECACHE' || !Array.isArray(event.data.urls)) return;
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const results = await Promise.allSettled(
+      event.data.urls
+        .filter((u) => new URL(u).origin === self.location.origin)
+        .map(async (u) => { if (!(await cache.match(u))) await cache.add(u); })
+    );
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    event.ports[0]?.postMessage({ ok: failed === 0, failed });
+  })());
 });
 
 self.addEventListener('fetch', (event) => {

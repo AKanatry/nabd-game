@@ -40,6 +40,10 @@ export async function rotateVipTokenServer(token) {
   return postJson('/api/vip/rotate', { token });
 }
 
+export async function reportQuestionServer(report) {
+  return postJson('/api/report', report);
+}
+
 export async function fetchAuditLogServer(hostToken, limit = 50) {
   return postJson('/api/admin/audit', { hostToken, limit });
 }

@@ -208,6 +208,17 @@ export default {
         return jsonResp({ error: 'طلب غير صالح' }, 400, origin);
       }
 
+      // Players flag wrong questions; the owner reads them through /api/admin/reports
+      if (url.pathname === '/api/report') {
+        const rl = await hitRateLimit(env, 'report', ipHash, 20, 600);
+        if (rl.blocked) return jsonResp({ error: 'أرسلت بلاغات كثيرة — حاول لاحقاً' }, 429, origin);
+        const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, max);
+        const report = { id: clean(body.id, 64), text: clean(body.text, 260), answer: clean(body.answer, 140) };
+        if (!report.id || !report.text) return jsonResp({ error: 'بلاغ غير صالح' }, 400, origin);
+        await env.ROOM_RELAY.getByName('question-reports').addReport(report);
+        return jsonResp({ ok: true }, 200, origin);
+      }
+
       // 1) POST /api/vip/auth — Constant-time passcode + Atomic DO Rate Limit + Short-Lived Rotating Token + Versioned Deck
       if (url.pathname === '/api/vip/auth') {
         const rawPass = String(body.passcode || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -379,7 +390,7 @@ export default {
       }
 
       // 5) POST /api/admin/audit — Owner-only read of persistent SQLite Durable Object Audit Log
-      if (url.pathname === '/api/admin/audit') {
+      if (url.pathname === '/api/admin/audit' || url.pathname === '/api/admin/reports') {
         const rl = await hitRateLimit(env, 'admin_audit', ipHash, 20, 300);
         if (rl.blocked) return jsonResp({ error: 'محاولات كثيرة جداً' }, 429, origin);
 
@@ -394,7 +405,9 @@ export default {
         if (invData.activeHostJti && verified.jti !== invData.activeHostJti) {
           return jsonResp({ error: 'الرمز مُبطَل' }, 401, origin);
         }
-        const entries = await readSecurityAudit(env, body.limit || 50);
+        const entries = url.pathname === '/api/admin/reports'
+          ? await env.ROOM_RELAY.getByName('question-reports').listReports(body.limit || 100)
+          : await readSecurityAudit(env, body.limit || 50);
         return jsonResp({ ok: true, entries }, 200, origin);
       }
 

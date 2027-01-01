@@ -2311,3 +2311,46 @@
 .app-shell.is-home-shell > .screen {
   animation: none;
 }
+
+/* Touch targets: every tappable control is at least 44px on touch devices */
+@media (pointer: coarse), (max-width: 768px) {
+  .btn-sm, .bc-count-pill, .bc-icon-btn, .icon-btn { min-height: 44px; }
+  .bc-icon-btn, .icon-btn, .bc-count-pill { min-width: 44px; }
+}
+.bc-qr { width: min(220px, 70vw); height: auto; align-self: center; margin: 4px auto; border-radius: 10px; display: block; }
+.bc-reconnect-banner {
+  position: sticky; top: 0; z-index: 60; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 14px; margin-bottom: 8px; border-radius: 10px; background: #b45309; color: #fff; font-weight: 800; font-size: 0.86rem;
+}
+
+/* Daylight contrast: the sticky footer stays dark, so its quiet buttons need light text */
+[data-theme="daylight"] .bc-sticky-footer .btn-ghost,
+[data-theme="daylight"] .bc-sticky-footer .btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f3f5fa;
+}
+[data-theme="daylight"] .leaderboard-row.is-first {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.24), rgba(245, 158, 11, 0.08));
+}
+/* Player and difficulty colours are tuned for dark themes; darken them on paper */
+[data-theme="daylight"] .leaderboard-row,
+[data-theme="daylight"] .leaderboard-row strong { color: var(--text-primary); }
+[data-theme="daylight"] #app strong[style^="font-size:0.84rem;color:"] { filter: brightness(0.62); }
+[data-theme="daylight"] .pill.is-diff-easy { color: #047857; }
+[data-theme="daylight"] .pill.is-diff-medium { color: #92400e; }
+[data-theme="daylight"] .reveal-player-card.is-win { background: var(--status-success-soft); }
+[data-theme="daylight"] .option-btn.is-correct { color: #047857; }
+[data-theme="daylight"] .option-btn.is-wrong { color: #b91c1c; }
+
+/* Gentle entrances; in-place updates keep nodes, so these run once per new screen */
+@media (prefers-reduced-motion: no-preference) {
+  .options-grid .option-btn:not(.is-eliminated) { animation: bcCardRise 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .options-grid .option-btn:nth-child(2) { animation-delay: 40ms; }
+  .options-grid .option-btn:nth-child(3) { animation-delay: 80ms; }
+  .options-grid .option-btn:nth-child(4) { animation-delay: 120ms; }
+  .bc-qr, .bc-reconnect-banner { animation: bcCardRise 220ms ease-out backwards; }
+}
+[data-reduced-motion="true"] .options-grid .option-btn,
+[data-reduced-motion="true"] .bc-qr,
+[data-reduced-motion="true"] .bc-reconnect-banner { animation: none; }

@@ -240,7 +240,7 @@ export function renderSpyPlay(state) {
       return `
         <section class="screen" aria-label="كشف البطاقة السرية">
           <div class="row-between" style="margin-bottom:-4px">
-            <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="brand-home" title="خروج من اللعبة">
               ${icon('arrowLeft', 13)} <span>خروج</span>
             </button>
             <span class="pill is-crimson tabular">${spy.revealIdx + 1} / ${state.players.length}</span>
@@ -295,7 +295,7 @@ export function renderSpyPlay(state) {
         <div class="panel bc-console-panel stack-md">
           <div class="row-between">
             <div style="display:flex;align-items:center;gap:7px">
-              <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="brand-home" title="خروج من اللعبة">
                 ${icon('arrowLeft', 13)} <span>خروج</span>
               </button>
               <span class="pill is-crimson">${icon('eye', 14)} <span>التصنيف: ${escapeHtml(spy.categoryLabel)}</span></span>
@@ -364,7 +364,7 @@ export function renderSpyPlay(state) {
         <div class="panel bc-console-panel stack-md">
           <div class="row-between">
             <div style="display:flex;align-items:center;gap:7px">
-              <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من اللعبة">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="brand-home" title="خروج من اللعبة">
                 ${icon('arrowLeft', 13)} <span>خروج</span>
               </button>
               <span class="pill is-crimson">${icon('target', 14)} <span>صوّت: مين الجاسوس؟</span></span>
@@ -435,6 +435,9 @@ export function renderSpyPlay(state) {
               </button>
             `).join('')}
           </div>
+          ${!canGuess && state.role === 'host' ? `
+            <button type="button" class="btn btn-ghost btn-sm" style="align-self:center" data-action="spy-skip-guess">تخطّي التخمين (الجاسوس غير متصل)</button>
+          ` : ''}
         </div>
       </section>
     `;

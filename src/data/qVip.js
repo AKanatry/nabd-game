@@ -5,12 +5,12 @@ import { shuffle } from './categories.js';
 // and delivered ONLY after server-side passcode authentication!
 
 export const VIP_ART_MAP = {
-  candle: { src: './vip-art/candle.jpg', mood: 'اعتراف دافئ' },
-  key: { src: './vip-art/key.jpg', mood: 'سرّ مغلق' },
-  rain: { src: './vip-art/rain.jpg', mood: 'سهرة منتصف الليل' },
-  silhouettes: { src: './vip-art/silhouettes.jpg', mood: 'كيمياء وقرب' },
-  flame: { src: './vip-art/flame.jpg', mood: 'جرأة وتحدي' },
-  mask: { src: './vip-art/mask.jpg', mood: 'صراحة' },
+  candle: { src: './vip-art/candle.webp', mood: 'اعتراف دافئ' },
+  key: { src: './vip-art/key.webp', mood: 'سرّ مغلق' },
+  rain: { src: './vip-art/rain.webp', mood: 'سهرة منتصف الليل' },
+  silhouettes: { src: './vip-art/silhouettes.webp', mood: 'كيمياء وقرب' },
+  flame: { src: './vip-art/flame.webp', mood: 'جرأة وتحدي' },
+  mask: { src: './vip-art/mask.webp', mood: 'صراحة' },
 };
 
 export const VIP_VIBES = [

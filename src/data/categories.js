@@ -53,7 +53,6 @@ export const WILDCARDS = {
 };
 
 let megaBankQuestions = [];
-let megaBankPromise = null;
 let cachedPool = null;
 
 function normalizeArabicKey(str) {
@@ -88,35 +87,41 @@ export function shuffleOptionsSmart(options) {
   return [...shuffle(normal), ...pinned];
 }
 
-// Lazy-load 17,000+ verified Arabic questions asynchronously without slowing first paint
-export function loadMegaBank(onLoaded) {
-  if (megaBankQuestions.length > 0) return Promise.resolve(megaBankQuestions.length);
-  if (megaBankPromise) return megaBankPromise;
-  megaBankPromise = fetch(`./data/mega-bank.json?v=${encodeURIComponent(DATA_VERSION)}`)
-    .then((r) => (r.ok ? r.json() : []))
-    .then((tuples) => {
-      if (Array.isArray(tuples) && tuples.length > 0) {
-        megaBankQuestions = tuples.map(([id, cat, text, answer, distractors, diff]) => ({
+// The large Arabic bank is split per category and fetched only when a match needs it
+export const BANK_PARTS = ['figures', 'geography', 'history', 'politics', 'religion', 'riddles', 'science', 'series', 'social', 'sports'];
+
+export function bankPartUrl(cat) {
+  return `./data/mega/${cat}.json?v=${encodeURIComponent(DATA_VERSION)}`;
+}
+
+const partPromises = new Map();
+
+function loadBankPart(cat) {
+  if (!partPromises.has(cat)) {
+    partPromises.set(cat, fetch(bankPartUrl(cat))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('bank'))))
+      .then((tuples) => {
+        megaBankQuestions = megaBankQuestions.concat(tuples.map(([id, qCat, text, answer, distractors, diff]) => ({
           id,
-          cat,
+          cat: qCat,
           type: 'trivia',
           text,
           answer,
           options: [answer, ...distractors],
           diff: diff === 'easy' || diff === 'hard' ? diff : 'medium',
-        }));
-        cachedPool = null; // Rebuild cache once with mega bank included
-        if (typeof onLoaded === 'function') onLoaded(megaBankQuestions.length);
-        return megaBankQuestions.length;
-      }
-      megaBankPromise = null;
-      return 0;
-    })
-    .catch(() => {
-      megaBankPromise = null;
-      return 0;
-    });
-  return megaBankPromise;
+        })));
+        cachedPool = null;
+      })
+      .catch(() => { partPromises.delete(cat); }));
+  }
+  return partPromises.get(cat);
+}
+
+export function loadMegaBank(selectedCats = ['all']) {
+  const wanted = !selectedCats?.length || selectedCats.includes('all')
+    ? BANK_PARTS
+    : BANK_PARTS.filter((cat) => selectedCats.includes(cat));
+  return Promise.all(wanted.map(loadBankPart)).then(() => megaBankQuestions.length);
 }
 
 function inferStaticDifficulty(q) {

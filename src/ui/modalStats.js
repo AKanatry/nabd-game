@@ -5,10 +5,11 @@ import { loadDailyState } from '../engine/dailyChallenge.js';
 import { CAT_MAP } from '../data/categories.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { icon } from './icons.js';
+import { renderGroupTab, renderPacksTab } from './modalExtras.js';
 import { escapeHtml } from './effects.js';
 
 export function renderSettingsModal(state) {
-  const tab = state.settingsTab === 'stats' ? 'stats' : 'theme';
+  const tab = ['stats', 'group', 'packs'].includes(state.settingsTab) ? state.settingsTab : 'theme';
   const active = state.activeTheme || 'obsidian';
   const stats = loadPlayerStats();
   const daily = loadDailyState();
@@ -38,11 +39,13 @@ export function renderSettingsModal(state) {
             ${icon('palette', 15)} <span>المظهر والثيم</span>
           </button>
           <button type="button" class="segmented-btn ${tab === 'stats' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="stats">
-            ${icon('chart', 15)} <span>إحصائياتك ورتبتك</span>
+            ${icon('chart', 15)} <span>إحصائياتك</span>
           </button>
+          <button type="button" class="segmented-btn ${tab === 'group' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="group"><span>الشلة</span></button>
+          <button type="button" class="segmented-btn ${tab === 'packs' ? 'is-active' : ''}" data-action="set-settings-tab" data-tab="packs"><span>حزمي</span></button>
         </div>
 
-        ${tab === 'theme' ? `
+        ${tab === 'group' ? renderGroupTab() : tab === 'packs' ? renderPacksTab(state) : tab === 'theme' ? `
           <div class="stack-sm">
             ${THEMES.map((t) => {
               const selected = active === t.id;
@@ -62,6 +65,9 @@ export function renderSettingsModal(state) {
           </div>
 
           <div class="row-between" style="padding-top:4px;border-top:1px solid var(--border-subtle)">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="offline-download">
+              <span>تحميل للعب بدون إنترنت</span>
+            </button>
             ${seenCount > 0 ? `
               <button type="button" class="btn btn-ghost btn-sm" data-action="reset-memory">
                 ${icon('refresh', 14)} <span>تصفير سجل الأسئلة (${seenCount})</span>

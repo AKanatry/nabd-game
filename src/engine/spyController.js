@@ -320,6 +320,19 @@ export function spyGuessWord(guesserId, word) {
     ? 'كشفوه لكن الجاسوس خمّن الكلمة السرية وخطف الفوز!'
     : `كفو يا شلة! الجاسوس خمّن «${word}» وطلعت غلط — فازت الشلة!`;
 
+  finishSpyGuess(winner, resultHeadline);
+}
+
+// The leader can close the round when the caught spy has dropped and cannot guess
+export function spySkipGuess() {
+  const s = gameStore.state;
+  if (s.spyState?.phase !== 'spy_guess' || s.role !== 'host') return;
+  finishSpyGuess('crew', 'الجاسوس ما خمّن الكلمة — فازت الشلة!');
+}
+
+function finishSpyGuess(winner, resultHeadline) {
+  const s = gameStore.state;
+  const spy = s.spyState;
   gameStore.setState({
     spyState: {
       ...spy,

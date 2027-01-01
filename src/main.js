@@ -1,3 +1,9 @@
+import { renderView } from './ui/morph.js';
+import * as settingsActions from './actions/settingsActions.js';
+import * as partyActions from './actions/partyActions.js';
+import * as tabooActions from './actions/tabooActions.js';
+import * as vipActions from './actions/vipActions.js';
+import * as spyActions from './actions/spyActions.js';
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/components.css';
@@ -12,12 +18,14 @@ import { bindRoomHandlers, syncLobbyToAllGuests } from './engine/roomHandlers.js
 import { authenticateVipServer, verifyVipGuestInviteServer, revokeVipInviteServer, rotateVipTokenServer } from './engine/vipClient.js';
 import { setServerVipDeck, getServerVipDeck, clearServerVipDeck, VIP_ART_MAP } from './data/qVip.js';
 import { setServerCompatBank, getServerCompatBank } from './data/qVipCompat.js';
+import { loadPacks, savePack, decodePack } from './engine/userPacks.js';
+import { startHostBackup } from './engine/hostBackup.js';
+import { cacheAppShell, downloadForOffline } from './engine/offline.js';
 import { saveRoomSession, loadRoomSession, clearRoomSession } from './engine/roomSession.js';
-import { sessionMemory } from './engine/sessionMemory.js';
 import { loadMegaBank } from './data/categories.js';
 import { loadEnglishBank } from './data/qEnglish.js';
 import { VIP_WHEEL_SEGMENTS, pickWheelPrompt, setServerWheelPrompts, getServerWheelPrompts } from './data/qVipWheel.js';
-import { initTheme, applyTheme } from './engine/themeManager.js';
+import { initTheme } from './engine/themeManager.js';
 import { buildDailyShareText, getTodayDailyResult, loadDailyState } from './engine/dailyChallenge.js';
 import { soundFx } from './engine/soundFx.js';
 import { icon } from './ui/icons.js';
@@ -31,28 +39,8 @@ import { renderVipWheelModal } from './ui/screenVipTools.js';
 import { mountKineticCarousel, unmountKineticCarousel, playLobbyEntrance } from './ui/kineticCarousel.js';
 import { animateSegmentedThumbs, popBoardingPassCodeTiles } from './ui/consoleUi.js';
 import { generateAndShareWinnerCard } from './ui/shareCard.js';
-import {
-  startTabooMatch,
-  beginTabooTurn,
-  recordTabooAction,
-  nextTabooTurn,
-  startTabooTimer,
-  stopTabooTimer,
-  syncTabooToGuest,
-  handleTabooPlayerLeave,
-} from './engine/tabooController.js';
-import {
-  startSpyTimer,
-  stopSpyTimer,
-  startLocalSpyRound,
-  startOnlineSpyRound,
-  spyStartVote,
-  spyCastVote,
-  spyFinishVote,
-  spyGuessWord,
-  handleSpyPlayerLeave,
-  recordSpyOutcome,
-} from './engine/spyController.js';
+import { recordTabooAction, startTabooTimer, stopTabooTimer, syncTabooToGuest, handleTabooPlayerLeave } from './engine/tabooController.js';
+import { startSpyTimer, stopSpyTimer, spyCastVote, spyGuessWord, handleSpyPlayerLeave, recordSpyOutcome } from './engine/spyController.js';
 
 initTheme();
 
@@ -66,7 +54,7 @@ let vipWheelDoneId = null;
 let vipGuestToken = '';
 let lastLocalReactionAt = 0;
 let lastBuzzTimeoutSentDeadline = 0;
-let actionLock = false;
+const lock = { busy: false };
 let deferredInstallPrompt = null;
 
 const RESET_MODE_FLAGS = {
@@ -133,6 +121,9 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').then((reg) => {
       reg.update().catch(() => {});
+      cacheAppShell();
+      // An installed app is expected to work offline, so fetch every question bank in the background
+      if (window.matchMedia('(display-mode: standalone)').matches) setTimeout(downloadForOffline, 8000);
     }).catch(() => {});
   });
 }
@@ -334,6 +325,7 @@ bindRoomHandlers({
   onHostSpyGuess: spyGuessWord,
   onHostSpyLeave: handleSpyPlayerLeave,
   onSpyResult: recordSpyOutcome,
+  onHostStateRestore: restoreHostState,
   onGuestSpyTimerStart: startSpyTimer,
   onSpyTimerStop: stopSpyTimer,
   onHostTabooAction: recordTabooAction,
@@ -346,7 +338,7 @@ bindRoomHandlers({
 let lastRenderedScreen = '';
 function render() {
   // Preserve typed text & focus across re-renders (e.g. another player adds a question while you are writing)
-  const drafts = ['open-answer-input', 'custom-q-input', 'vip-custom-q-input']
+  const drafts = ['open-answer-input', 'custom-q-input', 'vip-custom-q-input', 'pack-name', 'pack-q-text', 'pack-q-answer', 'pack-q-w1', 'pack-q-w2', 'pack-q-w3']
     .map((id) => document.getElementById(id))
     .filter(Boolean)
     .map((el) => ({
@@ -369,7 +361,13 @@ function render() {
 
   const showUnifiedSettings = s.showSettingsModal || s.showThemeModal || s.showStatsModal;
 
-  appEl.innerHTML = `
+  // The home screen is rebuilt every time because the carousel binds listeners to its nodes
+  const viewKey = s.screen === 'home' ? '' : [
+    s.screen, s.playMode, s.currentIndex, s.phase, s.localTurnIndex,
+    s.spyState?.phase, s.tabooState?.phase, s.tabooState?.cardIndex,
+  ].join('|');
+
+  renderView(appEl, `
     <header class="bc-topbar">
       <button type="button" class="bc-brand" data-action="brand-home" aria-label="سهرة الشلة — الرئيسية">
         <span class="bc-live-pip" aria-hidden="true"></span>
@@ -431,10 +429,16 @@ function render() {
         >${icon('settings', 19)}</button>
       </div>
     </header>
+    ${s.reconnecting && s.playMode === 'online' && s.screen !== 'home' ? `
+      <div class="bc-reconnect-banner" role="alert">
+        ${icon('wifiOff', 16)}
+        <span>انقطع الاتصال — جارٍ إعادة الاتصال...</span>
+      </div>
+    ` : ''}
     ${bodyHtml}
     ${showUnifiedSettings ? renderSettingsModal(s) : ''}
     ${s.showVipWheel && s.screen === 'play' ? renderVipWheelModal(s) : ''}
-  `;
+  `, viewKey);
 
   if (s.screen === 'home') {
     mountKineticCarousel({
@@ -467,6 +471,29 @@ function render() {
 }
 
 gameStore.subscribe(render);
+startHostBackup();
+
+// This device just inherited leadership of a Spy/Taboo round: rebuild the host-side state
+function restoreHostState({ kind, state, elapsedMs, removedPlayerId }) {
+  const s = gameStore.state;
+  if (s.role !== 'host' || !state) return;
+  const startedAt = Date.now() - (Number(elapsedMs) || 0);
+  if (kind === 'spy') {
+    const iAmSpy = (state.spyIds || []).includes(s.myId);
+    gameStore.setState({
+      screen: 'play',
+      isSpy: true,
+      spyState: { ...state, startedAt, myIsSpy: iAmSpy, myWord: iAmSpy ? '' : state.secretWord, cardVisible: false },
+    });
+    if (removedPlayerId) handleSpyPlayerLeave(removedPlayerId);
+    if (gameStore.state.spyState?.phase === 'discuss') startSpyTimer();
+    return;
+  }
+  gameStore.setState({ screen: 'play', isTaboo: true, tabooState: { ...state, turnStartedAt: startedAt } });
+  if (removedPlayerId) handleTabooPlayerLeave(removedPlayerId);
+  if (gameStore.state.tabooState?.phase === 'turn') startTabooTimer();
+  for (const p of gameStore.state.players) if (p.id !== s.myId) syncTabooToGuest(p.id, false);
+}
 
 // ---------------- Survive page refresh ----------------
 const SESSION_STATE_KEYS = [
@@ -687,6 +714,26 @@ appEl.addEventListener('submit', (e) => {
     return;
   }
 
+  if (form.dataset.form === 'new-pack') {
+    const created = savePack({ name: form.querySelector('#pack-name')?.value, questions: [] });
+    if (!created) { showToast('وصلت للحد الأقصى من الحزم', 'error'); return; }
+    gameStore.setState({ editingPackId: created.id });
+    return;
+  }
+
+  if (form.dataset.form === 'pack-question') {
+    const pack = loadPacks().find((p) => p.id === gameStore.state.editingPackId);
+    if (!pack) return;
+    const val = (id) => (form.querySelector(id)?.value || '').trim();
+    const question = { text: val('#pack-q-text'), answer: val('#pack-q-answer'), wrong: ['#pack-q-w1', '#pack-q-w2', '#pack-q-w3'].map(val).filter(Boolean) };
+    const before = pack.questions.length;
+    const saved = savePack({ ...pack, questions: [...pack.questions, question] });
+    if (!saved || saved.questions.length === before) { showToast('تأكد أن الإجابة الصحيحة مختلفة عن الخاطئة، وأن الحزمة غير ممتلئة', 'error'); return; }
+    form.reset();
+    gameStore.setState({});
+    return;
+  }
+
   if (form.dataset.form === 'vip-custom-q') {
     const inputEl = form.querySelector('#vip-custom-q-input');
     const text = (inputEl?.value || '').trim().slice(0, 140);
@@ -735,39 +782,22 @@ appEl.addEventListener('submit', (e) => {
   }
 });
 
+const ACTION_MODULES = [settingsActions, partyActions, tabooActions, vipActions, spyActions];
+const actionContext = { RESET_MODE_FLAGS, clearVipWheelTimers, copyText, createOnlineRoom, getVipGuestInviteUrl, handleSpinVipWheel, lock, render, startTimer };
+
 appEl.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
   const action = btn.dataset.action;
   const s = gameStore.state;
 
-  if (action === 'toggle-mute') {
-    soundFx.toggleMute();
-    render();
-  } else if (action === 'open-settings-modal') {
-    soundFx.tap();
-    gameStore.setState({ showSettingsModal: true, settingsTab: 'theme' });
-  } else if (action === 'close-settings-modal' || (action === 'close-settings-modal-bg' && e.target === btn)) {
-    gameStore.setState({ showSettingsModal: false, showThemeModal: false, showStatsModal: false });
-  } else if (action === 'set-settings-tab') {
-    soundFx.tap();
-    gameStore.setState({ settingsTab: btn.dataset.tab === 'stats' ? 'stats' : 'theme' });
-  } else if (action === 'open-theme-modal') {
-    soundFx.tap();
-    gameStore.setState({ showSettingsModal: true, settingsTab: 'theme' });
-  } else if (action === 'close-theme-modal' || (action === 'close-theme-modal-bg' && e.target === btn)) {
-    gameStore.setState({ showSettingsModal: false, showThemeModal: false });
-  } else if (action === 'select-theme') {
-    soundFx.pop();
-    const chosen = applyTheme(btn.dataset.theme);
-    gameStore.setState({ activeTheme: chosen });
-    showToast('تم تغيير مظهر شلتنا بنجاح', 'gold');
-  } else if (action === 'open-stats-modal') {
-    soundFx.tap();
-    gameStore.setState({ showSettingsModal: true, settingsTab: 'stats' });
-  } else if (action === 'close-stats-modal' || (action === 'close-stats-modal-bg' && e.target === btn)) {
-    gameStore.setState({ showSettingsModal: false, showStatsModal: false });
-  } else if (action === 'open-daily-modal') {
+  const actionModule = ACTION_MODULES.find((m) => m.actions.has(action));
+  if (actionModule) {
+    await actionModule.handle({ action, btn, e, s }, actionContext);
+    return;
+  }
+
+  if (action === 'open-daily-modal') {
     soundFx.tap();
     gameStore.setState({ showDailyModal: true, errorMsg: '' });
   } else if (action === 'close-daily-modal' || (action === 'close-daily-modal-bg' && e.target === btn)) {
@@ -799,95 +829,6 @@ appEl.addEventListener('click', async (e) => {
       const ds = loadDailyState();
       await copyText(buildDailyShareText(entry, ds.currentStreak || 1), 'تم نسخ نتيجة تحدي اليوم — الصقها في واتساب! 🔥');
     }
-  } else if (action === 'open-ml-gate') {
-    soundFx.tap();
-    gameStore.setState({ showMostLikelyGate: true, errorMsg: '' });
-  } else if (action === 'close-ml-gate' || (action === 'close-ml-gate-bg' && e.target === btn)) {
-    gameStore.setState({ showMostLikelyGate: false });
-  } else if (action === 'set-ml-gate-mode') {
-    soundFx.tap();
-    gameStore.setState({ mlGateMode: btn.dataset.mode });
-  } else if (action === 'select-ml-cat') {
-    soundFx.tap();
-    gameStore.setState({ mostLikelyCat: btn.dataset.cat });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'start-ml-local') {
-    soundFx.joined();
-    const count = Math.max(2, s.localPlayerCount || 3);
-    const players = Array.from({ length: count }, (_, i) =>
-      makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
-    );
-    gameStore.setState({
-      isMostLikely: true,
-      isDaily: false,
-      isTaboo: false,
-      isSpy: false,
-      isKids: false,
-      isEnglish: false,
-      isVip: false,
-      gameMode: 'classic',
-      showMostLikelyGate: false,
-      players,
-      playMode: 'local',
-      role: 'host',
-      myId: players[0].id,
-    });
-    gameStore.startMatch();
-    startTimer();
-  } else if (action === 'create-ml-online') {
-    await createOnlineRoom({ isMostLikely: true });
-  } else if (action === 'open-taboo-gate') {
-    soundFx.tap();
-    gameStore.setState({ showTabooGate: true, errorMsg: '' });
-  } else if (action === 'close-taboo-gate' || (action === 'close-taboo-gate-bg' && e.target === btn)) {
-    gameStore.setState({ showTabooGate: false });
-  } else if (action === 'set-taboo-gate-mode') {
-    soundFx.tap();
-    gameStore.setState({ tabooGateMode: btn.dataset.mode });
-  } else if (action === 'select-taboo-cat') {
-    soundFx.tap();
-    gameStore.setState({ tabooCat: btn.dataset.cat });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'select-taboo-duration') {
-    soundFx.tap();
-    gameStore.setState({ tabooDurationSec: Number(btn.dataset.seconds) || 60 });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'select-taboo-count') {
-    soundFx.tap();
-    const raw = Number(btn.dataset.count) || 4;
-    const even = [2, 4, 6, 8].includes(raw) ? raw : 4;
-    gameStore.setState({ tabooPlayerCount: even });
-  } else if (action === 'start-taboo-local') {
-    const rawCount = s.tabooPlayerCount || 4;
-    const count = [2, 4, 6, 8].includes(rawCount) ? rawCount : 4;
-    const players = Array.from({ length: count }, (_, i) =>
-      makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
-    );
-    gameStore.setState({
-      isTaboo: true,
-      isMostLikely: false,
-      isDaily: false,
-      isSpy: false,
-      isKids: false,
-      isEnglish: false,
-      isVip: false,
-      showTabooGate: false,
-      players,
-      playMode: 'local',
-      role: 'host',
-      myId: players[0].id,
-    });
-    startTabooMatch();
-  } else if (action === 'create-taboo-online') {
-    await createOnlineRoom({ isTaboo: true });
-  } else if (action === 'start-taboo-online' || action === 'taboo-replay') {
-    startTabooMatch();
-  } else if (action === 'taboo-begin-turn') {
-    beginTabooTurn();
-  } else if (action === 'taboo-act') {
-    recordTabooAction(btn.dataset.kind);
-  } else if (action === 'taboo-next-turn') {
-    nextTabooTurn();
   } else if (action === 'buzz-claim') {
     const pid = btn.dataset.player || s.myId;
     if (s.playMode === 'online') {
@@ -910,6 +851,9 @@ appEl.addEventListener('click', async (e) => {
         showToast('إجابة خاطئة (-50)! الجرس مفتوح للبقية 🔔', 'error');
       }
     }
+  } else if (action === 'toggle-qr') {
+    soundFx.tap();
+    gameStore.setState({ showQr: !s.showQr });
   } else if (action === 'toggle-room-lock') {
     if (s.role !== 'host' || s.playMode !== 'online') return;
     soundFx.tap();
@@ -921,27 +865,6 @@ appEl.addEventListener('click', async (e) => {
     if (!targetId) return;
     soundFx.pop();
     peerRoom.sendToServer('TRANSFER_HOST', { targetId });
-  } else if (action === 'select-vip-mode') {
-    soundFx.tap();
-    const mode = btn.dataset.mode === 'compat' ? 'compat' : 'classic';
-    gameStore.setState({ vipMode: mode });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'remove-vip-custom-q') {
-    const idx = Number(btn.dataset.index);
-    const next = (s.vipCustomQuestions || []).filter((_, i) => i !== idx);
-    gameStore.setState({ vipCustomQuestions: next });
-    soundFx.tap();
-  } else if (action === 'open-vip-wheel') {
-    soundFx.tap();
-    gameStore.setState({ showVipWheel: true });
-  } else if (action === 'close-vip-wheel' || (action === 'close-vip-wheel-bg' && e.target === btn)) {
-    clearVipWheelTimers();
-    gameStore.setState({
-      showVipWheel: false,
-      vipWheelState: { ...(s.vipWheelState || {}), spinning: false },
-    });
-  } else if (action === 'spin-vip-wheel') {
-    handleSpinVipWheel();
   } else if (action === 'install-pwa') {
     if (deferredInstallPrompt) {
       deferredInstallPrompt.prompt();
@@ -976,7 +899,7 @@ appEl.addEventListener('click', async (e) => {
       else next.push(cat);
       if (next.length === 0) next = ['all'];
     }
-    gameStore.setState({ selectedCats: next });
+    gameStore.setState({ selectedCats: next, activePackId: '' });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
   } else if (action === 'select-game-mode') {
     soundFx.tap();
@@ -1021,85 +944,6 @@ appEl.addEventListener('click', async (e) => {
     const outcome = await generateAndShareWinnerCard(s, ranked, teamScores);
     if (outcome === 'downloaded') showToast('تم حفظ بطاقة الفوز كصورة — شاركها مع الشلة!', 'gold');
     else if (outcome === 'shared') showToast('تمت مشاركة بطاقة الفوز بنجاح!', 'gold');
-  } else if (action === 'open-spy-gate') {
-    soundFx.tap();
-    gameStore.setState({ showSpyGate: true, errorMsg: '' });
-  } else if (action === 'close-spy-gate' || (action === 'close-spy-gate-bg' && e.target === btn)) {
-    gameStore.setState({ showSpyGate: false });
-  } else if (action === 'set-spy-gate-mode') {
-    soundFx.tap();
-    gameStore.setState({ spyGateMode: btn.dataset.mode });
-  } else if (action === 'select-spy-cat') {
-    soundFx.tap();
-    gameStore.setState({ spyCat: btn.dataset.cat });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'select-spy-duration') {
-    soundFx.tap();
-    gameStore.setState({ spyDurationSec: Number(btn.dataset.seconds) || 180 });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'select-spy-count') {
-    soundFx.tap();
-    gameStore.setState({ spyPlayerCount: Number(btn.dataset.count) || 4 });
-  } else if (action === 'start-spy-local') {
-    soundFx.joined();
-    const count = Math.min(8, Math.max(3, s.spyPlayerCount || 4));
-    const players = Array.from({ length: count }, (_, i) =>
-      makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
-    );
-    gameStore.setState({
-      ...RESET_MODE_FLAGS,
-      isSpy: true,
-      gameMode: 'classic',
-      showSpyGate: false,
-      players,
-      playMode: 'local',
-      role: 'host',
-      myId: players[0].id,
-    });
-    startLocalSpyRound();
-  } else if (action === 'create-spy-room') {
-    await createOnlineRoom({ isSpy: true });
-  } else if (action === 'start-spy-online') {
-    soundFx.joined();
-    startOnlineSpyRound();
-  } else if (action === 'spy-show-card') {
-    soundFx.tap();
-    if (s.spyState) gameStore.setState({ spyState: { ...s.spyState, cardVisible: true } });
-  } else if (action === 'spy-next-card') {
-    soundFx.tap();
-    const spy = s.spyState;
-    if (!spy) return;
-    if (spy.revealIdx + 1 < s.players.length) {
-      gameStore.setState({ spyState: { ...spy, revealIdx: spy.revealIdx + 1, cardVisible: false } });
-    } else {
-      gameStore.setState({
-        spyState: {
-          ...spy,
-          phase: 'discuss',
-          cardVisible: false,
-          startedAt: Date.now(),
-          timeLeft: spy.durationSec || 180,
-        },
-      });
-      startSpyTimer();
-    }
-  } else if (action === 'spy-toggle-my-card') {
-    soundFx.tap();
-    if (s.spyState) gameStore.setState({ spyState: { ...s.spyState, cardVisible: !s.spyState.cardVisible } });
-  } else if (action === 'spy-start-vote') {
-    soundFx.pop();
-    spyStartVote();
-  } else if (action === 'spy-cast-vote') {
-    spyCastVote(s.myId, btn.dataset.target);
-  } else if (action === 'spy-finish-vote') {
-    soundFx.pop();
-    spyFinishVote();
-  } else if (action === 'spy-guess-word') {
-    spyGuessWord(s.myId, btn.dataset.word);
-  } else if (action === 'spy-rematch') {
-    soundFx.joined();
-    if (s.playMode === 'local') startLocalSpyRound();
-    else startOnlineSpyRound();
   } else if (action === 'select-difficulty') {
     soundFx.tap();
     const diff = ['all', 'easy', 'medium', 'hard'].includes(btn.dataset.difficulty) ? btn.dataset.difficulty : 'all';
@@ -1115,11 +959,6 @@ appEl.addEventListener('click', async (e) => {
     soundFx.tap();
     gameStore.setState({ roundCount: Number(btn.dataset.rounds) });
     if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'reset-memory') {
-    soundFx.tap();
-    sessionMemory.reset();
-    showToast('تم تصفير سجل الأسئلة — كل البنوك مفتوحة من جديد!', 'gold');
-    render();
   } else if (action === 'create-room') {
     await createOnlineRoom();
   } else if (action === 'join-room') {
@@ -1144,6 +983,7 @@ appEl.addEventListener('click', async (e) => {
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'start-local') {
     soundFx.joined();
+    await Promise.race([loadMegaBank(s.selectedCats), new Promise((resolve) => setTimeout(resolve, 5000))]);
     const count = Math.max(2, s.localPlayerCount || 2);
     const players = Array.from({ length: count }, (_, i) =>
       makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
@@ -1165,91 +1005,13 @@ appEl.addEventListener('click', async (e) => {
     });
     gameStore.startMatch();
     startTimer();
-  } else if (action === 'open-kids-gate') {
-    soundFx.tap();
-    // Keep Kids defaults gentle so adult difficulty/timer from Home never ambush Kids mode
-    gameStore.setState({ showKidsGate: true, difficulty: 'all', customTimerSec: 0, errorMsg: '' });
-  } else if (action === 'close-kids-gate' || (action === 'close-kids-gate-bg' && e.target === btn)) {
-    gameStore.setState({ showKidsGate: false });
-  } else if (action === 'set-kids-gate-mode') {
-    soundFx.tap();
-    gameStore.setState({ kidsGateMode: btn.dataset.mode });
-  } else if (action === 'select-kids-cat') {
-    soundFx.tap();
-    gameStore.setState({ kidsCat: btn.dataset.cat });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'select-kids-count') {
-    soundFx.tap();
-    gameStore.setState({ kidsPlayerCount: Math.min(4, Math.max(1, Number(btn.dataset.count) || 1)) });
-  } else if (action === 'start-kids-local') {
-    soundFx.joined();
-    const count = Math.min(4, Math.max(1, s.kidsPlayerCount || 1));
-    const players = Array.from({ length: count }, (_, i) =>
-      makePlayer(`local-${i}`, s.localNames[i] || `بطل ${i + 1}`, i, i === 0)
-    );
-    gameStore.setState({
-      ...RESET_MODE_FLAGS,
-      isKids: true,
-      gameMode: 'classic',
-      showKidsGate: false,
-      players,
-      playMode: 'local',
-      role: 'host',
-      myId: players[0].id,
-    });
-    gameStore.startMatch();
-    startTimer();
-  } else if (action === 'create-kids-room') {
-    await createOnlineRoom({ isKids: true });
-  } else if (action === 'open-eng-gate') {
-    soundFx.tap();
-    loadEnglishBank(); // Start lazy-loading 15,276 English MCQs immediately while user picks options!
-    gameStore.setState({ showEnglishGate: true, errorMsg: '' });
-  } else if (action === 'close-eng-gate' || (action === 'close-eng-gate-bg' && e.target === btn)) {
-    gameStore.setState({ showEnglishGate: false });
-  } else if (action === 'set-eng-gate-mode') {
-    soundFx.tap();
-    gameStore.setState({ engGateMode: btn.dataset.mode });
-  } else if (action === 'select-eng-cat') {
-    soundFx.tap();
-    gameStore.setState({ engCat: btn.dataset.cat });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'start-eng-local') {
-    if (actionLock) return;
-    actionLock = true;
-    soundFx.joined();
-    try {
-      await loadEnglishBank();
-      const cur = gameStore.state;
-      if (cur.screen !== 'home' || !cur.showEnglishGate) return;
-      const count = Math.min(4, Math.max(1, cur.localPlayerCount || 1));
-      const players = Array.from({ length: count }, (_, i) =>
-        makePlayer(`local-${i}`, cur.localNames[i] || `Player ${i + 1}`, i, i === 0)
-      );
-      gameStore.setState({
-        ...RESET_MODE_FLAGS,
-        isEnglish: true,
-        gameMode: 'classic',
-        showEnglishGate: false,
-        players,
-        playMode: 'local',
-        role: 'host',
-        myId: players[0].id,
-      });
-      gameStore.startMatch();
-      startTimer();
-    } finally {
-      actionLock = false;
-    }
-  } else if (action === 'create-eng-room') {
-    loadEnglishBank();
-    await createOnlineRoom({ isEnglish: true });
   } else if (action === 'start-online' || action === 'rematch') {
-    if (actionLock) return;
-    actionLock = true;
+    if (lock.busy) return;
+    lock.busy = true;
     soundFx.joined();
     try {
       if (s.isEnglish) await loadEnglishBank();
+      await ensureQuestionBank();
       const cur = gameStore.state;
       if (cur.screen === 'home') return;
       // Promote any waiting Spectators into active players before starting/rematching (up to maxPlayers)!
@@ -1278,7 +1040,7 @@ appEl.addEventListener('click', async (e) => {
       }
       startTimer();
     } finally {
-      actionLock = false;
+      lock.busy = false;
     }
   } else if (action === 'pick-answer') {
     handlePickAnswer(btn.dataset.value);
@@ -1319,9 +1081,9 @@ appEl.addEventListener('click', async (e) => {
       }
     }
   } else if (action === 'next-round') {
-    if (s.phase !== 'reveal' || actionLock) return;
-    actionLock = true;
-    setTimeout(() => { actionLock = false; }, 350);
+    if (s.phase !== 'reveal' || lock.busy) return;
+    lock.busy = true;
+    setTimeout(() => { lock.busy = false; }, 350);
     soundFx.tap();
     if (s.playMode === 'online' && peerRoom.serverAuthority) {
       const nextIdx = s.currentIndex + 1;
@@ -1361,28 +1123,6 @@ appEl.addEventListener('click', async (e) => {
     gameStore.setState({ showCustomModal: true });
   } else if (action === 'close-custom-modal' || (action === 'close-custom-modal-bg' && e.target === btn)) {
     gameStore.setState({ showCustomModal: false });
-  } else if (action === 'open-vip-gate') {
-    soundFx.tap();
-    gameStore.setState({ showVipGate: true, vipGateError: '' });
-  } else if (action === 'close-vip-gate' || (action === 'close-vip-gate-bg' && e.target === btn)) {
-    gameStore.setState({ showVipGate: false, vipGateError: '' });
-  } else if (action === 'close-vip-invite' || (action === 'close-vip-invite-bg' && e.target === btn)) {
-    try { window.history.replaceState({}, '', window.location.pathname); } catch {}
-    gameStore.setState({ pendingVipInvite: '', vipGateError: '' });
-  } else if (action === 'set-vip-gate-mode') {
-    soundFx.tap();
-    gameStore.setState({ vipGateMode: btn.dataset.mode, vipGateError: '' });
-  } else if (action === 'select-vip-vibe') {
-    soundFx.tap();
-    gameStore.setState({ vipVibe: btn.dataset.vibe });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'copy-vip-link') {
-    soundFx.stamp();
-    await copyText(getVipGuestInviteUrl(s.vipInviteKey), 'تم نسخ رابط دعوة الضيف — يدخل غرفتك مباشرة بدون كلمة سر!');
-  } else if (action === 'share-vip-whatsapp') {
-    soundFx.tap();
-    const msg = `دعوة خاصة لغرفة كبار الشخصيات في شلتنا — اضغط الرابط وادخل معي مباشرة بدون كلمة سر:\n${getVipGuestInviteUrl(s.vipInviteKey)}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   } else if (action === 'back-lobby') {
     stopTimer();
     stopSpyTimer();
@@ -1745,8 +1485,7 @@ function leaveToHome() {
   clearVipWheelTimers();
   vipGuestToken = '';
   const s = gameStore.state;
-  const isHostAuthMatch = s.screen === 'play' && (s.isSpy || s.isTaboo);
-  const shouldMigrate = s.playMode === 'online' && s.role === 'host' && !s.isVip && !isHostAuthMatch && s.players.length > 1;
+  const shouldMigrate = s.playMode === 'online' && s.role === 'host' && !s.isVip && s.players.length > 1;
   if (s.isVip && s.role === 'host' && s.vipHostToken) {
     revokeVipInviteServer(s.vipHostToken);
   }
@@ -1794,6 +1533,8 @@ function leaveToHome() {
     pendingVipInvite: '',
     roomLocked: false,
     matchId: '',
+    showQr: false,
+    reconnecting: false,
     players: [],
     connected: false,
     connecting: false,
@@ -1825,13 +1566,32 @@ if (pendingVipRoomParam) {
 }
 render();
 restoreRoomSession();
+importPackFromLink();
 
-// Defer 4MB Arabic mega-bank fetch/JSON-parse until after opening intro settles so mobile boot stays silky 60fps!
-const scheduleMegaBank = () => {
-  if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(() => loadMegaBank(), { timeout: 2500 });
-  } else {
-    loadMegaBank();
-  }
-};
-setTimeout(scheduleMegaBank, 4400);
+function importPackFromLink() {
+  const match = window.location.hash.match(/^#pack=([A-Za-z0-9_-]+)$/);
+  if (!match) return;
+  window.history.replaceState({}, '', window.location.pathname + window.location.search);
+  const pack = decodePack(match[1]);
+  if (!pack) { showToast('رابط الحزمة غير صالح', 'error'); return; }
+  if (!window.confirm(`إضافة حزمة «${pack.name}» (${pack.questions.length} سؤال) إلى جهازك؟`)) return;
+  if (savePack(pack)) showToast('أُضيفت الحزمة — تجدها تحت التصنيفات', 'gold');
+  else showToast('تعذر حفظ الحزمة (الحد الأقصى 10 حزم)', 'error');
+}
+
+// Fetch only the categories the room is about to play, as soon as we know them
+function isPlainTrivia(s) {
+  return !(s.isSpy || s.isTaboo || s.isKids || s.isEnglish || s.isMostLikely || s.isVip || s.isDaily);
+}
+
+function ensureQuestionBank() {
+  const s = gameStore.state;
+  if (!isPlainTrivia(s)) return Promise.resolve();
+  // Never block the start button for long on a slow network: the built-in pool still works
+  return Promise.race([loadMegaBank(s.selectedCats), new Promise((resolve) => setTimeout(resolve, 5000))]);
+}
+
+gameStore.subscribe((s) => {
+  if (s.screen === 'lobby' && s.role === 'host' && isPlainTrivia(s)) loadMegaBank(s.selectedCats);
+});
+

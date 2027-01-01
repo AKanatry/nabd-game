@@ -68,7 +68,7 @@ export function renderPlay(state, store) {
     <section class="screen ${playModeClass}" aria-label="ساحة التحدي">
       <div class="hud-bar">
         <div style="display:flex;align-items:center;gap:7px">
-          <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من الجولة">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="brand-home" title="خروج من الجولة">
             ${icon('arrowLeft', 13)}
             <span>خروج</span>
           </button>
@@ -538,6 +538,11 @@ function renderRevealArea(state, store, q) {
             <button type="button" class="btn btn-ghost btn-sm" data-action="open-custom-modal" title="سؤال من عندي">
               ${icon('plus', 15)}
               <span>سؤال</span>
+            </button>
+          ` : ''}
+          ${q.type === 'trivia' && !state.isVip && !state.isDaily && !String(q.id).startsWith('pack-') && !String(q.id).startsWith('custom-') ? `
+            <button type="button" class="btn btn-ghost btn-sm" data-action="report-question" ${state.reportedQuestions.includes(q.id) ? 'disabled' : ''}>
+              <span>${state.reportedQuestions.includes(q.id) ? 'تم البلاغ' : 'بلّغ عن خطأ'}</span>
             </button>
           ` : ''}
           ${state.isVip ? `

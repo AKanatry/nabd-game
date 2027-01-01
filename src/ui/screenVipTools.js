@@ -120,7 +120,7 @@ export function renderVipCustomQuestionsSection(state) {
           ${list.map((q, idx) => `
             <div class="row-between" style="padding:6px 10px;border-radius:10px;background:var(--bg-surface);border:1px solid var(--border-subtle)">
               <span style="font-size:0.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${escapeHtml(q.text)}</span>
-              <button type="button" class="icon-btn" style="width:28px;height:28px" data-action="remove-vip-custom-q" data-index="${idx}" aria-label="حذف">
+              <button type="button" class="icon-btn" data-action="remove-vip-custom-q" data-index="${idx}" aria-label="حذف">
                 ${icon('close', 14)}
               </button>
             </div>

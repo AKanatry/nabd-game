@@ -215,7 +215,7 @@ export function renderTabooPlay(state) {
     <section class="screen mode-taboo" aria-label="ساحة الكلمة الممنوعة">
       <div class="hud-bar">
         <div style="display:flex;align-items:center;gap:7px">
-          <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:3px 9px;font-size:0.74rem" data-action="brand-home" title="خروج من الجولة">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="brand-home" title="خروج من الجولة">
             ${icon('arrowLeft', 13)}
             <span>خروج</span>
           </button>

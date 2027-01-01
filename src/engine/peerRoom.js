@@ -66,6 +66,7 @@ export class PeerRoom {
     this._outbox = [];
     this._ready = false; // true once the server admitted this socket
     this.hasServerMatch = false;
+    this.hostStateStored = false;
     this._boundWakeup = () => this._handleWakeup();
 
     if (typeof document !== 'undefined') {
@@ -408,6 +409,7 @@ export class PeerRoom {
 
   endMatch() {
     this.hasServerMatch = false;
+    this.hostStateStored = false;
     this._sendRaw({ _sys: 'END_MATCH' });
   }
 
@@ -445,6 +447,7 @@ export class PeerRoom {
     this._seq = 0;
     this._ready = false;
     this.hasServerMatch = false;
+    this.hostStateStored = false;
   }
 
   async createRoom(retries = 5) {

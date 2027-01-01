@@ -1,3 +1,5 @@
+import { loadPacks, MIN_PLAYABLE_QUESTIONS } from '../engine/userPacks.js';
+import { gameStore } from '../engine/gameStore.js';
 import { CATEGORIES, DIFFICULTIES, TIMER_OPTIONS } from '../data/categories.js';
 import { KIDS_CATEGORIES } from '../data/qKids.js';
 import { ENG_CATEGORIES } from '../data/qEnglish.js';
@@ -700,6 +702,22 @@ function renderLocalHome(state, seenCount) {
   `;
 }
 
+function renderPackChips(editable) {
+  const packs = loadPacks().filter((p) => p.questions.length >= MIN_PLAYABLE_QUESTIONS);
+  if (!editable || !packs.length) return '';
+  const active = gameStore.state.activePackId;
+  return `
+    <div class="bc-cat-grid" style="margin-top:8px" aria-label="حزم أسئلتي">
+      ${packs.map((p) => `
+        <button type="button" class="cat-chip ${active === p.id ? 'is-selected' : ''}" data-action="select-pack" data-id="${escapeHtml(p.id)}">
+          <span class="bc-cat-check" aria-hidden="true"></span>
+          <span class="cat-title">حزمة: ${escapeHtml(p.name)}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
 export function renderCategoryPicker(selectedCats, editable = true) {
   const isAll = selectedCats.includes('all');
   return `
@@ -738,6 +756,7 @@ export function renderCategoryPicker(selectedCats, editable = true) {
           `;
         }).join('')}
       </div>
+      ${renderPackChips(editable)}
     </div>
   `;
 }

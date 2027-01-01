@@ -3,6 +3,15 @@ import gsap from 'gsap';
 import { icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
 import { gameStore } from '../engine/gameStore.js';
+import { renderQrSvg } from './qrCode.js';
+
+function inviteUrlFor(code, isVip, vipInviteKey) {
+  const url = new URL(window.location.href);
+  ['vip', 'vipRoom', 'room'].forEach((p) => url.searchParams.delete(p));
+  if (isVip) url.searchParams.set('vipRoom', vipInviteKey);
+  else url.searchParams.set('room', code);
+  return url.toString();
+}
 
 const segThumbCache = new Map();
 
@@ -37,7 +46,7 @@ export function renderConsoleTopBar({
             <span>تصفير السجل</span>
           </button>
         ` : ''}
-        <button type="button" class="btn btn-ghost btn-sm" style="min-height:32px;padding:4px 10px;font-size:0.76rem" data-action="${escapeHtml(leaveAction)}">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="${escapeHtml(leaveAction)}">
           ${icon('arrowLeft', 14)}
           <span>${escapeHtml(leaveLabel)}</span>
         </button>
@@ -71,6 +80,13 @@ export function renderBoardingPassTicket({
         <div class="bc-code-tiles" data-code-tiles="1" aria-label="كود الغرفة ${escapeHtml(code)}">
           ${digits.map((d, i) => `<span class="bc-code-tile tabular" style="--digit-i:${i}">${escapeHtml(d)}</span>`).join('')}
         </div>
+      ` : ''}
+
+      ${(isVip ? room.vipInviteKey : digits.length) ? `
+        <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-qr" aria-expanded="${Boolean(room.showQr)}">
+          <span>${room.showQr ? 'إخفاء رمز QR' : 'عرض رمز QR للمسح بالكاميرا'}</span>
+        </button>
+        ${room.showQr ? renderQrSvg(inviteUrlFor(code, isVip, room.vipInviteKey)) : ''}
       ` : ''}
 
       <div class="bc-bp-tear" aria-hidden="true"></div>
@@ -136,7 +152,7 @@ export function renderRosterCapacityCard({
                 <button
                   type="button"
                   class="bc-seg-opt tabular ${maxPlayers === n ? 'is-active' : ''}"
-                  style="min-height:28px;padding:2px 6px;font-size:0.72rem"
+                 
                   data-action="select-max-players"
                   data-count="${n}"
                   title="الحد الأقصى للأجهزة"
@@ -171,7 +187,7 @@ export function renderRosterCapacityCard({
                 <button
                   type="button"
                   class="icon-btn"
-                  style="width:28px;height:28px;border-radius:8px"
+                 
                   data-action="transfer-host"
                   data-player="${escapeHtml(p.id)}"
                   title="نقل القيادة إلى ${escapeHtml(p.name)}"

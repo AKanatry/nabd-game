@@ -1,6 +1,8 @@
 // Authoritative Server-Side Match Engine inside Cloudflare Durable Object
 // Prevents even a malicious Host from forging scores, peeking answers, rigging lifelines, or faking buzzer locks!
 
+import { scoreRound } from '../src/shared/scoring.js';
+
 const WILDCARDS = {
   double: { id: 'double', multiplier: 2, timeOverride: null },
   lightning: { id: 'lightning', multiplier: 1.5, timeOverride: 9 },
@@ -194,175 +196,12 @@ export function submitServerBuzzerAnswer(match, actorId, rawValue) {
   };
 }
 
-function resolveLabel(match, q, val) {
-  if (val === null || val === undefined || val === '') return 'لم يجب';
-  if (q.type === 'who') {
-    const p = match.players.find((pl) => pl.id === val);
-    return p ? p.name : String(val);
-  }
-  return String(val);
-}
-
 export function evaluateServerRound(match) {
   const q = match.deck[match.currentIndex];
   if (!q) return null;
-  const answers = match.answers || {};
-  const mult = q.wildcard && WILDCARDS[q.wildcard] ? WILDCARDS[q.wildcard].multiplier : 1;
-  const maxTimeMs = Math.max(5000, (match.roundDurationSec || 15) * 1000);
-  const isSurvival = match.gameMode === 'survival' && !match.isVip;
-  const isBuzzer = match.gameMode === 'buzzer' && q.type === 'trivia';
-
-  let winningKey = null;
-  let headline = '';
-  const tally = {};
-  let compatMatched = false;
-
-  if (q.type === 'trivia') {
-    winningKey = q.answer;
-    if (isBuzzer && match.buzzerWinner) {
-      const bw = match.players.find((p) => p.id === match.buzzerWinner);
-      headline = `🔔 ${bw?.name || 'بطل الجرس'} خطف الإجابة: ${q.answer}`;
-    } else {
-      headline = `الإجابة الصحيحة: ${q.answer}`;
-    }
-  } else if (q.type === 'who' || q.type === 'poll') {
-    for (const p of match.players) {
-      if (p.eliminated) continue;
-      const val = answers[p.id]?.value;
-      if (val) tally[val] = (tally[val] || 0) + 1;
-    }
-    const counts = Object.values(tally);
-    const topCount = counts.length ? Math.max(...counts) : 0;
-    const topKeys = Object.keys(tally).filter((k) => tally[k] === topCount && topCount > 0);
-    winningKey = topKeys;
-
-    if (q.isCompat || match.isCompat) {
-      const answeredVals = Object.values(answers).map((a) => a?.value).filter(Boolean);
-      compatMatched = answeredVals.length >= 2 && new Set(answeredVals).size === 1;
-      headline = compatMatched
-        ? `✨ تطابقت إجابتكما بالكامل! (${answeredVals[0]})`
-        : 'اختلفتما هذه الجولة — فرصة رائعة للتعارف أكثر!';
-    } else if (topKeys.length === 1) {
-      headline = q.type === 'who'
-        ? `الأغلبية اختارت: ${resolveLabel(match, q, topKeys[0])}`
-        : `إجماع الشلة: ${topKeys[0]}`;
-    } else if (topKeys.length > 1) {
-      headline = 'تعادل في تصويت الشلة!';
-    } else {
-      headline = 'لم يصوّت أحد في الوقت!';
-    }
-  } else {
-    headline = 'صراحة الشلة — صوّتوا لأقوى إجابة!';
-  }
-
-  const perPlayer = {};
-  match.players = match.players.map((p) => {
-    if (p.eliminated) {
-      perPlayer[p.id] = {
-        value: '',
-        label: 'مُقصى (مشاهد)',
-        won: false,
-        earned: 0,
-        lostHeart: false,
-        eliminated: true,
-      };
-      return p;
-    }
-
-    const ans = answers[p.id];
-    const val = ans?.value ?? '';
-    let won = false;
-    let earned = 0;
-    let spotlight = p.spotlightCount || 0;
-    let clutchHit = false;
-
-    if (q.type === 'trivia') {
-      if (isBuzzer) {
-        won = match.buzzerWinner === p.id;
-        if (won) {
-          const speedRatio = Math.max(0, 1 - (ans?.timeMs || maxTimeMs) / maxTimeMs);
-          earned = Math.round((220 + Math.round(speedRatio * 80)) * mult);
-        }
-      } else {
-        won = val === q.answer;
-        if (won) {
-          const speedRatio = Math.max(0, 1 - (ans.timeMs || maxTimeMs) / maxTimeMs);
-          const speedBonus = Math.round(speedRatio * 50);
-          const nextStreak = p.streak + 1;
-          const streakBonus = nextStreak >= 2 ? 25 * (nextStreak - 1) : 0;
-          earned = Math.round((100 + speedBonus + streakBonus) * mult);
-          if (maxTimeMs - (ans.timeMs || 0) <= 2500) clutchHit = true;
-        }
-      }
-    } else if (q.type === 'who' || q.type === 'poll') {
-      if (q.isCompat || match.isCompat) {
-        won = compatMatched && Boolean(val);
-        if (won) earned = 120;
-      } else {
-        won = Array.isArray(winningKey) && winningKey.includes(val);
-        if (won) earned = Math.round(100 * mult);
-        if (q.type === 'who' && Array.isArray(winningKey) && winningKey.includes(p.id)) {
-          spotlight += 1;
-        }
-      }
-    } else {
-      won = Boolean(val);
-      if (won) earned = 50;
-    }
-
-    const penalty = isBuzzer ? (match.buzzerPenalties?.[p.id] || 0) : 0;
-    const personalMult = match.personalDoubles?.[p.id] ? 2 : 1;
-    if (earned > 0 && personalMult > 1) earned *= personalMult;
-
-    let nextHearts = p.hearts ?? 3;
-    let lostHeart = false;
-    let nowEliminated = false;
-    if (isSurvival && q.type === 'trivia' && !won) {
-      nextHearts = Math.max(0, nextHearts - 1);
-      lostHeart = true;
-      if (nextHearts === 0) nowEliminated = true;
-    }
-
-    const nextStreak = won ? p.streak + 1 : 0;
-    const nextScore = Math.max(0, (p.score || 0) + earned - penalty);
-    perPlayer[p.id] = {
-      value: val,
-      label: resolveLabel(match, q, val),
-      won,
-      earned,
-      penalty,
-      doubled: personalMult > 1 && earned > 0,
-      lostHeart,
-      eliminated: nowEliminated,
-    };
-
-    return {
-      ...p,
-      hearts: nextHearts,
-      eliminated: nowEliminated,
-      score: nextScore,
-      streak: nextStreak,
-      bestStreak: Math.max(p.bestStreak || 0, nextStreak),
-      correctCount: (p.correctCount || 0) + (q.type === 'trivia' && won ? 1 : 0),
-      clutchCount: (p.clutchCount || 0) + (clutchHit ? 1 : 0),
-      totalSpeedMs: (p.totalSpeedMs || 0) + (won && ans?.timeMs ? ans.timeMs : 0),
-      speedSamples: (p.speedSamples || 0) + (won && ans?.timeMs ? 1 : 0),
-      spotlightCount: spotlight,
-    };
-  });
-
-  const result = {
-    question: q.text,
-    type: q.type,
-    cat: q.cat,
-    wildcard: q.wildcard,
-    winningKey,
-    tally,
-    compatMatched,
-    headline,
-    perPlayer,
-    serverVerified: true,
-  };
+  const { result, players } = scoreRound(q, match);
+  result.serverVerified = true;
+  match.players = players;
   match.phase = 'reveal';
   match.buzzerHolder = null;
   match.buzzerPausedAt = 0;

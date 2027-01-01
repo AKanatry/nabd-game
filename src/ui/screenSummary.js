@@ -123,7 +123,7 @@ export function renderSummary(state, store) {
                 وسام جديد: ${rewards.newlyUnlocked.map((b) => b.title).join('، ')} 🏆
               </span>
             ` : `
-              <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px;padding:4px 10px" data-action="open-stats-modal">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="open-stats-modal">
                 <span>عرض ملفك ورتبتك</span>
               </button>
             `}
