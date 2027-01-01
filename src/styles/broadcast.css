@@ -1161,7 +1161,7 @@
 .ct-head { text-align: center; }
 .ct-title { margin: 0; font-size: 1.35rem; }
 .ct-hint { margin: 4px 0 0; font-size: .85rem; opacity: .75; }
-.ct-hand { position: relative; height: 350px; }
+.ct-hand { isolation: isolate; position: relative; height: 350px; }
 .ct-card { --ct-accent: #f4b942; position: absolute; left: calc(50% - 82px); top: 52px; width: 164px; height: 240px; cursor: pointer; perspective: 900px; transform-origin: 50% 120%; will-change: transform; -webkit-tap-highlight-color: transparent; touch-action: pan-y; user-select: none; -webkit-user-select: none; outline: none; }
 .ct-card.is-selected { touch-action: none; cursor: grab; }
 .ct-card.is-dragging { cursor: grabbing; }
