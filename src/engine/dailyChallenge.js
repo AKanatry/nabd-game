@@ -6,6 +6,7 @@ import { SERIES_SCIENCE_QUESTIONS } from '../data/qSeriesScience.js';
 import { COMPETITIVE_QUESTIONS } from '../data/qCompetitive.js';
 import { OPEN_DATASET_QUESTIONS } from '../data/qOpenDataset.js';
 import { BUZZER_QUESTIONS } from '../data/qBuzzer.js';
+import { shuffle } from '../shared/random.js';
 
 const DAILY_KEY = `${STORAGE_PREFIX}daily_challenge_v1`;
 
@@ -46,15 +47,6 @@ function mulberry32(seed) {
   };
 }
 
-function seededShuffle(arr, rng) {
-  const c = [...arr];
-  for (let i = c.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [c[i], c[j]] = [c[j], c[i]];
-  }
-  return c;
-}
-
 export function buildDailyDeck(dateKey = getTodayKey()) {
   // Use deterministic static Arabic trivia pool so every player worldwide gets identical 10 questions regardless of lazy load timing!
   const rawPool = [
@@ -75,11 +67,11 @@ export function buildDailyDeck(dateKey = getTodayKey()) {
   }
 
   const rng = mulberry32(hashDate(`shillatna-daily-${dateKey}`));
-  const shuffled = seededShuffle(unique, rng);
+  const shuffled = shuffle(unique, rng);
   return shuffled.slice(0, 10).map((q, idx) => ({
     ...q,
     id: `daily-${dateKey}-${idx}`,
-    options: seededShuffle(q.options, rng),
+    options: shuffle(q.options, rng),
     wildcard: idx === 9 ? 'double' : null,
     isDaily: true,
   }));

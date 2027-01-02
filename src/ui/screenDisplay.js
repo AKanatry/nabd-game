@@ -1,6 +1,6 @@
 // Big read-only view for a TV or iPad that watches the room without playing
 import { CAT_MAP } from '../data/categories.js';
-import { inviteUrlFor } from './consoleUi.js';
+import { inviteUrlFor } from '../engine/share.js';
 import { renderQrSvg } from './qrCode.js';
 import { icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
@@ -105,7 +105,7 @@ function question(state, store) {
       ${holder ? `<div class="bc-tv-answer">${escapeHtml(holder.name)} خطف الجرس!</div>` : ''}
       <p class="hero-sub tabular">أجاب <span id="hud-answered-count">${answered}/${active.length}</span></p>
       <div id="waiting-roster">
-        ${playerChips(state.players, (p) => `<span data-wait-id="${escapeHtml(p.id)}" class="${state.answers[p.id] !== undefined ? 'is-answered' : ''}">${state.answers[p.id] !== undefined ? '<span class="pill is-live">جاوب</span>' : ''}</span>`)}
+        ${playerChips(state.players, (p) => `<span data-wait-id="${escapeHtml(p.id)}" class="tv-status ${state.answers[p.id] !== undefined ? 'is-answered' : ''}"><span class="pill is-live">جاوب</span></span>`)}
       </div>
     `}
   `);

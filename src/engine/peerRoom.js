@@ -44,7 +44,6 @@ export class PeerRoom {
     this.vipHostToken = '';
     this.myPeerId = '';
     this._sessionKey = '';
-    this.serverAuthority = false;
     this._seq = 0;
     this.guests = new Set();
     this.handlers = {
@@ -58,6 +57,7 @@ export class PeerRoom {
       onError: () => {},
       onRoleChange: () => {},
       onRoomLock: () => {},
+      onTransferFailed: () => {},
     };
     this._pingTimer = null;
     this._reconnectTimer = null;
@@ -197,7 +197,6 @@ export class PeerRoom {
           this.role = 'host';
           this._ready = true;
           this.hasServerMatch = Boolean(msg.hasMatch);
-          this.serverAuthority = Boolean(msg.serverAuthority);
           // Only a server that says so keeps host state private; an older one would relay it to every guest
           this.supportsHostBackup = Boolean(msg.hostBackup);
           if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
@@ -221,7 +220,6 @@ export class PeerRoom {
             this.handlers.onRoleChange('guest');
           }
           this._ready = true;
-          this.serverAuthority = Boolean(msg.serverAuthority);
           // Only a server that says so keeps host state private; an older one would relay it to every guest
           this.supportsHostBackup = Boolean(msg.hostBackup);
           if (msg.sessionKey) this._sessionKey = String(msg.sessionKey);
@@ -238,6 +236,11 @@ export class PeerRoom {
 
         if (msg._sys === 'ROOM_LOCK') {
           this.handlers.onRoomLock(Boolean(msg.locked));
+          return;
+        }
+
+        if (msg._sys === 'TRANSFER_FAILED') {
+          this.handlers.onTransferFailed();
           return;
         }
 
@@ -447,7 +450,6 @@ export class PeerRoom {
     this.vipHostToken = '';
     this.myPeerId = '';
     this._sessionKey = '';
-    this.serverAuthority = false;
     this._seq = 0;
     this._ready = false;
     this.hasServerMatch = false;
@@ -589,6 +591,8 @@ export class PeerRoom {
   kickGuest(peerId, reason = 'الغرفة ممتلئة حالياً') {
     this.guests.delete(peerId);
     this._sendRaw({ _sys: 'KICK', to: peerId, reason });
+    // The server reports only the departures the leader did not cause
+    this.handlers.onHostGuestLeave?.(peerId, true);
   }
 }
 

@@ -297,17 +297,6 @@
   padding: 10px 0 4px;
 }
 
-.bc-hero-waves {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(100%, 680px);
-  height: 120px;
-  transform: translate(-50%, -56%);
-  pointer-events: none;
-  z-index: 0;
-}
-
 .bc-echo-wrap {
   position: relative;
   display: inline-grid;
@@ -385,6 +374,10 @@
 }
 
 .bc-ticket {
+  /* Paper on every theme, so coloured text is always the deep version */
+  --tint-red: #a61717;
+  --tint-green: #04724f;
+  --tint-yellow: #8a5300;
   position: relative;
   z-index: 1;
   background: #f2ede4;
@@ -609,14 +602,6 @@
   font-weight: 900;
   font-size: 1.08rem;
   color: #111622;
-}
-
-.bc-pane-code {
-  font-family: monospace;
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: #5a647a;
-  letter-spacing: 0.1em;
 }
 
 /* Tactile Cream Paper Input */
@@ -916,9 +901,6 @@
   .bc-pane-title {
     font-size: 0.9rem;
   }
-  .bc-pane-code {
-    font-size: 0.64rem;
-  }
   .bc-ticket .field {
     gap: 4px;
   }
@@ -1030,23 +1012,15 @@
 }
 
 /* Daylight contrast: the sticky footer stays dark, so its quiet buttons need light text */
-[data-theme="daylight"] .bc-sticky-footer .btn-ghost,
-[data-theme="daylight"] .bc-sticky-footer .btn-secondary {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #f3f5fa;
-}
 [data-theme="daylight"] .leaderboard-row.is-first {
   background: linear-gradient(90deg, rgba(245, 158, 11, 0.24), rgba(245, 158, 11, 0.08));
 }
 /* Player and difficulty colours are tuned for dark themes; darken them on paper */
 [data-theme="daylight"] .leaderboard-row,
 [data-theme="daylight"] .leaderboard-row strong { color: var(--text-primary); }
-[data-theme="daylight"] #app strong[style^="font-size:0.84rem;color:"] { filter: brightness(0.62); }
 [data-theme="daylight"] .pill.is-diff-easy { color: #047857; }
 [data-theme="daylight"] .pill.is-diff-medium { color: #92400e; }
 [data-theme="daylight"] .reveal-player-card.is-win { background: var(--status-success-soft); }
-[data-theme="daylight"] .option-btn.is-correct { color: #047857; }
 [data-theme="daylight"] .option-btn.is-wrong { color: #b91c1c; }
 
 /* Gentle entrances; in-place updates keep nodes, so these run once per new screen */
@@ -1209,7 +1183,6 @@ html[data-reduced-motion="true"] .ct-card *, html[data-reduced-motion="true"] .c
 [data-theme="daylight"] .bc-console-panel .bc-cat-grid .cat-chip:not(.is-selected),
 [data-theme="daylight"] .bc-console-panel .bc-roster-card,
 [data-theme="daylight"] .bc-console-panel .bc-sticky-footer { background: var(--bg-input); border-color: var(--border-strong); color: var(--text-primary); }
-[data-theme="daylight"] .bc-console-panel .bc-capacity-bar .bc-seg-opt:not(.is-active) { color: #e5e7eb; }
 
 /* Round motion: question entrance, timer ring, answer reveal, leaderboard shuffle */
 .rm-ring { width: 22px; height: 22px; transform: rotate(-90deg); color: var(--status-success); }
@@ -1226,7 +1199,7 @@ html[data-reduced-motion="true"] .ct-card *, html[data-reduced-motion="true"] .c
 .rm-option.is-wrong { border-color: var(--status-error); background: color-mix(in srgb, #ef4444 16%, var(--bg-surface)); }
 .rm-option.is-idle { opacity: .45; }
 .rm-pickers { display: flex; flex: none; }
-.rm-picker { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-inline-start: -4px; border: 2px solid var(--bg-surface); border-radius: 50%; color: #fff; font-size: .72rem; font-weight: 800; }
+.rm-picker { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-inline-start: -4px; border: 2px solid var(--bg-surface); border-radius: 50%; color: #0d121e; font-size: .72rem; font-weight: 800; }
 
 @media (prefers-reduced-motion: no-preference) {
   .question-card.rm-enter { animation: rm-flip .55s cubic-bezier(.3,1.35,.5,1) backwards; }
@@ -1310,3 +1283,10 @@ html[data-reduced-motion="true"] .bc-tv *, html[data-reduced-motion="true"] .bc-
 /* Night tournament */
 .rm-tourney { margin-bottom: 10px; }
 .rm-champion { animation: bcPop .6s cubic-bezier(.2,1.6,.4,1) backwards; }
+
+/* A player's colour marks the name; the name itself stays readable on every theme */
+.reveal-name { display: inline-flex; align-items: center; gap: 7px; font-size: 0.84rem; }
+.reveal-name::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
+
+/* On the TV the "answered" mark appears without redrawing the question */
+.tv-status:not(.is-answered) { visibility: hidden; }

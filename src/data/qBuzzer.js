@@ -1,6 +1,7 @@
 // Dedicated Rapid-Fire Buzzer Trivia Bank — 90 crisp, short-read questions built for split-second buzzer duels
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { shuffleOptionsSmart } from './categories.js';
+import { shuffle } from '../shared/random.js';
 
 export const BUZZER_QUESTIONS = [
   { id: 'bz-01', cat: 'geography', diff: 'easy', text: 'ما عاصمة اليابان؟', answer: 'طوكيو', options: ['طوكيو', 'كيوتو', 'أوساكا', 'سيول'] },
@@ -105,15 +106,6 @@ export const BUZZER_QUESTIONS = [
   { id: 'bz-120', cat: 'figures', diff: 'easy', text: 'من مؤلف «روميو وجولييت»؟', answer: 'شكسبير', options: ['شكسبير', 'ديكنز', 'موليير', 'هوميروس'] },
   { id: 'bz-121', cat: 'series', diff: 'easy', text: 'ما اسم رجل الثلج في Frozen؟', answer: 'أولاف', options: ['أولاف', 'سفين', 'هانز', 'كريستوف'] },
 ];
-
-function shuffle(arr) {
-  const c = [...arr];
-  for (let i = c.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [c[i], c[j]] = [c[j], c[i]];
-  }
-  return c;
-}
 
 export function buildBuzzerDeck(count = 10, difficulty = 'all', fallbackPool = [], selectedCats = ['all']) {
   const filterCats = Array.isArray(selectedCats) && selectedCats.length > 0 && !selectedCats.includes('all');

@@ -75,7 +75,6 @@ export function renderLobby(state) {
     <section class="screen ${modeClass}" aria-label="غرفة شلتنا">
       <div class="panel bc-console-panel stack-md">
         ${renderConsoleTopBar({
-          modeCode: isMl ? 'MODE // 02' : 'STATUS // LIVE',
           modeLabel: isMl ? 'مين فينا؟' : 'غرفة شلتنا',
           modeIcon: isMl ? 'users' : 'flame',
           pillClass: isMl ? 'is-violet' : 'is-crimson',
@@ -86,7 +85,7 @@ export function renderLobby(state) {
 
         ${renderBoardingPassTicket({
           code: state.roomCode,
-          techLabel: 'LOBBY // ACCESS CODE',
+          techLabel: 'كود الغرفة',
           caption: 'شارك الكود أو رابط الدعوة مع الشلة',
         })}
 
@@ -105,7 +104,6 @@ export function renderLobby(state) {
           <div class="field">
             <div class="bc-cat-head">
               <span class="field-label">تصنيف «مين فينا؟»</span>
-              <span class="bc-tech-label" style="font-size:0.6rem">VOTE DECK</span>
             </div>
             <div class="bc-cat-grid is-compact-3">
               ${MOST_LIKELY_CATS.map((c) => {
@@ -113,7 +111,7 @@ export function renderLobby(state) {
                 return `
                   <button type="button" class="cat-chip ${active ? 'is-selected' : ''}" data-action="select-ml-cat" data-cat="${c.id}" ${!isHost ? 'disabled' : ''}>
                     <span class="bc-cat-check" aria-hidden="true"></span>
-                    <span style="color:${active ? '#d8b4fe' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
+                    <span style="color:${active ? 'var(--tint-violet)' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                     <span class="cat-title">${c.title}</span>
                   </button>
                 `;
@@ -164,7 +162,6 @@ function renderEnglishLobby(state) {
     <section class="screen mode-eng" aria-label="غرفة الأسئلة الأجنبية">
       <div class="panel bc-console-panel is-eng stack-md">
         ${renderConsoleTopBar({
-          modeCode: 'MODE // 06',
           modeLabel: 'English Trivia',
           modeIcon: 'globe',
           pillClass: 'is-eng',
@@ -175,7 +172,7 @@ function renderEnglishLobby(state) {
 
         ${renderBoardingPassTicket({
           code: state.roomCode,
-          techLabel: 'LOBBY // ACCESS CODE',
+          techLabel: 'كود الغرفة',
           caption: 'Share code or invite link',
         })}
 
@@ -191,7 +188,7 @@ function renderEnglishLobby(state) {
           emptyText: 'Waiting for player...',
           roleLabelFn: (p) => ({
             text: p.isHost ? 'Host' : (p.id === state.myId ? 'You — Ready' : 'Ready'),
-            color: p.isHost ? '#93c5fd' : 'var(--status-success)',
+            color: p.isHost ? 'var(--tint-blue)' : 'var(--tint-green)',
           }),
           teamPillFn: state.gameMode === 'teams' ? (p) => renderTeamPill(p, isHost) : null,
         })}
@@ -199,7 +196,6 @@ function renderEnglishLobby(state) {
         <div class="field">
           <div class="bc-cat-head">
             <span class="field-label">Categories — التصنيفات ${!isHost ? '— يتحكم بها القائد' : ''}</span>
-            <span class="bc-tech-label" style="font-size:0.6rem">GLOBAL BANK</span>
           </div>
           <div class="bc-cat-grid is-compact-3">
             ${ENG_CATEGORIES.map((c) => {
@@ -213,7 +209,7 @@ function renderEnglishLobby(state) {
                   ${!isHost ? 'disabled' : ''}
                 >
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#93c5fd' : 'var(--text-muted)'}">${icon(c.icon, 14)}</span>
+                  <span style="color:${active ? 'var(--tint-blue)' : 'var(--text-muted)'}">${icon(c.icon, 14)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -259,7 +255,6 @@ function renderKidsLobby(state) {
     <section class="screen mode-kids" aria-label="غرفة الأطفال التعليمية">
       <div class="panel bc-console-panel is-kids stack-md">
         ${renderConsoleTopBar({
-          modeCode: 'MODE // 05',
           modeLabel: 'قسم الأطفال',
           modeIcon: 'smile',
           pillClass: 'is-kids',
@@ -270,7 +265,7 @@ function renderKidsLobby(state) {
 
         ${renderBoardingPassTicket({
           code: state.roomCode,
-          techLabel: 'LOBBY // ACCESS CODE',
+          techLabel: 'كود الغرفة',
           caption: 'شارك الكود مع الإخوة والأصدقاء',
         })}
 
@@ -286,7 +281,7 @@ function renderKidsLobby(state) {
           emptyText: 'بانتظار بطل...',
           roleLabelFn: (p) => ({
             text: p.isHost ? 'قائد المغامرة' : (p.id === state.myId ? 'أنت — جاهز' : 'جاهز'),
-            color: p.isHost ? '#fde047' : 'var(--status-success)',
+            color: p.isHost ? 'var(--tint-yellow)' : 'var(--tint-green)',
           }),
           teamPillFn: state.gameMode === 'teams' ? (p) => renderTeamPill(p, isHost) : null,
         })}
@@ -294,7 +289,6 @@ function renderKidsLobby(state) {
         <div class="field">
           <div class="bc-cat-head">
             <span class="field-label">أقسام الأطفال التعليمية ${!isHost ? '— يتحكم بها القائد' : ''}</span>
-            <span class="bc-tech-label" style="font-size:0.6rem">KIDS DECK</span>
           </div>
           <div class="bc-cat-grid is-compact-3">
             ${KIDS_CATEGORIES.map((c) => {
@@ -308,7 +302,7 @@ function renderKidsLobby(state) {
                   ${!isHost ? 'disabled' : ''}
                 >
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#facc15' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
+                  <span style="color:${active ? 'var(--tint-yellow)' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -354,7 +348,6 @@ function renderVipLobby(state) {
     <section class="screen mode-vip" aria-label="غرفة VIP الخاصة">
       <div class="panel bc-console-panel is-vip stack-md">
         ${renderConsoleTopBar({
-          modeCode: 'ACCESS // VIP',
           modeLabel: 'غرفة كبار الشخصيات',
           modeIcon: 'crown',
           pillClass: 'is-gold',
@@ -366,7 +359,7 @@ function renderVipLobby(state) {
 
         ${isHost ? renderBoardingPassTicket({
           isVip: true,
-          techLabel: 'VIP // PRIVATE INVITE',
+          techLabel: 'دعوة خاصة',
           caption: 'يدخل ضيفك مباشرة بدون كلمة مرور VIP',
           copyLinkAction: 'copy-vip-link',
           copyLinkLabel: 'نسخ رابط دعوة الضيف',
@@ -417,7 +410,6 @@ function renderVipLobby(state) {
           <div class="field">
             <div class="bc-cat-head">
               <span class="field-label">أقسام غرفة كبار الشخصيات</span>
-              <span class="bc-tech-label" style="font-size:0.6rem">VIP DECKS</span>
             </div>
             <div class="bc-cat-grid is-compact-3">
               ${VIP_VIBES.map((v) => {
@@ -441,7 +433,7 @@ function renderVipLobby(state) {
           ${isHost ? renderVipCustomQuestionsSection(state) : ''}
         ` : `
           <div class="bc-ticket-card" style="text-align:center">
-            <span class="bc-tech-label" style="margin-bottom:4px">COMPATIBILITY // SYNC</span>
+            <span class="bc-tech-label" style="margin-bottom:4px">وضع التوافق</span>
             <div style="color:var(--accent-gold-bright);font-weight:800;font-size:0.94rem">مقياس توافق الشريكين 💘</div>
             <p style="margin:4px 0 0;font-size:0.78rem;color:var(--text-secondary)">يجيب كل شريك بسرّية عن نفس الأسئلة وتنكشف نسبة التوافق الحقيقية بينكما في النهاية!</p>
           </div>

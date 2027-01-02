@@ -3,6 +3,7 @@
 
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { DATA_VERSION } from '../config/env.js';
+import { shuffle } from '../shared/random.js';
 
 export const ENG_CATEGORIES = [
   { id: 'en_all', title: 'All Mix (شامل)', icon: 'sparkles' },
@@ -43,15 +44,6 @@ const FALLBACK_ENGLISH = [
 
 let englishBank = [];
 let englishPromise = null;
-
-function shuffleArr(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
 
 export function isEnglishBankLoaded() {
   return englishBank.length > 0;
@@ -96,7 +88,7 @@ function shuffleOptionsSmartEn(options) {
     if (PIN_LAST_EN_RE.test(String(o || '').trim())) pinned.push(o);
     else normal.push(o);
   }
-  return [...shuffleArr(normal), ...pinned];
+  return [...shuffle(normal), ...pinned];
 }
 
 export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'all') {
@@ -119,14 +111,14 @@ export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'al
     const subCats = ENG_CATEGORIES.filter((c) => c.id !== 'en_all').map((c) => c.id);
     const buckets = new Map(subCats.map((c) => [c, []]));
     const cursors = new Map(subCats.map((c) => [c, 0]));
-    for (const q of shuffleArr(unseen)) {
+    for (const q of shuffle(unseen)) {
       if (buckets.has(q.engCat)) buckets.get(q.engCat).push(q);
     }
     for (const q of previouslySeen) {
       if (buckets.has(q.engCat)) buckets.get(q.engCat).push(q);
     }
     ordered = [];
-    const order = shuffleArr(subCats);
+    const order = shuffle(subCats);
     let added = true;
     while (added && ordered.length < count * 3) {
       added = false;
@@ -141,7 +133,7 @@ export function buildEnglishDeck(engCat = 'en_all', count = 10, difficulty = 'al
       }
     }
   } else {
-    ordered = [...shuffleArr(unseen), ...previouslySeen];
+    ordered = [...shuffle(unseen), ...previouslySeen];
   }
 
   const picked = [];

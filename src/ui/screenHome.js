@@ -91,7 +91,6 @@ export function renderHome(state, initialJoinCode = '') {
           <div class="bc-ticket-bar">
             <div class="bc-ticket-tag">
               <span>إنشاء وانضمام</span>
-              <small>LIVE // CONSOLE</small>
             </div>
             <div class="bc-mode-switch" role="tablist" aria-label="وضع اللعب">
               <button
@@ -115,7 +114,7 @@ export function renderHome(state, initialJoinCode = '') {
 
           ${state.errorMsg ? `
             <div style="padding:10px 18px 0">
-              <div class="pill" style="width:100%;background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:#fca5a5;padding:9px 14px;border-radius:10px;justify-content:center;">
+              <div class="pill" role="alert" style="width:100%;background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:var(--tint-red);padding:9px 14px;border-radius:10px;justify-content:center;">
                 <span>${escapeHtml(state.errorMsg)}</span>
               </div>
             </div>
@@ -129,7 +128,7 @@ export function renderHome(state, initialJoinCode = '') {
         ${renderCardTableHtml()}
       </div>
 
-      ${state.showDailyModal ? renderDailyModal(state) : ''}
+      ${state.showDailyModal ? renderDailyModal() : ''}
       ${state.showMostLikelyGate ? renderMostLikelyGateModal(state) : ''}
       ${state.showTabooGate ? renderTabooGateModal(state) : ''}
       ${state.showSpyGate ? renderSpyGateModal(state) : ''}
@@ -151,8 +150,7 @@ function renderEnglishGateModal(state) {
           <div style="display:flex;align-items:center;gap:10px">
             <span class="eng-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('globe', 20, 2.2)}</span>
             <div>
-              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 06 • GLOBAL</span>
-              <h3 id="eng-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#93c5fd">
+              <h3 id="eng-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--tint-blue)">
                 English Trivia — تحدي الإنجليزي
               </h3>
             </div>
@@ -186,7 +184,6 @@ function renderEnglishGateModal(state) {
         <div class="field">
           <div class="bc-cat-head">
             <span class="field-label">اختر التصنيف — Choose Category</span>
-            <span class="bc-tech-label" style="font-size:0.6rem">10 DECKS</span>
           </div>
           <div class="bc-cat-grid is-compact-3">
             ${ENG_CATEGORIES.map((c) => {
@@ -199,7 +196,7 @@ function renderEnglishGateModal(state) {
                   data-cat="${c.id}"
                 >
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#93c5fd' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 14)}</span>
+                  <span style="color:${active ? 'var(--tint-blue)' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 14)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -280,8 +277,7 @@ function renderKidsGateModal(state) {
           <div style="display:flex;align-items:center;gap:10px">
             <span class="kids-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('smile', 20, 2.2)}</span>
             <div>
-              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 05 • KIDS</span>
-              <h3 id="kids-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#fde047">
+              <h3 id="kids-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--tint-yellow)">
                 قسم الأطفال — تعلم والعب!
               </h3>
             </div>
@@ -325,7 +321,7 @@ function renderKidsGateModal(state) {
                   data-cat="${c.id}"
                 >
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#facc15' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 15)}</span>
+                  <span style="color:${active ? 'var(--tint-yellow)' : 'var(--text-muted)'};flex-shrink:0">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -407,7 +403,7 @@ function renderVipGuestInviteModal(state) {
               <h3 id="vip-invite-title" style="margin:0;font-family:var(--font-display);font-size:1.12rem;color:var(--accent-gold-bright)">
                 دعوة خاصة إلى غرفة كبار الشخصيات
               </h3>
-              <span style="font-size:0.76rem;color:var(--status-success)">تمت دعوتك — لا تحتاج كلمة مرور</span>
+              <span style="font-size:0.76rem;color:var(--tint-green)">تمت دعوتك — لا تحتاج كلمة مرور</span>
             </div>
           </div>
           <button type="button" class="icon-btn" data-action="close-vip-invite" aria-label="إغلاق">
@@ -416,7 +412,7 @@ function renderVipGuestInviteModal(state) {
         </div>
 
         ${state.vipGateError ? `
-          <div class="pill" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:#fca5a5;padding:10px 12px;border-radius:11px;justify-content:center;text-align:center">
+          <div class="pill" role="alert" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:var(--tint-red);padding:10px 12px;border-radius:11px;justify-content:center;text-align:center">
             <span>${escapeHtml(state.vipGateError)}</span>
           </div>
         ` : ''}
@@ -498,7 +494,7 @@ function renderVipGateModal(state) {
         ` : ''}
 
         ${state.vipGateError ? `
-          <div class="pill" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:#fca5a5;padding:10px 12px;border-radius:11px;justify-content:center;text-align:center">
+          <div class="pill" role="alert" style="background:var(--status-error-soft);border-color:rgba(239,68,68,0.5);color:var(--tint-red);padding:10px 12px;border-radius:11px;justify-content:center;text-align:center">
             <span>${escapeHtml(state.vipGateError)}</span>
           </div>
         ` : ''}

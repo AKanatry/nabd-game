@@ -40,14 +40,28 @@
   --question-bg: #101624;
   --toast-bg: #0d121d;
 
+  /* Insets and the solid end of tinted cards */
+  --card-solid: rgba(12, 15, 24, 0.96);
+  --bg-sunken: rgba(10, 15, 26, 0.8);
+  --bg-track: #070b13;
+
+  /* Coloured text: light on dark themes, deep on the light one */
+  --tint-rose: #fda4af;
+  --tint-red: #fca5a5;
+  --tint-orange: #fdba74;
+  --tint-yellow: #fcd34d;
+  --tint-green: #6ee7b7;
+  --tint-blue: #93c5fd;
+  --tint-violet: #d8b4fe;
+
   --body-bg-grad:
     radial-gradient(ellipse 80% 55% at 50% -10%, rgba(225, 29, 72, 0.13), transparent 65%),
     radial-gradient(ellipse 70% 50% at 85% 95%, rgba(232, 224, 208, 0.07), transparent 62%),
     linear-gradient(170deg, #090d16 0%, #0d1320 52%, #080b13 100%);
 
   /* Typography */
-  --font-display: 'Rubik', 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-body: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+  --font-display: 'Rubik', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans Arabic', system-ui, sans-serif;
 
   /* Radii */
   --radius-sm: 10px;
@@ -117,13 +131,13 @@
   --bg-input: #faf8f4;
   --text-primary: #18181b;
   --text-secondary: #3f3f46;
-  --text-muted: #64748b;
+  --text-muted: #566072;
   --accent-crimson: #d92652;
   --accent-crimson-hover: #be123c;
   --accent-crimson-soft: rgba(217, 38, 82, 0.12);
   --accent-crimson-border: rgba(217, 38, 82, 0.38);
   --accent-gold: #d97706;
-  --accent-gold-bright: #b45309;
+  --accent-gold-bright: #8a4206;
   --accent-gold-soft: rgba(217, 119, 6, 0.12);
   --accent-gold-border: rgba(217, 119, 6, 0.38);
   --border-subtle: rgba(24, 24, 27, 0.12);
@@ -131,6 +145,16 @@
   --panel-bg: linear-gradient(180deg, #ffffff 0%, #faf8f3 100%);
   --question-bg: linear-gradient(165deg, #ffffff 0%, #f7f4ec 100%);
   --toast-bg: rgba(24, 24, 27, 0.95);
+  --card-solid: #fffdf8;
+  --bg-sunken: #faf8f4;
+  --bg-track: #e6e1d5;
+  --tint-rose: #a50f35;
+  --tint-red: #a61717;
+  --tint-orange: #b4460b;
+  --tint-yellow: #8a5300;
+  --tint-green: #04724f;
+  --tint-blue: #1d4ed8;
+  --tint-violet: #7e22ce;
   --shadow-card: 0 14px 34px rgba(15, 23, 42, 0.1), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
   --body-bg-grad:
     radial-gradient(circle at 15% 10%, rgba(251, 191, 36, 0.18), transparent 42%),
@@ -180,11 +204,14 @@ button:disabled {
   opacity: 0.45;
 }
 
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
+:focus-visible {
   outline: 2px solid var(--accent-gold-bright);
   outline-offset: 2px;
+}
+
+/* Focused by the program (an opened sheet, a new screen), not a control */
+[tabindex="-1"]:focus {
+  outline: none;
 }
 
 .tabular {

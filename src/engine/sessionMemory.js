@@ -3,10 +3,13 @@
 import { STORAGE_PREFIX } from '../config/env.js';
 
 const STORAGE_KEY = `${STORAGE_PREFIX}seen_q_v1`;
+const REPORTED_KEY = `${STORAGE_PREFIX}reported_q_v1`;
+const MAX_REPORTED = 500;
 
 class SessionMemory {
   constructor() {
     this.seen = this._load();
+    this.reported = new Set(this._loadReported());
   }
 
   _load() {
@@ -18,6 +21,23 @@ class SessionMemory {
     } catch {
       return {};
     }
+  }
+
+  _loadReported() {
+    try {
+      const list = JSON.parse(localStorage.getItem(REPORTED_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  // A question somebody reported is not dealt again on this device, even after the seen list is cleared
+  markReported(id) {
+    this.reported.add(id);
+    try {
+      localStorage.setItem(REPORTED_KEY, JSON.stringify([...this.reported].slice(-MAX_REPORTED)));
+    } catch {}
   }
 
   _save() {
@@ -46,6 +66,7 @@ class SessionMemory {
     const unseen = [];
     const previouslySeen = [];
     for (const q of pool) {
+      if (this.reported.has(q.id)) continue;
       if (this.hasSeen(q.id)) previouslySeen.push(q);
       else unseen.push(q);
     }

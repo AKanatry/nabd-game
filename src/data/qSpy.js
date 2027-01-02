@@ -2,6 +2,7 @@
 // 100% family-friendly, rich Arabic words across 6 fun categories!
 
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { shuffle } from '../shared/random.js';
 
 export const SPY_CATEGORIES = [
   { id: 'spy_all', title: 'شامل ومفاجئ', icon: 'sparkles' },
@@ -67,15 +68,6 @@ const CAT_LABELS = Object.fromEntries(SPY_CATEGORIES.map((c) => [c.id, c.title])
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
-}
-
-function shuffle(arr) {
-  const c = [...arr];
-  for (let i = c.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [c[i], c[j]] = [c[j], c[i]];
-  }
-  return c;
 }
 
 export function createSpyRound(players, categoryId = 'spy_all', spyCount = 1) {

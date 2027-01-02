@@ -25,32 +25,24 @@
 .mode-eng   { --mode-accent: #3b82f6; --mode-accent-hi: #60a5fa; --mode-accent-soft: rgba(59, 130, 246, 0.16); --mode-accent-border: rgba(96, 165, 250, 0.46); }
 .mode-vip   { --mode-accent: #d6a33e; --mode-accent-hi: #f4b942; --mode-accent-soft: rgba(214, 163, 62, 0.16); --mode-accent-border: rgba(244, 185, 66, 0.5); }
 
-/* Monospaced Technical Broadcast Labels */
+/* The same accents, deep enough to read on paper */
+[data-theme="daylight"] .mode-main,
+[data-theme="daylight"] .mode-spy   { --mode-accent-hi: #be123c; }
+[data-theme="daylight"] .mode-daily { --mode-accent-hi: #04724f; }
+[data-theme="daylight"] .mode-ml    { --mode-accent-hi: #7e22ce; }
+[data-theme="daylight"] .mode-taboo { --mode-accent-hi: #b4460b; }
+[data-theme="daylight"] .mode-kids  { --mode-accent-hi: #8a5300; }
+[data-theme="daylight"] .mode-eng   { --mode-accent-hi: #1d4ed8; }
+[data-theme="daylight"] .mode-vip   { --mode-accent-hi: #8a5300; }
+
+/* Small label above a section */
 .bc-tech-label {
-  font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
   color: var(--mode-accent-hi, var(--bc-sand));
-  direction: ltr;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  opacity: 0.9;
-}
-
-.bc-tech-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mode-accent-hi, #10b981);
-  animation: bcLiveBlink 1.6s ease-in-out infinite;
-}
-
-@keyframes bcLiveBlink {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.3; transform: scale(0.74); }
 }
 
 /* Unified Console Panel Framing (Dot-Grid Header Accent + Matte Dark Base) */
@@ -140,7 +132,7 @@
 .bc-boarding-pass {
   position: relative;
   border-radius: 15px;
-  background: linear-gradient(180deg, rgba(16, 23, 38, 0.96) 0%, rgba(11, 16, 28, 0.98) 100%);
+  background: var(--card-solid);
   border: 1px solid var(--mode-accent-border, rgba(232, 224, 208, 0.28));
   padding: 14px 16px;
   display: flex;
@@ -254,7 +246,7 @@
 
 /* 3. Unified Connected Players + Capacity Card with Dashed Empty Slots */
 .bc-roster-card {
-  background: rgba(10, 14, 24, 0.74);
+  background: var(--bg-sunken);
   border: 1px solid rgba(226, 232, 240, 0.12);
   border-radius: 14px;
   padding: 13px;
@@ -364,7 +356,7 @@
   min-height: 40px;
   padding: 7px 9px;
   border-radius: 10px;
-  background: rgba(11, 16, 28, 0.82);
+  background: var(--bg-sunken);
   border: 1px solid rgba(226, 232, 240, 0.12);
   gap: 6px;
   transition: transform 95ms ease, border-color 140ms ease, background 140ms ease;
@@ -410,13 +402,6 @@
   gap: 6px;
 }
 
-.bc-seg-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
 .bc-seg-track {
   position: relative;
   display: grid;
@@ -424,7 +409,7 @@
   grid-auto-columns: minmax(0, 1fr);
   padding: 3px;
   border-radius: 11px;
-  background: #070b13;
+  background: var(--bg-track);
   border: 1px solid rgba(226, 232, 240, 0.13);
   gap: 2px;
   isolation: isolate;
@@ -502,7 +487,7 @@
   margin-bottom: -18px;
   padding: 12px 18px max(14px, env(safe-area-inset-bottom));
   border-radius: 0 0 17px 17px;
-  background: rgba(9, 13, 22, 0.88);
+  background: var(--card-solid);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid rgba(232, 224, 208, 0.14);
@@ -585,7 +570,7 @@
 .bc-ticket-card {
   position: relative;
   border-radius: 15px;
-  background: rgba(12, 17, 29, 0.94);
+  background: var(--card-solid);
   border: 1px solid var(--mode-accent-border, rgba(232, 224, 208, 0.24));
   padding: 14px 16px;
   --tc-notch-y: 50%;
@@ -650,7 +635,7 @@
   .bc-sticky-footer {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background: rgba(9, 13, 22, 0.96);
+    background: var(--card-solid);
   }
 }
 
@@ -750,7 +735,6 @@
 }
 
 /* Explicit In-App Reduced Motion Support */
-[data-reduced-motion="true"] .bc-tech-dot,
 [data-reduced-motion="true"] .bc-code-tile,
 [data-reduced-motion="true"] .timer-pill.is-urgent,
 [data-reduced-motion="true"] .reveal-player-card,

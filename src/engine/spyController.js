@@ -1,3 +1,4 @@
+// "الجاسوس" controller. Online, the leader's device holds the secret and tells each player only what they may know
 import { createSpyRound } from '../data/qSpy.js';
 import { gameStore } from './gameStore.js';
 import { peerRoom } from './peerRoom.js';
@@ -5,7 +6,11 @@ import { recordMatchStats } from './playerStats.js';
 import { soundFx } from './soundFx.js';
 import { burstCelebration, showToast } from '../ui/effects.js';
 
+const DEFAULT_SECONDS = 180;
+const TWO_SPIES_FROM = 7;
 let spyTimerId = null;
+
+const isOnlineLeader = (s) => s.playMode === 'online' && s.role === 'host';
 
 // Each device records its own outcome: the spy wins when the spy side wins, everyone else when the crew does
 export function recordSpyOutcome(winner, spy) {
@@ -20,11 +25,11 @@ export function recordSpyOutcome(winner, spy) {
 }
 
 export function stopSpyTimer() {
-  if (spyTimerId) {
-    clearInterval(spyTimerId);
-    spyTimerId = null;
-  }
+  clearInterval(spyTimerId);
+  spyTimerId = null;
 }
+
+const secondsLeft = (spy) => Math.max(0, (spy.durationSec || DEFAULT_SECONDS) - Math.floor((Date.now() - (spy.startedAt || Date.now())) / 1000));
 
 export function startSpyTimer() {
   stopSpyTimer();
@@ -35,19 +40,13 @@ export function startSpyTimer() {
       stopSpyTimer();
       return;
     }
-    const elapsed = Math.floor((Date.now() - (spy.startedAt || Date.now())) / 1000);
-    const next = Math.max(0, (spy.durationSec || 180) - elapsed);
+    const next = secondsLeft(spy);
     if (next === spy.timeLeft && next > 0) return;
     spy.timeLeft = next;
 
     const valEl = document.getElementById('spy-timer-val');
-    const pillEl = document.getElementById('spy-timer-pill');
-    if (valEl) {
-      const m = Math.floor(next / 60);
-      const sec = String(next % 60).padStart(2, '0');
-      valEl.textContent = `${m}:${sec}`;
-    }
-    if (pillEl) pillEl.classList.toggle('is-urgent', next <= 20);
+    if (valEl) valEl.textContent = `${Math.floor(next / 60)}:${String(next % 60).padStart(2, '0')}`;
+    document.getElementById('spy-timer-pill')?.classList.toggle('is-urgent', next <= 20);
     if (next > 0 && next <= 5) soundFx.tick(true);
     if (next === 0) {
       stopSpyTimer();
@@ -59,26 +58,26 @@ export function startSpyTimer() {
   }, 250);
 }
 
+function newRound(s) {
+  const durationSec = s.spyDurationSec || DEFAULT_SECONDS;
+  return {
+    ...createSpyRound(s.players, s.spyCat, s.players.length >= TWO_SPIES_FROM ? 2 : 1),
+    cardVisible: false,
+    durationSec,
+    timeLeft: durationSec,
+    votes: {},
+    winner: null,
+    resultHeadline: '',
+  };
+}
+
 export function startLocalSpyRound() {
   stopSpyTimer();
   const s = gameStore.state;
-  const spyCount = s.players.length >= 7 ? 2 : 1;
-  const round = createSpyRound(s.players, s.spyCat, spyCount);
   gameStore.setState({
     screen: 'play',
     isSpy: true,
-    spyState: {
-      ...round,
-      phase: 'reveal_roles',
-      revealIdx: 0,
-      cardVisible: false,
-      durationSec: s.spyDurationSec || 180,
-      startedAt: 0,
-      timeLeft: s.spyDurationSec || 180,
-      votes: {},
-      winner: null,
-      resultHeadline: '',
-    },
+    spyState: { ...newRound(s), phase: 'reveal_roles', revealIdx: 0, startedAt: 0 },
   });
 }
 
@@ -90,36 +89,7 @@ export function startOnlineSpyRound() {
     showToast('يلزم 3 لاعبين على الأقل لبدء لعبة الجاسوس', 'error');
     return;
   }
-  const spyCount = s.players.length >= 7 ? 2 : 1;
-  const round = createSpyRound(s.players, s.spyCat, spyCount);
-  const dur = s.spyDurationSec || 180;
-
-  // Send each guest their private card — Spy NEVER receives the secretWord over the wire!
-  for (const p of s.players) {
-    if (p.id === s.myId) continue;
-    const isSpy = round.spyIds.includes(p.id);
-    peerRoom.sendToGuest(p.id, 'SPY_ROLE', {
-      isSpy,
-      isSpectator: false,
-      word: isSpy ? '' : round.secretWord,
-      categoryLabel: round.categoryLabel,
-      starterQuestion: round.starterQuestion,
-      durationSec: dur,
-      players: s.players,
-    });
-  }
-  for (const sp of (s.spectators || [])) {
-    peerRoom.sendToGuest(sp.id, 'SPY_ROLE', {
-      isSpy: false,
-      word: '',
-      isSpectator: true,
-      categoryLabel: round.categoryLabel,
-      starterQuestion: round.starterQuestion,
-      durationSec: dur,
-      players: s.players,
-    });
-  }
-
+  const round = newRound(s);
   const hostIsSpy = round.spyIds.includes(s.myId);
   gameStore.setState({
     screen: 'play',
@@ -129,124 +99,118 @@ export function startOnlineSpyRound() {
       phase: 'discuss',
       myIsSpy: hostIsSpy,
       myWord: hostIsSpy ? '' : round.secretWord,
-      cardVisible: false,
-      durationSec: dur,
       startedAt: Date.now(),
-      timeLeft: dur,
-      votes: {},
-      winner: null,
-      resultHeadline: '',
     },
   });
+  for (const p of s.players) if (p.id !== s.myId) sendRole(p.id, false);
+  for (const sp of s.spectators || []) sendRole(sp.id, true);
   startSpyTimer();
+}
+
+// One private card per device: the spy and the audience never receive the secret word over the wire
+function sendRole(peerId, isSpectator) {
+  const { spyState: spy, players } = gameStore.state;
+  const isSpy = !isSpectator && spy.spyIds.includes(peerId);
+  peerRoom.sendToGuest(peerId, 'SPY_ROLE', {
+    isSpy,
+    isSpectator,
+    word: isSpy || isSpectator ? '' : spy.secretWord,
+    categoryLabel: spy.categoryLabel,
+    starterQuestion: spy.starterQuestion,
+    durationSec: spy.phase === 'discuss' ? secondsLeft(spy) : spy.durationSec,
+    players,
+  });
+}
+
+// What everyone may see in each phase
+function publicState(spy) {
+  const revealed = spy.phase === 'spy_guess' || spy.phase === 'result';
+  return {
+    phase: spy.phase,
+    votes: spy.votes || {},
+    spyIds: revealed ? spy.spyIds : [],
+    guessOptions: spy.phase === 'spy_guess' ? spy.guessOptions : [],
+    secretWord: spy.phase === 'result' ? spy.secretWord : '',
+    winner: spy.winner,
+    resultHeadline: spy.resultHeadline,
+  };
+}
+
+// A device that (re)joined in the middle of a round
+export function syncSpyToGuest(peerId, isSpectator = false) {
+  const s = gameStore.state;
+  if (!isOnlineLeader(s) || !s.spyState) return;
+  sendRole(peerId, isSpectator);
+  if (s.spyState.phase !== 'discuss') peerRoom.sendToGuest(peerId, 'SPY_STATE', publicState(s.spyState));
+}
+
+function updateRound(patch) {
+  const s = gameStore.state;
+  const spyState = { ...s.spyState, ...patch };
+  gameStore.setState({ spyState });
+  if (isOnlineLeader(s)) peerRoom.broadcast('SPY_STATE', publicState(spyState));
+}
+
+function finishRound(winner, resultHeadline) {
+  const spy = gameStore.state.spyState;
+  stopSpyTimer();
+  updateRound({ phase: 'result', winner, resultHeadline });
+  recordSpyOutcome(winner, spy);
+  if (winner === 'spy') soundFx.match();
+  else soundFx.fanfare();
+  burstCelebration(55);
 }
 
 export function spyStartVote() {
   stopSpyTimer();
-  const s = gameStore.state;
-  const spy = s.spyState;
-  if (!spy) return;
-  const nextSpy = { ...spy, phase: 'vote', votes: {} };
-  gameStore.setState({ spyState: nextSpy });
-  if (s.playMode === 'online' && s.role === 'host') {
-    peerRoom.broadcast('SPY_STATE', { phase: 'vote', votes: {} });
-  }
+  if (gameStore.state.spyState) updateRound({ phase: 'vote', votes: {} });
 }
 
-function resolveSpyAccused(accusedId) {
-  const s = gameStore.state;
-  const spy = s.spyState;
-  if (!spy) return;
-  const caught = accusedId && spy.spyIds.includes(accusedId);
-
-  if (caught) {
-    const nextSpy = { ...spy, phase: 'spy_guess' };
-    gameStore.setState({ spyState: nextSpy });
+function resolveAccused(accusedId) {
+  const { spyState: spy, players } = gameStore.state;
+  if (accusedId && spy.spyIds.includes(accusedId)) {
+    updateRound({ phase: 'spy_guess' });
     soundFx.pop();
-    if (s.playMode === 'online' && s.role === 'host') {
-      peerRoom.broadcast('SPY_STATE', {
-        phase: 'spy_guess',
-        spyIds: spy.spyIds,
-        guessOptions: spy.guessOptions,
-        votes: spy.votes,
-      });
-    }
     return;
   }
-
-  const accusedPlayer = s.players.find((p) => p.id === accusedId);
-  const headline = accusedPlayer
-    ? `الشلة اتهمت ${accusedPlayer.name} وهو بريء! الجاسوس أفلت بالفوز!`
-    : 'تعادل في التصويت! الجاسوس أفلت بالفوز!';
-  const nextSpy = {
-    ...spy,
-    phase: 'result',
-    winner: 'spy',
-    resultHeadline: headline,
-  };
-  gameStore.setState({ spyState: nextSpy });
-  recordSpyOutcome('spy', spy);
-  soundFx.match();
-  burstCelebration(50);
-  if (s.playMode === 'online' && s.role === 'host') {
-    peerRoom.broadcast('SPY_STATE', {
-      phase: 'result',
-      spyIds: spy.spyIds,
-      secretWord: spy.secretWord,
-      winner: 'spy',
-      resultHeadline: headline,
-      votes: spy.votes,
-    });
-  }
+  const accused = players.find((p) => p.id === accusedId);
+  finishRound('spy', accused
+    ? `الشلة اتهمت ${accused.name} وهو بريء! الجاسوس أفلت بالفوز!`
+    : 'تعادل في التصويت! الجاسوس أفلت بالفوز!');
 }
 
 export function spyCastVote(voterId, targetId) {
   const s = gameStore.state;
   const spy = s.spyState;
-  if (!spy || spy.phase !== 'vote') return;
-  if (!s.players.some((p) => p.id === targetId)) return;
+  if (!spy || spy.phase !== 'vote' || !s.players.some((p) => p.id === targetId)) return;
 
   if (s.playMode === 'local') {
     soundFx.lockIn();
-    resolveSpyAccused(targetId);
+    resolveAccused(targetId);
     return;
   }
+  if (spy.votes[voterId] || targetId === voterId) return;
+  const votes = { ...spy.votes, [voterId]: targetId };
 
   if (s.role === 'guest') {
-    if (spy.votes[s.myId] || targetId === s.myId) return;
     soundFx.lockIn();
     peerRoom.sendToHost('SPY_VOTE', { targetId });
-    gameStore.setState({
-      spyState: { ...spy, votes: { ...spy.votes, [s.myId]: targetId } },
-    });
+    gameStore.setState({ spyState: { ...spy, votes } });
     return;
   }
-
-  // Online Host authoritative tally
-  if (spy.votes[voterId] || targetId === voterId) return;
-  const nextVotes = { ...spy.votes, [voterId]: targetId };
-  gameStore.setState({ spyState: { ...spy, votes: nextVotes } });
   soundFx.tap();
-  peerRoom.broadcast('SPY_STATE', { phase: 'vote', votes: nextVotes });
-
-  if (Object.keys(nextVotes).length >= s.players.length) {
-    spyFinishVote();
-  }
+  updateRound({ votes });
+  if (Object.keys(votes).length >= s.players.length) spyFinishVote();
 }
 
 export function spyFinishVote() {
-  const s = gameStore.state;
-  const spy = s.spyState;
+  const spy = gameStore.state.spyState;
   if (!spy || spy.phase !== 'vote') return;
   const tally = {};
-  for (const target of Object.values(spy.votes || {})) {
-    tally[target] = (tally[target] || 0) + 1;
-  }
-  const entries = Object.entries(tally);
-  const topCount = entries.length ? Math.max(...entries.map(([, c]) => c)) : 0;
-  const topIds = entries.filter(([, c]) => c === topCount && topCount > 0).map(([id]) => id);
-  const accusedId = topIds.length === 1 ? topIds[0] : null;
-  resolveSpyAccused(accusedId);
+  for (const target of Object.values(spy.votes || {})) tally[target] = (tally[target] || 0) + 1;
+  const top = Math.max(0, ...Object.values(tally));
+  const leaders = Object.keys(tally).filter((id) => tally[id] === top);
+  resolveAccused(leaders.length === 1 ? leaders[0] : null);
 }
 
 export function handleSpyPlayerLeave(peerId) {
@@ -254,50 +218,16 @@ export function handleSpyPlayerLeave(peerId) {
   const spy = s.spyState;
   if (!s.isSpy || s.screen !== 'play' || !spy || spy.phase === 'result') return;
 
-  const remainingIds = new Set(s.players.map((p) => p.id));
-  const remainingSpies = (spy.spyIds || []).filter((id) => remainingIds.has(id));
-
-  if (remainingSpies.length === 0) {
-    stopSpyTimer();
-    const headline = 'غادر الجاسوس الغرفة! فازت الشلة!';
-    gameStore.setState({
-      spyState: {
-        ...spy,
-        phase: 'result',
-        winner: 'crew',
-        resultHeadline: headline,
-      },
-    });
-    recordSpyOutcome('crew', spy);
-    soundFx.fanfare();
-    burstCelebration(50);
-    if (s.playMode === 'online' && s.role === 'host') {
-      peerRoom.broadcast('SPY_STATE', {
-        phase: 'result',
-        spyIds: spy.spyIds,
-        secretWord: spy.secretWord,
-        winner: 'crew',
-        resultHeadline: headline,
-        votes: spy.votes || {},
-      });
-    }
+  if (!(spy.spyIds || []).some((id) => s.players.some((p) => p.id === id))) {
+    finishRound('crew', 'غادر الجاسوس الغرفة! فازت الشلة!');
     return;
   }
-
-  if (spy.phase === 'vote') {
-    const nextVotes = { ...(spy.votes || {}) };
-    delete nextVotes[peerId];
-    for (const [voter, target] of Object.entries(nextVotes)) {
-      if (target === peerId) delete nextVotes[voter];
-    }
-    gameStore.setState({ spyState: { ...spy, votes: nextVotes } });
-    if (s.playMode === 'online' && s.role === 'host') {
-      peerRoom.broadcast('SPY_STATE', { phase: 'vote', votes: nextVotes });
-      if (s.players.length > 0 && Object.keys(nextVotes).length >= s.players.length) {
-        spyFinishVote();
-      }
-    }
-  }
+  if (spy.phase !== 'vote') return;
+  const votes = Object.fromEntries(
+    Object.entries(spy.votes || {}).filter(([voter, target]) => voter !== peerId && target !== peerId)
+  );
+  updateRound({ votes });
+  if (isOnlineLeader(s) && s.players.length && Object.keys(votes).length >= s.players.length) spyFinishVote();
 }
 
 export function spyGuessWord(guesserId, word) {
@@ -305,54 +235,22 @@ export function spyGuessWord(guesserId, word) {
   const spy = s.spyState;
   if (!spy || spy.phase !== 'spy_guess') return;
 
-  if (s.playMode === 'online' && s.role === 'guest') {
-    if (!spy.myIsSpy) return;
-    soundFx.lockIn();
-    peerRoom.sendToHost('SPY_GUESS', { word });
-    return;
+  if (s.playMode === 'online') {
+    if (s.role === 'guest') {
+      if (!spy.myIsSpy) return;
+      soundFx.lockIn();
+      peerRoom.sendToHost('SPY_GUESS', { word });
+      return;
+    }
+    if (!spy.spyIds.includes(guesserId)) return;
   }
-
-  if (s.playMode === 'online' && !spy.spyIds.includes(guesserId)) return;
-
-  const guessedRight = word === spy.secretWord;
-  const winner = guessedRight ? 'spy' : 'crew';
-  const resultHeadline = guessedRight
-    ? 'كشفوه لكن الجاسوس خمّن الكلمة السرية وخطف الفوز!'
-    : `كفو يا شلة! الجاسوس خمّن «${word}» وطلعت غلط — فازت الشلة!`;
-
-  finishSpyGuess(winner, resultHeadline);
+  if (word === spy.secretWord) finishRound('spy', 'كشفوه لكن الجاسوس خمّن الكلمة السرية وخطف الفوز!');
+  else finishRound('crew', `كفو يا شلة! الجاسوس خمّن «${word}» وطلعت غلط — فازت الشلة!`);
 }
 
 // The leader can close the round when the caught spy has dropped and cannot guess
 export function spySkipGuess() {
   const s = gameStore.state;
   if (s.spyState?.phase !== 'spy_guess' || s.role !== 'host') return;
-  finishSpyGuess('crew', 'الجاسوس ما خمّن الكلمة — فازت الشلة!');
-}
-
-function finishSpyGuess(winner, resultHeadline) {
-  const s = gameStore.state;
-  const spy = s.spyState;
-  gameStore.setState({
-    spyState: {
-      ...spy,
-      phase: 'result',
-      winner,
-      resultHeadline,
-    },
-  });
-  recordSpyOutcome(winner, spy);
-  soundFx.fanfare();
-  burstCelebration(60);
-
-  if (s.playMode === 'online' && s.role === 'host') {
-    peerRoom.broadcast('SPY_STATE', {
-      phase: 'result',
-      spyIds: spy.spyIds,
-      secretWord: spy.secretWord,
-      winner,
-      resultHeadline,
-      votes: spy.votes,
-    });
-  }
+  finishRound('crew', 'الجاسوس ما خمّن الكلمة — فازت الشلة!');
 }

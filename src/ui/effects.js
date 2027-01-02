@@ -6,16 +6,17 @@ let rafId = null;
 export function showToast(message, variant = 'default') {
   const root = document.getElementById('toast-root');
   if (!root) return;
+  // One at a time: a stack would cover the clock of the running round
+  root.replaceChildren();
   const el = document.createElement('div');
   el.className = `toast ${variant === 'gold' ? 'is-gold' : ''} ${variant === 'error' ? 'is-error' : ''}`;
-  el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+  el.textContent = message;
   root.appendChild(el);
+  // Long messages get more reading time
   setTimeout(() => {
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(8px)';
-    el.style.transition = 'opacity 200ms, transform 200ms';
+    el.classList.add('is-leaving');
     setTimeout(() => el.remove(), 220);
-  }, 2600);
+  }, Math.min(6000, 2200 + String(message).length * 35));
 }
 
 export function spawnReaction(reactionId, senderName = '') {
@@ -95,6 +96,15 @@ export function burstCelebration(count = 44) {
     };
     rafId = requestAnimationFrame(tick);
   }
+}
+
+export function spinWheel(fromAngle, toAngle) {
+  if (document.documentElement.dataset.reducedMotion === 'true') return;
+  // The drawn angle is already the final one, so the wheel can only come to rest on the announced segment
+  document.querySelector('.wheel-spinner')?.animate(
+    [{ transform: `rotate(${fromAngle}deg)` }, { transform: `rotate(${toAngle}deg)` }],
+    { duration: 3350, easing: 'cubic-bezier(0.14, 0.82, 0.2, 1)' },
+  );
 }
 
 export function escapeHtml(str) {

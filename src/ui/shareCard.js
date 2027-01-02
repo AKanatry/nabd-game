@@ -16,11 +16,10 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 }
 
 export async function generateAndShareWinnerCard(state, ranked, teamScores = null) {
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    try {
-      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]);
-    } catch {}
-  }
+  // A canvas does not wait for web fonts by itself
+  try {
+    await Promise.race([document.fonts.load('900 40px Rubik', 'شلتنا 10'), new Promise((r) => setTimeout(r, 1200))]);
+  } catch {}
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1350;
@@ -68,7 +67,7 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
   ctx.stroke();
 
   ctx.fillStyle = '#FDA4AF';
-  ctx.font = '800 30px Cairo, sans-serif';
+  ctx.font = '800 30px Rubik, sans-serif';
   ctx.fillText('تحدي شلتنا أونلاين', 540, 153);
 
   const winner = ranked[0];
@@ -106,15 +105,15 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
   }
 
   ctx.fillStyle = '#FBBF24';
-  ctx.font = '700 36px Cairo, sans-serif';
+  ctx.font = '700 36px Rubik, sans-serif';
   ctx.fillText(headline, 540, 260);
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 78px Cairo, sans-serif';
+  ctx.font = '900 78px Rubik, sans-serif';
   ctx.fillText(bigTitle.slice(0, 22), 540, 368);
 
   ctx.fillStyle = '#CBD5E1';
-  ctx.font = '700 34px Cairo, sans-serif';
+  ctx.font = '700 34px Rubik, sans-serif';
   ctx.fillText(subLine, 540, 440);
 
   // Leaderboard rows (up to top 5)
@@ -130,13 +129,13 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
 
     // Rank badge on right (RTL)
     ctx.fillStyle = idx === 0 ? '#FBBF24' : '#94A3B8';
-    ctx.font = '900 36px Cairo, sans-serif';
+    ctx.font = '900 36px Rubik, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(`#${idx + 1}  ${p.name}`, 925, y + 66);
 
     // Score on left
     ctx.fillStyle = '#FBBF24';
-    ctx.font = '800 36px Cairo, sans-serif';
+    ctx.font = '800 36px Rubik, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(`${p.score} نقطة`, 155, y + 66);
 
@@ -151,7 +150,7 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
   if (fastest || streakKing) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#94A3B8';
-    ctx.font = '700 28px Cairo, sans-serif';
+    ctx.font = '700 28px Rubik, sans-serif';
     const parts = [];
     if (fastest) parts.push(`⚡ البرق: ${fastest.name}`);
     if (streakKing && streakKing.bestStreak >= 2) parts.push(`🔥 السلسلة: ${streakKing.name} (${streakKing.bestStreak}×)`);
@@ -161,7 +160,7 @@ export async function generateAndShareWinnerCard(state, ranked, teamScores = nul
   // Footer
   ctx.textAlign = 'center';
   ctx.fillStyle = '#64748B';
-  ctx.font = '600 26px Cairo, sans-serif';
+  ctx.font = '600 26px Rubik, sans-serif';
   ctx.fillText('akanatry.github.io/nabd-game', 540, 1230);
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));

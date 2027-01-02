@@ -1,5 +1,6 @@
 // Dedicated "بدون كلام / الكلمة الممنوعة" (Taboo) Arabic Card Bank — 100 curated cards across 5 categories
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { shuffle } from '../shared/random.js';
 
 export const TABOO_CATEGORIES = [
   { id: 'tb_all', title: 'كوكتيل ممنوع', icon: 'sparkles' },
@@ -135,15 +136,6 @@ export const TABOO_BANK = [
   { id: 'tb-116', cat: 'tb_places', word: 'فندق', forbidden: ['غرفة', 'حجز', 'سياحة', 'نوم'] },
   { id: 'tb-117', cat: 'tb_places', word: 'حديقة الحيوان', forbidden: ['أسد', 'قفص', 'قرد', 'تذكرة'] },
 ];
-
-function shuffle(arr) {
-  const c = [...arr];
-  for (let i = c.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [c[i], c[j]] = [c[j], c[i]];
-  }
-  return c;
-}
 
 export function buildTabooDeck(catId = 'tb_all', count = 25) {
   const filtered = catId === 'tb_all' ? TABOO_BANK : TABOO_BANK.filter((c) => c.cat === catId);

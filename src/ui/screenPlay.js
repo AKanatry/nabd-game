@@ -152,7 +152,7 @@ export function renderPlay(state, store) {
             <span>الفريق القرمزي</span>
             <strong class="tabular">${teamScores.red}</strong>
           </div>
-          <span style="font-size:0.74rem;color:var(--text-muted);font-weight:800">VS</span>
+          <span style="font-size:0.74rem;color:var(--text-muted);font-weight:800">ضد</span>
           <div class="team-score-pill is-gold-team">
             <span>الفريق الذهبي</span>
             <strong class="tabular">${teamScores.gold}</strong>
@@ -216,7 +216,7 @@ function renderQuestionSection(state, store, q) {
   const artCaption = q.artDesc || artInfo?.mood || '';
 
   return `
-    <article class="question-card ${isReveal ? '' : 'rm-enter'} ${state.isVip ? 'is-vip' : (state.isKids || q.cat === 'kids' ? 'is-kids' : (isEng ? 'is-eng' : ''))}">
+    <article class="question-card ${isReveal ? '' : 'rm-enter'} ${artInfo ? 'has-art' : ''} ${state.isVip ? 'is-vip' : (state.isKids || q.cat === 'kids' ? 'is-kids' : (isEng ? 'is-eng' : ''))}">
       ${artInfo ? `
         <div class="vip-art-wrap">
           <img class="vip-art-img" src="${artInfo.src}" alt="${escapeHtml(artCaption)}" loading="eager" />
@@ -383,7 +383,7 @@ function renderAnswerArea(state, store, q) {
                 <span class="player-dot" style="background:${safeColor(p.color)}">${idx + 1}</span>
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</div>
-                  <div class="wait-status" style="font-size:0.72rem;color:${done ? 'var(--status-success)' : 'var(--text-muted)'}">${done ? 'جاوب!' : 'يفكر...'}</div>
+                  <div class="wait-status" style="font-size:0.72rem;color:${done ? 'var(--tint-green)' : 'var(--text-muted)'}">${done ? 'جاوب!' : 'يفكر...'}</div>
                 </div>
               </div>
             `;
@@ -540,7 +540,7 @@ function renderRevealArea(state, store, q) {
       ${renderRevealOptions(state, store, q, res)}
 
       <div class="bc-ticket-card stack-xs" style="align-items:center;text-align:center;border-color:var(--status-success-border)">
-        <span class="bc-tech-label" style="color:#6ee7b7">ROUND // REVEAL</span>
+        <span class="bc-tech-label" style="color:var(--tint-green)">كشف الإجابة</span>
         <div style="display:flex;align-items:center;gap:7px;font-weight:800;font-size:0.96rem;color:#ecfdf5">
           ${icon(q.type === 'trivia' ? 'target' : 'sparkles', 17)}
           <span>${escapeHtml(res.headline)}</span>
@@ -558,7 +558,7 @@ function renderRevealArea(state, store, q) {
               <div class="row-between">
                 <div style="display:flex;align-items:center;gap:6px;min-width:0">
                   ${q.type === 'trivia' ? `<span class="bc-verdict ${info.won ? 'is-right' : 'is-wrong'}" aria-label="${info.won ? 'إجابة صحيحة' : 'إجابة خاطئة'}">${icon(info.won ? 'check' : 'close', 13, 3)}</span>` : ''}
-                  <strong style="font-size:0.84rem;color:${safeColor(p.color)}">${escapeHtml(p.name)}</strong>
+                  <strong class="reveal-name" style="--dot:${safeColor(p.color)}">${escapeHtml(p.name)}</strong>
                 </div>
                 <div style="display:flex;align-items:center;gap:4px">
                   ${info.lostHeart ? `<span class="pill is-crimson" style="padding:2px 6px;font-size:0.7rem">-1 قلب</span>` : ''}

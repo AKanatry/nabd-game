@@ -6,6 +6,7 @@ const metaEnv = (typeof import.meta !== 'undefined' && import.meta.env) ? import
 export const APP_ENV = metaEnv.VITE_APP_ENV || 'production';
 export const IS_PROD = APP_ENV === 'production';
 export const IS_NON_PROD = !IS_PROD;
+export const IS_DEV_SERVER = Boolean(metaEnv.DEV);
 
 export const API_BASE = (
   metaEnv.VITE_API_ORIGIN || 'https://shillatna-api.shillatna-app.workers.dev'

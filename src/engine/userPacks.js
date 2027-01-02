@@ -1,5 +1,6 @@
 // Question packs written by the players themselves: stored on the device, shared as a link
 import { STORAGE_PREFIX } from '../config/env.js';
+import { shuffle } from '../shared/random.js';
 
 const KEY = `${STORAGE_PREFIX}user_packs_v1`;
 export const MAX_PACKS = 10;
@@ -41,15 +42,6 @@ export function savePack(pack) {
 
 export function deletePack(id) {
   try { localStorage.setItem(KEY, JSON.stringify(loadPacks().filter((p) => p.id !== id))); } catch {}
-}
-
-function shuffle(list) {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
 }
 
 export function getPlayablePack(id) {

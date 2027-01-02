@@ -13,6 +13,7 @@ const SWIPE_DISTANCE = 40;
 let selected = 0;
 let flipped = false;
 let activeCleanup = null;
+let mountedHand = null;
 
 const reducedMotion = () => document.documentElement.dataset.reducedMotion === 'true';
 
@@ -30,7 +31,7 @@ export function renderCardTableHtml() {
   const todayDone = Boolean(getTodayDailyResult());
 
   return `
-    <section class="ct-section" aria-label="أوراق التحديات">
+    <section class="ct-section" data-keep="cards-${todayDone ? daily.currentStreak : 'open'}" aria-label="أوراق التحديات">
       <div class="ct-head">
         <h2 class="ct-title">اختاروا ورقة</h2>
         <p class="ct-hint">اضغط الورقة لتقرأ القواعد، واسحبها لأعلى لتبدأ</p>
@@ -67,9 +68,11 @@ export function renderCardTableHtml() {
 }
 
 export function mountCardTable() {
-  unmountCardTable();
   const hand = document.getElementById('ct-hand');
+  if (hand && hand === mountedHand) return;
+  unmountCardTable();
   if (!hand) return;
+  mountedHand = hand;
   const cards = Array.from(hand.querySelectorAll('.ct-card'));
   const count = cards.length;
   const section = hand.closest('.ct-section');
@@ -175,7 +178,7 @@ export function mountCardTable() {
     layout();
   }
 
-  function toss(card, i) {
+  function toss(card) {
     const launch = () => card.querySelector('.ct-play')?.click();
     tossing = true;
     soundFx.stamp();
@@ -263,7 +266,7 @@ export function mountCardTable() {
       if (!axis) {
         if (i === wrapIndex(Math.round(motion.pos))) { glideTo(Math.round(motion.pos)); flip(); } else goTo(i);
       } else if (axis === 'lift') {
-        if (dy < -TOSS_DISTANCE) toss(card, i); else settle(card);
+        if (dy < -TOSS_DISTANCE) toss(card); else settle(card);
       } else {
         // A quick flick carries on for a few cards, a slow drag settles on the nearest one
         const first = samples[0];
@@ -326,6 +329,7 @@ export function mountCardTable() {
 export function unmountCardTable() {
   activeCleanup?.();
   activeCleanup = null;
+  mountedHand = null;
 }
 
 // The brand splash from index.html; timers rather than animation frames so it can never stick

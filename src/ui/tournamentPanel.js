@@ -27,7 +27,9 @@ export function renderTournamentPanel(s) {
     return inLobby && host ? button('tourney-start', 'ابدأ بطولة السهرة 🏆', 'btn-gold') : '';
   }
   const rows = standings(t);
-  const champions = rows.filter((r) => r.points > 0 && r.points === rows[0]?.points).map((r) => r.name);
+  // By points, not by name: two friends can share a name
+  const leads = (r) => r.points > 0 && r.points === rows[0].points;
+  const champions = rows.filter(leads).map((r) => r.name);
   const active = GAMES.find((g) => g.flag && s[g.flag])?.id || 'quiz';
   return `
     <div class="panel stack-sm rm-tourney">
@@ -37,7 +39,7 @@ export function renderTournamentPanel(s) {
       </div>
       ${t.over && champions.length ? `<h2 class="hero-title rm-champion" style="font-size:1.5rem;text-align:center">👑 بطل السهرة: <span>${escapeHtml(champions.join(' و '))}</span></h2>` : ''}
       ${rows.map((r, i) => `
-        <div class="leaderboard-row ${champions.includes(r.name) ? 'is-first' : ''}">
+        <div class="leaderboard-row ${leads(r) ? 'is-first' : ''}">
           <strong>${i + 1}. ${escapeHtml(r.name)}</strong>
           <div style="display:flex;align-items:center;gap:8px">
             ${!t.over && r.last ? `<span class="pill tabular">+${r.last}</span>` : ''}

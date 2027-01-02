@@ -1,14 +1,13 @@
 // Global Daily Challenge Modal & "مين فينا؟" (Most Likely To) Gate Modal
-import { getTodayDailyResult, getTodayKey, loadDailyState } from '../engine/dailyChallenge.js';
+import { getTodayDailyResult, loadDailyState } from '../engine/dailyChallenge.js';
 import { MOST_LIKELY_CATS } from '../data/qMostLikely.js';
 import { renderSegmentedControl } from './consoleUi.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './effects.js';
 
-export function renderDailyModal(state) {
+export function renderDailyModal() {
   const dailyState = loadDailyState();
   const todayResult = getTodayDailyResult();
-  const todayKey = getTodayKey();
 
   return `
     <div class="modal-backdrop" data-action="close-daily-modal-bg">
@@ -17,8 +16,7 @@ export function renderDailyModal(state) {
           <div style="display:flex;align-items:center;gap:10px">
             <span class="daily-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('calendar', 20, 2.2)}</span>
             <div>
-              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 01 • ${todayKey}</span>
-              <h3 id="daily-modal-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#34d399">
+              <h3 id="daily-modal-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--tint-green)">
                 تحدي اليوم العالمي
               </h3>
             </div>
@@ -28,13 +26,11 @@ export function renderDailyModal(state) {
 
         <div class="grid-2">
           <div class="bc-ticket-card stack-xs" style="align-items:center;text-align:center">
-            <span class="bc-tech-label" style="font-size:0.58rem">STREAK</span>
             <strong class="tabular" style="font-size:1.28rem;color:var(--accent-gold-bright)">🔥 ${dailyState.currentStreak} يوم</strong>
             <span class="field-label" style="font-size:0.7rem">سلسلتك اليومية</span>
           </div>
           <div class="bc-ticket-card stack-xs" style="align-items:center;text-align:center">
-            <span class="bc-tech-label" style="font-size:0.58rem">RECORD</span>
-            <strong class="tabular" style="font-size:1.28rem;color:#34d399">🏆 ${dailyState.bestStreak} يوم</strong>
+            <strong class="tabular" style="font-size:1.28rem;color:var(--tint-green)">🏆 ${dailyState.bestStreak} يوم</strong>
             <span class="field-label" style="font-size:0.7rem">أطول سلسلة</span>
           </div>
         </div>
@@ -44,7 +40,7 @@ export function renderDailyModal(state) {
             <span class="pill is-live" style="margin:0 auto">${icon('check', 14)} <span>أنهيت تحدي اليوم!</span></span>
             <div style="font-size:1.35rem;letter-spacing:2px">${(todayResult.pattern || []).map((ok) => (ok ? '🟩' : '🟥')).join('')}</div>
             <strong class="tabular" style="font-size:1.05rem">${todayResult.correctCount} / ${todayResult.total} صح • ${todayResult.score} نقطة</strong>
-            <span style="font-size:0.78rem;color:#a7f3d0">هذه نتيجتك المسجّلة لليوم — الإعادة للتمرين فقط</span>
+            <span style="font-size:0.78rem;color:var(--tint-green)">هذه نتيجتك المسجّلة لليوم — الإعادة للتمرين فقط</span>
             <div class="row-between" style="gap:8px;margin-top:4px">
               <button type="button" class="btn btn-gold btn-sm" style="flex:1" data-action="share-daily-result">
                 ${icon('copy', 15)} <span>نسخ النتيجة</span>
@@ -78,8 +74,7 @@ export function renderMostLikelyGateModal(state) {
           <div style="display:flex;align-items:center;gap:10px">
             <span class="ml-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('users', 20, 2.2)}</span>
             <div>
-              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 02 • VOTE</span>
-              <h3 id="ml-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#d8b4fe">
+              <h3 id="ml-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--tint-violet)">
                 مين فينا؟ — التصويت الجماعي
               </h3>
             </div>
@@ -104,7 +99,7 @@ export function renderMostLikelyGateModal(state) {
               return `
                 <button type="button" class="cat-chip ${active ? 'is-selected' : ''}" data-action="select-ml-cat" data-cat="${c.id}">
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#d8b4fe' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
+                  <span style="color:${active ? 'var(--tint-violet)' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;

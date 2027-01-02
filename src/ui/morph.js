@@ -1,4 +1,5 @@
 // Updates the DOM in place so scroll position, focus and typed text survive a re-render of the same view
+import { annotate } from './a11y.js';
 
 function sameKind(a, b) {
   return a.nodeType === b.nodeType
@@ -23,6 +24,8 @@ function morphNode(from, to) {
     if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
     return;
   }
+  // A part that runs itself (the card table) stays as it is while its key is unchanged
+  if (from.dataset.keep && from.dataset.keep === to.dataset.keep) return;
   syncAttributes(from, to);
   if (from.nodeName !== 'TEXTAREA') morphChildren(from, to);
 }
@@ -44,12 +47,10 @@ let lastViewKey = '';
 
 // A new view (next question, new phase...) is rebuilt so its entrance animations play again
 export function renderView(root, html, viewKey) {
-  if (viewKey && viewKey === lastViewKey) {
-    const template = document.createElement('template');
-    template.innerHTML = html;
-    morphChildren(root, template.content);
-  } else {
-    root.innerHTML = html;
-  }
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  annotate(template.content);
+  if (viewKey === lastViewKey) morphChildren(root, template.content);
+  else root.replaceChildren(template.content);
   lastViewKey = viewKey;
 }

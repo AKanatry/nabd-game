@@ -7,7 +7,7 @@ const VOLATILE = new Set(['timeLeft', 'startedAt', 'turnStartedAt', 'cardVisible
 let lastSignature = '';
 
 function backup(s) {
-  if (s.playMode !== 'online' || s.role !== 'host' || s.screen !== 'play' || !peerRoom.serverAuthority || !peerRoom.supportsHostBackup) {
+  if (s.playMode !== 'online' || s.role !== 'host' || s.screen !== 'play' || !peerRoom.supportsHostBackup) {
     if (s.screen !== 'play') lastSignature = '';
     return;
   }

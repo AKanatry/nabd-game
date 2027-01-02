@@ -21,8 +21,7 @@ export function renderTabooGateModal(state) {
           <div style="display:flex;align-items:center;gap:10px">
             <span class="taboo-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('ban', 20, 2.2)}</span>
             <div>
-              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 03 • TABOO</span>
-              <h3 id="taboo-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#fdba74">
+              <h3 id="taboo-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--tint-orange)">
                 الكلمة الممنوعة (بدون كلام)
               </h3>
             </div>
@@ -51,7 +50,7 @@ export function renderTabooGateModal(state) {
               return `
                 <button type="button" class="cat-chip ${active ? 'is-selected' : ''}" data-action="select-taboo-cat" data-cat="${c.id}">
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#fb923c' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
+                  <span style="color:${active ? 'var(--tint-orange)' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -121,7 +120,6 @@ export function renderTabooLobby(state) {
     <section class="screen mode-taboo" aria-label="غرفة الكلمة الممنوعة">
       <div class="panel bc-console-panel stack-md">
         ${renderConsoleTopBar({
-          modeCode: 'MODE // 03',
           modeLabel: 'الكلمة الممنوعة',
           modeIcon: 'ban',
           pillClass: 'is-gold',
@@ -131,7 +129,7 @@ export function renderTabooLobby(state) {
 
         ${renderBoardingPassTicket({
           code: state.roomCode,
-          techLabel: 'LOBBY // ACCESS CODE',
+          techLabel: 'كود الغرفة',
           caption: 'فريقين — يلزم لاعبين على الأقل',
         })}
 
@@ -191,13 +189,13 @@ export function renderTabooPlay(state) {
       <section class="screen mode-taboo" aria-label="نتيجة الكلمة الممنوعة">
         <div class="panel bc-console-panel stack-md" style="text-align:center">
           <div class="bc-ticket-card stack-xs" style="align-items:center">
-            <span class="bc-tech-label">SCOREBOARD // TABOO FINAL</span>
+            <span class="bc-tech-label">النتيجة النهائية</span>
             <span class="pill is-gold" style="margin:0 auto">${icon('crown', 15)} <span>نهاية الكلمة الممنوعة</span></span>
             <h1 class="hero-title" style="font-size:1.65rem"><span>${winnerText}</span></h1>
           </div>
           <div class="team-scoreboard">
             <div class="team-score-pill is-red-team"><span>القرمزي</span><strong class="tabular">${tb.redScore}</strong></div>
-            <span style="font-weight:900;color:var(--text-muted)">VS</span>
+            <span style="font-weight:900;color:var(--text-muted)">ضد</span>
             <div class="team-score-pill is-gold-team"><span>الذهبي</span><strong class="tabular">${tb.goldScore}</strong></div>
           </div>
           ${renderStickyFooter({
@@ -231,7 +229,7 @@ export function renderTabooPlay(state) {
 
       <div class="team-scoreboard">
         <div class="team-score-pill is-red-team"><span>القرمزي</span><strong class="tabular">${tb.redScore}</strong></div>
-        <span style="font-weight:900;color:var(--text-muted)">VS</span>
+        <span style="font-weight:900;color:var(--text-muted)">ضد</span>
         <div class="team-score-pill is-gold-team"><span>الذهبي</span><strong class="tabular">${tb.goldScore}</strong></div>
       </div>
 
@@ -253,8 +251,8 @@ export function renderTabooPlay(state) {
           <span class="pill is-crimson" style="margin:0 auto">${icon('clock', 15)} <span>انتهى الوقت!</span></span>
           <h2 style="margin:0;font-family:var(--font-display)">ملخص دور ${escapeHtml(tb.describerName)}</h2>
           <div class="grid-3">
-            <div class="reveal-player-card" style="align-items:center"><span class="field-label">صحيحة</span><strong style="color:var(--status-success);font-size:1.3rem">+${tb.turnHits}</strong></div>
-            <div class="reveal-player-card" style="align-items:center"><span class="field-label">ممنوعة</span><strong style="color:var(--status-error);font-size:1.3rem">-${tb.turnFaults}</strong></div>
+            <div class="reveal-player-card" style="align-items:center"><span class="field-label">صحيحة</span><strong style="color:var(--tint-green);font-size:1.3rem">+${tb.turnHits}</strong></div>
+            <div class="reveal-player-card" style="align-items:center"><span class="field-label">ممنوعة</span><strong style="color:var(--tint-red);font-size:1.3rem">-${tb.turnFaults}</strong></div>
             <div class="reveal-player-card" style="align-items:center"><span class="field-label">تخطي</span><strong style="font-size:1.3rem">${tb.turnSkips}</strong></div>
           </div>
           ${isLocal || isHost ? `
@@ -271,7 +269,7 @@ export function renderTabooPlay(state) {
               <span class="field-label" style="color:var(--accent-gold-bright)">الكلمة المطلوب شرحها</span>
               <div class="taboo-target-word">${escapeHtml(card.word)}</div>
               <div class="taboo-forbidden-box">
-                <span class="field-label" style="color:#fda4af;display:flex;align-items:center;justify-content:center;gap:5px">
+                <span class="field-label" style="color:var(--tint-rose);display:flex;align-items:center;justify-content:center;gap:5px">
                   ${icon('ban', 14)} <span>كلمات ممنوع نطقها!</span>
                 </span>
                 <div class="taboo-forbidden-list">

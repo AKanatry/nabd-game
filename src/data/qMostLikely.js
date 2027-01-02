@@ -1,5 +1,6 @@
 // Dedicated "مين فينا؟" (Most Likely To) Arabic Party Question Bank — 100 curated questions across 4 vibes
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { shuffle } from '../shared/random.js';
 
 export const MOST_LIKELY_CATS = [
   { id: 'ml_all', title: 'كوكتيل الشلة', icon: 'sparkles' },
@@ -150,15 +151,6 @@ export const MOST_LIKELY_BANK = [
   { id: 'ml-xh7', cat: 'ml_habits', text: 'مين فينا يتفقد جواله كل دقيقتين؟' },
   { id: 'ml-xh8', cat: 'ml_habits', text: 'مين فينا يوفّر ويحسبها بالفلس؟' },
 ];
-
-function shuffle(arr) {
-  const c = [...arr];
-  for (let i = c.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [c[i], c[j]] = [c[j], c[i]];
-  }
-  return c;
-}
 
 export function buildMostLikelyDeck(catId = 'ml_all', count = 10) {
   const filtered = catId === 'ml_all'

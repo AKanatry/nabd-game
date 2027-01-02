@@ -7,6 +7,7 @@ import { COMPETITIVE_QUESTIONS } from './qCompetitive.js';
 import { generateProceduralPool } from './qProcedural.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
 import { DATA_VERSION } from '../config/env.js';
+import { shuffle } from '../shared/random.js';
 
 export const CATEGORIES = [
   { id: 'all', title: 'كوكتيل شامل', icon: 'sparkles' },
@@ -64,15 +65,6 @@ function normalizeArabicKey(str) {
     .replace(/ى/g, 'ي')
     .replace(/[؟?!.,\s]+/g, '')
     .trim();
-}
-
-export function shuffle(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
 }
 
 const PIN_LAST_OPT_RE = /^(?:جميع ما (?:ذكر|سبق|ورد|تقدم)|كل ما (?:سبق|ذكر|ورد|تقدم)|لا شيء مما (?:سبق|ذكر)|جميع الإجابات|كل الإجابات|جميع الأجوبة|كل الأجوبة|all of (?:these|the above)|none of (?:these|the above))/i;

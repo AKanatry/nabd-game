@@ -4,6 +4,7 @@ import { ACHIEVEMENTS, getRankInfo, getStrongestCategory, loadPlayerStats } from
 import { loadDailyState } from '../engine/dailyChallenge.js';
 import { CAT_MAP } from '../data/categories.js';
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { canVibrate, isVibrationOn } from '../engine/device.js';
 import { icon } from './icons.js';
 import { FONT_SIZES, getFontSize } from '../engine/fontSize.js';
 import { renderGroupTab, renderPacksTab } from './modalExtras.js';
@@ -56,6 +57,12 @@ export function renderSettingsModal(state) {
                 `).join('')}
               </div>
             </div>
+            ${canVibrate ? `
+              <div class="row-between" style="gap:8px">
+                <span class="field-label">الاهتزاز أثناء اللعب</span>
+                <button type="button" class="btn btn-sm ${isVibrationOn() ? 'btn-gold' : 'btn-ghost'}" data-action="toggle-vibration" aria-pressed="${isVibrationOn()}">${isVibrationOn() ? 'مفعّل' : 'متوقف'}</button>
+              </div>
+            ` : ''}
             ${THEMES.map((t) => {
               const selected = active === t.id;
               return `
@@ -91,7 +98,7 @@ export function renderSettingsModal(state) {
         ` : `
           <div class="rank-banner">
             <div class="row-between">
-              <span class="pill is-gold" style="border-color:${rank.current.color};color:${rank.current.color}">
+              <span class="pill is-gold" style="border-color:${rank.current.color}">
                 ${icon('crown', 14)} <span>${rank.current.title}</span>
               </span>
               <strong class="tabular" style="font-size:0.86rem;color:var(--accent-gold-bright)">${stats.xp} XP</strong>
@@ -112,7 +119,7 @@ export function renderSettingsModal(state) {
             </div>
             <div class="reveal-player-card" style="align-items:center;text-align:center;padding:10px 6px">
               <span class="field-label" style="font-size:0.7rem">دقة الإجابة</span>
-              <strong class="tabular" style="font-size:1.18rem;color:var(--status-success)">${accuracy}%</strong>
+              <strong class="tabular" style="font-size:1.18rem;color:var(--tint-green)">${accuracy}%</strong>
               <span style="font-size:0.68rem;color:var(--text-muted)">${stats.totalCorrect} صح</span>
             </div>
             <div class="reveal-player-card" style="align-items:center;text-align:center;padding:10px 6px">
@@ -149,6 +156,3 @@ export function renderSettingsModal(state) {
     </div>
   `;
 }
-
-export const renderThemeModal = renderSettingsModal;
-export const renderStatsModal = renderSettingsModal;

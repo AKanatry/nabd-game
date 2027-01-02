@@ -3,23 +3,26 @@ import { BANK_PARTS, bankPartUrl } from '../data/categories.js';
 import { DATA_VERSION } from '../config/env.js';
 import { VIP_ART_MAP } from '../data/qVip.js';
 
-async function precache(urls) {
+async function precache(urls, current = false) {
   if (!('serviceWorker' in navigator)) return { ok: false, failed: urls.length };
   const reg = await navigator.serviceWorker.ready;
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     const timeout = setTimeout(() => resolve({ ok: false, failed: urls.length }), 120000);
     channel.port1.onmessage = (e) => { clearTimeout(timeout); resolve(e.data); };
-    reg.active.postMessage({ type: 'PRECACHE', urls: urls.map((u) => new URL(u, location.href).href) }, [channel.port2]);
+    reg.active.postMessage({ type: 'PRECACHE', current, urls: urls.map((u) => new URL(u, location.href).href) }, [channel.port2]);
   });
 }
 
-// Hashed build files are not known to the static service worker, so the page reports what it loaded
-export function cacheAppShell() {
-  const loaded = performance.getEntriesByType('resource')
-    .map((e) => e.name)
-    .filter((name) => name.startsWith(location.origin) && /\.(js|css)$/.test(new URL(name).pathname));
-  return precache(['./', './index.html', ...loaded]);
+// The build writes the list of its hashed files, including the parts that load only when needed
+export async function cacheAppShell() {
+  try {
+    const res = await fetch('./build-files.json', { cache: 'no-cache' });
+    if (!res.ok) return { ok: false, failed: 1 };
+    return await precache(['./', './index.html', ...(await res.json())], true);
+  } catch {
+    return { ok: false, failed: 1 };
+  }
 }
 
 export function downloadForOffline() {

@@ -3,3 +3,5 @@ dist/
 dist-staging/
 .DS_Store
 *.log
+.wrangler/
+.dev.vars

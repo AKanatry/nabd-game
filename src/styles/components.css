@@ -29,7 +29,7 @@
 }
 
 .btn-gold {
-  background: linear-gradient(135deg, #f59e0b, #b45309);
+  background: linear-gradient(135deg, #f8b52c, #d97f0a);
   color: #0b0b0e;
   box-shadow: var(--shadow-glow-gold);
 }
@@ -160,13 +160,13 @@
 .pill.is-live {
   background: var(--status-success-soft);
   border-color: var(--status-success-border);
-  color: var(--status-success);
+  color: var(--tint-green);
 }
 
 .pill.is-crimson {
   background: var(--accent-crimson-soft);
   border-color: var(--accent-crimson-border);
-  color: #fda4af;
+  color: var(--tint-rose);
 }
 
 .pill.is-gold {
@@ -178,7 +178,7 @@
 .pill.is-violet {
   background: var(--accent-violet-soft);
   border-color: rgba(168, 85, 247, 0.42);
-  color: #d8b4fe;
+  color: var(--tint-violet);
 }
 
 .live-dot {
@@ -204,16 +204,6 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-}
-
-.room-code-digits {
-  font-family: var(--font-display);
-  font-size: 2.3rem;
-  font-weight: 900;
-  letter-spacing: 0.25em;
-  color: var(--accent-gold-bright);
-  direction: ltr;
-  line-height: 1.1;
 }
 
 /* Roster Chips (2-10 players) */
@@ -255,13 +245,6 @@
   flex-shrink: 0;
 }
 
-/* Category Selector Grid (12 categories) */
-.cat-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-}
-
 .cat-chip {
   min-height: 52px;
   padding: 8px 10px;
@@ -293,19 +276,6 @@
   line-height: 1.25;
 }
 
-.cat-count {
-  font-size: 0.7rem;
-  color: var(--text-muted);
-  display: block;
-}
-
-/* Stepper & Quick Count Pills */
-.count-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 /* Play HUD & Wildcard */
 .hud-bar {
   display: flex;
@@ -328,7 +298,7 @@
 .timer-pill.is-urgent {
   background: var(--status-error-soft);
   border-color: rgba(239, 68, 68, 0.55);
-  color: #fca5a5;
+  color: var(--tint-red);
   animation: urgentPulse 480ms infinite;
 }
 
@@ -371,7 +341,7 @@
 .question-card {
   padding: 22px 20px;
   border-radius: var(--radius-xl);
-  background: linear-gradient(160deg, #171923 0%, #0d0e14 100%);
+  background: var(--question-bg);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-card);
   display: flex;
@@ -427,17 +397,53 @@
   border-color: var(--accent-crimson-hover);
 }
 
-.option-btn.is-correct {
-  background: var(--status-success-soft);
-  border-color: var(--status-success);
-  color: #6ee7b7;
-}
-
 .option-btn.is-wrong {
   background: var(--status-error-soft);
   border-color: var(--status-error);
-  color: #fca5a5;
+  color: var(--tint-red);
 }
+
+/* Number keys work on a keyboard, so show them where there is one */
+@media (hover: hover) and (pointer: fine) {
+  .options-grid { counter-reset: option; }
+  .options-grid > .option-btn { counter-increment: option; position: relative; padding-inline: 38px; }
+  .options-grid > .option-btn::before {
+    content: counter(option);
+    position: absolute;
+    inset-inline-start: 12px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+}
+
+/* Question review after a match */
+.review {
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.review summary {
+  padding: 13px 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.review-list {
+  margin: 0;
+  padding: 0 16px 6px;
+  padding-inline-start: 36px;
+}
+
+.review-list li {
+  padding: 10px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.review-list li > * { display: block; }
+.review-list strong { font-size: 0.9rem; }
+.review-list span { margin-top: 3px; font-size: 0.86rem; color: var(--tint-green); }
+.review-list small { margin-top: 2px; font-size: 0.78rem; color: var(--text-muted); }
 
 /* Reveal & Leaderboard Rows */
 .answer-pill-grid {
@@ -458,7 +464,7 @@
 
 .reveal-player-card.is-win {
   border-color: var(--status-success-border);
-  background: linear-gradient(180deg, rgba(16, 185, 129, 0.13), rgba(13, 14, 19, 0.95));
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.13), var(--card-solid));
 }
 
 .leaderboard-row {
@@ -474,7 +480,7 @@
 
 .leaderboard-row.is-first {
   border-color: var(--accent-gold-border);
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.13), rgba(13, 14, 19, 0.96));
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.13), var(--card-solid));
 }
 
 /* Podium */
@@ -500,7 +506,7 @@
 
 .podium-col.rank-1 {
   border-color: var(--accent-gold-border);
-  background: linear-gradient(180deg, rgba(245, 158, 11, 0.18), rgba(13, 14, 19, 0.96));
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.18), var(--card-solid));
   min-height: 158px;
   justify-content: center;
 }
@@ -519,7 +525,7 @@
 .privacy-shield {
   padding: 28px 20px;
   border-radius: var(--radius-xl);
-  background: linear-gradient(160deg, #161822, #0b0c11);
+  background: var(--question-bg);
   border: 1px solid var(--accent-crimson-border);
   text-align: center;
   display: flex;
@@ -561,7 +567,7 @@
   gap: 6px;
   padding: 7px 12px;
   border-radius: var(--radius-pill);
-  background: rgba(15, 16, 22, 0.95);
+  background: var(--card-solid);
   border: 1px solid var(--accent-crimson-border);
   color: var(--text-primary);
   font-size: 0.8rem;
@@ -581,7 +587,7 @@
   width: 100%;
   padding: 16px 18px;
   border-radius: var(--radius-xl);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(159, 18, 57, 0.18) 52%, rgba(12, 12, 16, 0.96) 100%);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(159, 18, 57, 0.18) 52%, var(--card-solid) 100%);
   border: 1px solid var(--accent-gold-border);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(251, 191, 36, 0.08) inset;
   display: flex;
@@ -612,12 +618,16 @@
 
 .panel.is-vip {
   border-color: var(--accent-gold-border);
-  background: linear-gradient(180deg, rgba(28, 17, 24, 0.96), rgba(11, 10, 14, 0.99));
+  background: var(--card-solid);
 }
 
 .question-card.is-vip {
   border-color: var(--accent-gold-border);
   background: linear-gradient(165deg, #1b1118 0%, #0b0a0f 100%);
+}
+
+/* A picture runs to the edges of the card */
+.question-card.has-art {
   padding: 0;
   overflow: hidden;
 }
@@ -643,7 +653,7 @@
 .vip-art-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(8, 8, 11, 0.25) 0%, rgba(11, 10, 15, 0.1) 45%, rgba(15, 11, 16, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(8, 8, 11, 0.25) 0%, rgba(11, 10, 15, 0.1) 45%, rgba(12, 11, 16, 0.94) 100%);
 }
 
 .vip-art-overlay-top {
@@ -673,28 +683,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-/* Kids Dedicated Educational & Riddles Section */
-.kids-entry-card {
-  width: 100%;
-  padding: 16px 18px;
-  border-radius: var(--radius-xl);
-  background: linear-gradient(135deg, rgba(20, 184, 166, 0.16) 0%, rgba(56, 189, 248, 0.14) 52%, rgba(12, 16, 22, 0.96) 100%);
-  border: 1px solid rgba(45, 212, 191, 0.42);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(94, 234, 212, 0.08) inset;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  text-align: right;
-  transition: transform var(--dur-fast) var(--ease-snappy), border-color var(--dur-fast), box-shadow var(--dur-fast);
-}
-
-.kids-entry-card:hover {
-  transform: translateY(-2px);
-  border-color: #5eead4;
-  box-shadow: 0 18px 40px rgba(20, 184, 166, 0.22);
 }
 
 .kids-badge-box {
@@ -729,7 +717,7 @@
 
 .panel.is-kids {
   border-color: rgba(45, 212, 191, 0.4);
-  background: linear-gradient(180deg, rgba(14, 27, 32, 0.96), rgba(10, 14, 18, 0.99));
+  background: var(--card-solid);
 }
 
 .question-card.is-kids {
@@ -740,29 +728,7 @@
 .cat-chip.is-kids-chip.is-selected {
   background: rgba(20, 184, 166, 0.16);
   border-color: #2dd4bf;
-  color: #f0fdfa;
-}
-
-/* International English Trivia Section */
-.eng-entry-card {
-  width: 100%;
-  padding: 16px 18px;
-  border-radius: var(--radius-xl);
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(139, 92, 246, 0.14) 52%, rgba(12, 13, 22, 0.96) 100%);
-  border: 1px solid rgba(129, 140, 248, 0.42);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(165, 180, 252, 0.08) inset;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  text-align: right;
-  transition: transform var(--dur-fast) var(--ease-snappy), border-color var(--dur-fast), box-shadow var(--dur-fast);
-}
-
-.eng-entry-card:hover {
-  transform: translateY(-2px);
-  border-color: #a5b4fc;
-  box-shadow: 0 18px 40px rgba(99, 102, 241, 0.24);
+  color: var(--text-primary);
 }
 
 .eng-badge-box {
@@ -778,7 +744,7 @@
 }
 
 .btn-eng {
-  background: linear-gradient(135deg, #6366f1 0%, #7c3aed 100%);
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
   color: #ffffff;
   border-color: rgba(165, 180, 252, 0.45);
   box-shadow: 0 8px 22px rgba(99, 102, 241, 0.3);
@@ -792,12 +758,12 @@
 .pill.is-eng {
   background: rgba(99, 102, 241, 0.18);
   border-color: rgba(129, 140, 248, 0.45);
-  color: #c7d2fe;
+  color: var(--tint-violet);
 }
 
 .panel.is-eng {
   border-color: rgba(129, 140, 248, 0.4);
-  background: linear-gradient(180deg, rgba(20, 18, 36, 0.96), rgba(10, 11, 18, 0.99));
+  background: var(--card-solid);
 }
 
 .question-card.is-eng {
@@ -808,7 +774,7 @@
 .cat-chip.is-eng-chip.is-selected {
   background: rgba(99, 102, 241, 0.2);
   border-color: #818cf8;
-  color: #eef2ff;
+  color: var(--text-primary);
 }
 
 .question-text.is-ltr {
@@ -822,19 +788,19 @@
 .pill.is-diff-easy {
   background: rgba(16, 185, 129, 0.16);
   border-color: rgba(52, 211, 153, 0.42);
-  color: #6ee7b7;
+  color: var(--tint-green);
 }
 
 .pill.is-diff-medium {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(251, 191, 36, 0.42);
-  color: #fcd34d;
+  color: var(--tint-yellow);
 }
 
 .pill.is-diff-hard {
   background: rgba(239, 68, 68, 0.18);
   border-color: rgba(248, 113, 113, 0.45);
-  color: #fca5a5;
+  color: var(--tint-red);
 }
 
 /* Spy / Imposter Mode Entry Card */
@@ -842,7 +808,7 @@
   width: 100%;
   padding: 16px 18px;
   border-radius: var(--radius-xl);
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.2) 0%, rgba(16, 12, 20, 0.96) 62%, rgba(244, 63, 94, 0.12) 100%);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.2) 0%, var(--card-solid) 62%, rgba(244, 63, 94, 0.12) 100%);
   border: 1px solid rgba(244, 63, 94, 0.46);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(253, 164, 175, 0.08) inset;
   display: flex;
@@ -884,7 +850,7 @@
   border-radius: 12px;
   background: rgba(245, 158, 11, 0.1);
   border: 1px solid rgba(251, 191, 36, 0.34);
-  color: #fcd34d;
+  color: var(--tint-yellow);
   font-size: 0.82rem;
   font-weight: 800;
   display: inline-flex;
@@ -941,14 +907,14 @@
 .team-badge.is-red-team {
   background: rgba(225, 29, 72, 0.18);
   border-color: rgba(244, 63, 94, 0.45);
-  color: #fda4af;
+  color: var(--tint-rose);
 }
 
 .team-score-pill.is-gold-team,
 .team-badge.is-gold-team {
   background: rgba(245, 158, 11, 0.18);
   border-color: rgba(251, 191, 36, 0.45);
-  color: #fcd34d;
+  color: var(--tint-yellow);
 }
 
 .team-badge {
@@ -995,9 +961,6 @@
     min-width: 54px;
     font-size: 0.88rem;
   }
-  .cat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .options-grid {
     grid-template-columns: 1fr;
   }
@@ -1008,9 +971,7 @@
 
 
 /* ===== New Party Modes, Buzzer, Taboo, VIP Roulette, Compat, Themes & Stats ===== */
-.daily-entry-card,
-.ml-entry-card,
-.taboo-entry-card {
+.daily-entry-card {
   width: 100%;
   padding: 16px 18px;
   border-radius: var(--radius-xl);
@@ -1023,7 +984,7 @@
 }
 
 .daily-entry-card {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(15, 22, 20, 0.94) 65%, rgba(52, 211, 153, 0.12) 100%);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, var(--card-solid) 65%, rgba(52, 211, 153, 0.12) 100%);
   border: 1px solid rgba(52, 211, 153, 0.45);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
 }
@@ -1045,17 +1006,6 @@
   box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);
 }
 
-.ml-entry-card {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.2) 0%, rgba(17, 13, 28, 0.95) 65%, rgba(236, 72, 153, 0.12) 100%);
-  border: 1px solid rgba(192, 132, 252, 0.45);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
-}
-
-.ml-entry-card:hover {
-  transform: translateY(-2px);
-  border-color: #d8b4fe;
-}
-
 .ml-badge-box {
   width: 48px;
   height: 48px;
@@ -1066,17 +1016,6 @@
   place-items: center;
   flex-shrink: 0;
   box-shadow: 0 8px 20px rgba(168, 85, 247, 0.35);
-}
-
-.taboo-entry-card {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(22, 16, 12, 0.95) 65%, rgba(239, 68, 68, 0.12) 100%);
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
-}
-
-.taboo-entry-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--accent-gold-bright);
 }
 
 .taboo-badge-box {
@@ -1092,22 +1031,14 @@
 }
 
 [data-theme="daylight"] .daily-entry-card,
-[data-theme="daylight"] .ml-entry-card,
-[data-theme="daylight"] .taboo-entry-card,
 [data-theme="daylight"] .spy-entry-card,
-[data-theme="daylight"] .kids-entry-card,
-[data-theme="daylight"] .eng-entry-card,
 [data-theme="daylight"] .vip-entry-card {
   background: var(--bg-elevated);
   box-shadow: var(--shadow-card);
 }
 
 [data-theme="daylight"] .daily-entry-card strong,
-[data-theme="daylight"] .ml-entry-card strong,
-[data-theme="daylight"] .taboo-entry-card strong,
 [data-theme="daylight"] .spy-entry-card strong,
-[data-theme="daylight"] .kids-entry-card strong,
-[data-theme="daylight"] .eng-entry-card strong,
 [data-theme="daylight"] .vip-entry-card strong {
   color: var(--text-primary) !important;
 }
@@ -1209,7 +1140,7 @@
 .taboo-card {
   padding: 20px 16px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(165deg, rgba(245, 158, 11, 0.14), rgba(14, 15, 22, 0.96));
+  background: linear-gradient(165deg, rgba(245, 158, 11, 0.14), var(--card-solid));
   border: 1px solid var(--accent-gold-border);
   text-align: center;
   display: flex;
@@ -1249,15 +1180,11 @@
 .taboo-forbidden-chip {
   padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(225, 29, 72, 0.22);
+  background: var(--accent-crimson-soft);
   border: 1px solid rgba(244, 63, 94, 0.5);
-  color: #fecdd3;
+  color: var(--tint-rose);
   font-weight: 800;
   font-size: 0.92rem;
-}
-
-[data-theme="daylight"] .taboo-forbidden-chip {
-  color: #9f1239;
 }
 
 .taboo-actions-grid {
@@ -1293,7 +1220,6 @@
   height: 240px;
   border-radius: 50%;
   box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.45), 0 18px 40px rgba(0, 0, 0, 0.65);
-  transition: transform 3.4s cubic-bezier(0.14, 0.82, 0.2, 1);
   will-change: transform;
 }
 
@@ -1459,12 +1385,6 @@
 [data-theme="daylight"] .btn-ghost:hover:not(:disabled) {
   background: rgba(24, 24, 27, 0.09);
 }
-[data-theme="daylight"] .pill.is-crimson {
-  color: #be123c;
-}
-[data-theme="daylight"] .pill.is-violet {
-  color: #6d28d9;
-}
 [data-theme="daylight"] .toast {
   background: var(--toast-bg);
   color: #f8fafc;
@@ -1479,7 +1399,7 @@
     border-radius: 11px;
   }
   .btn-sm {
-    min-height: 34px;
+    min-height: 40px;
     padding: 5px 10px;
     font-size: 0.76rem;
   }

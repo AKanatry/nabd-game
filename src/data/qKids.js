@@ -2,6 +2,7 @@
 // Includes 155+ hand-crafted Arabic questions + dynamic procedural math/logic puzzles every session!
 
 import { sessionMemory } from '../engine/sessionMemory.js';
+import { shuffle } from '../shared/random.js';
 
 export const KIDS_CATEGORIES = [
   { id: 'kids_all', title: 'شامل للأطفال', icon: 'sparkles' },
@@ -202,15 +203,6 @@ const RAW = [
   ['kx33', 'kids_world', 'ما لون العشب عادة؟', 'أخضر', ['أزرق', 'أحمر', 'بنفسجي']],
 ];
 
-function shuffleList(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
 // Dynamic fun math & pattern generator for kids so every session stays fresh!
 function generateDynamicKidsMath() {
   const out = [];
@@ -340,14 +332,14 @@ export function buildKidsDeck(kidsCat = 'kids_all', count = 10, difficulty = 'al
     // Stratified mix across all 6 kids sub-categories so every round is super varied!
     const subCats = KIDS_CATEGORIES.filter((c) => c.id !== 'kids_all').map((c) => c.id);
     const buckets = new Map(subCats.map((c) => [c, []]));
-    for (const q of shuffleList(unseen)) {
+    for (const q of shuffle(unseen)) {
       if (buckets.has(q.kidsCat)) buckets.get(q.kidsCat).push(q);
     }
     for (const q of previouslySeen) {
       if (buckets.has(q.kidsCat)) buckets.get(q.kidsCat).push(q);
     }
     ordered = [];
-    const order = shuffleList(subCats);
+    const order = shuffle(subCats);
     let added = true;
     while (added) {
       added = false;
@@ -360,7 +352,7 @@ export function buildKidsDeck(kidsCat = 'kids_all', count = 10, difficulty = 'al
       }
     }
   } else {
-    ordered = [...shuffleList(unseen), ...previouslySeen];
+    ordered = [...shuffle(unseen), ...previouslySeen];
   }
 
   const picked = [];
@@ -371,7 +363,7 @@ export function buildKidsDeck(kidsCat = 'kids_all', count = 10, difficulty = 'al
     usedIds.add(raw.id);
     picked.push({
       ...raw,
-      options: raw.options ? shuffleList(raw.options) : undefined,
+      options: raw.options ? shuffle(raw.options) : undefined,
       wildcard: null,
     });
   }

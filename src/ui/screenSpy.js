@@ -19,8 +19,7 @@ export function renderSpyGateModal(state) {
           <div style="display:flex;align-items:center;gap:10px">
             <span class="spy-badge-box" style="width:40px;height:40px;border-radius:12px">${icon('eye', 20, 2.2)}</span>
             <div>
-              <span class="bc-tech-label" style="font-size:0.6rem">MODE // 04 • SPY</span>
-              <h3 id="spy-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:#fda4af">
+              <h3 id="spy-gate-title" style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--tint-rose)">
                 لعبة الجاسوس — الدخيل بالشلة
               </h3>
             </div>
@@ -64,7 +63,7 @@ export function renderSpyGateModal(state) {
                   data-cat="${c.id}"
                 >
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#fda4af' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
+                  <span style="color:${active ? 'var(--tint-rose)' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -154,7 +153,6 @@ export function renderSpyLobby(state) {
     <section class="screen mode-spy" aria-label="غرفة لعبة الجاسوس">
       <div class="panel bc-console-panel stack-md">
         ${renderConsoleTopBar({
-          modeCode: 'MODE // 04',
           modeLabel: 'لعبة الجاسوس',
           modeIcon: 'eye',
           pillClass: 'is-crimson',
@@ -164,7 +162,7 @@ export function renderSpyLobby(state) {
 
         ${renderBoardingPassTicket({
           code: state.roomCode,
-          techLabel: 'LOBBY // ACCESS CODE',
+          techLabel: 'كود الغرفة',
           caption: 'يلزم 3 لاعبين على الأقل للبدء',
         })}
 
@@ -183,7 +181,6 @@ export function renderSpyLobby(state) {
         <div class="field">
           <div class="bc-cat-head">
             <span class="field-label">مجال الكلمة السرية ${!isHost ? '— يتحكم به القائد' : ''}</span>
-            <span class="bc-tech-label" style="font-size:0.6rem">SPY DECK</span>
           </div>
           <div class="bc-cat-grid is-compact-3">
             ${SPY_CATEGORIES.map((c) => {
@@ -197,7 +194,7 @@ export function renderSpyLobby(state) {
                   ${!isHost ? 'disabled' : ''}
                 >
                   <span class="bc-cat-check" aria-hidden="true"></span>
-                  <span style="color:${active ? '#fda4af' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
+                  <span style="color:${active ? 'var(--tint-rose)' : 'var(--text-muted)'}">${icon(c.icon, 15)}</span>
                   <span class="cat-title">${c.title}</span>
                 </button>
               `;
@@ -284,7 +281,7 @@ export function renderSpyPlay(state) {
             <p class="hero-sub">ما عندك الكلمة السرية! استمع لأسئلة الشلة وحاول تتصرف طبيعي وتخمن الكلمة بدون ما تنكشف.</p>
           ` : `
             <div style="font-size:0.86rem;color:var(--text-muted)">الكلمة السرية هي:</div>
-            <h2 class="hero-title" style="font-size:2.2rem;color:#6ee7b7">${escapeHtml(spy.secretWord)}</h2>
+            <h2 class="hero-title" style="font-size:2.2rem;color:var(--tint-green)">${escapeHtml(spy.secretWord)}</h2>
             <p class="hero-sub">اسأل أسئلة ذكية تكشف فيها الجاسوس بدون ما تفضح الكلمة السرية!</p>
           `}
           <button type="button" class="btn btn-primary" data-action="spy-next-card">
@@ -322,10 +319,10 @@ export function renderSpyPlay(state) {
               <span class="field-label">بطاقتك السرية (تظهر لك وحدك!)</span>
               ${spy.cardVisible ? `
                 ${myRoleIsSpy ? `
-                  <strong style="font-size:1.35rem;color:#fda4af">أنت الجاسوس الدخيل!</strong>
+                  <strong style="font-size:1.35rem;color:var(--tint-rose)">أنت الجاسوس الدخيل!</strong>
                   <span style="font-size:0.8rem;color:var(--text-muted)">حاول تندمج وتخمن الكلمة من كلام الشلة</span>
                 ` : `
-                  <strong style="font-size:1.55rem;color:#6ee7b7">${escapeHtml(spy.myWord || '')}</strong>
+                  <strong style="font-size:1.55rem;color:var(--tint-green)">${escapeHtml(spy.myWord || '')}</strong>
                   <span style="font-size:0.8rem;color:var(--text-muted)">أنت من الشلة — اكشف الجاسوس!</span>
                 `}
                 <button type="button" class="btn btn-ghost btn-sm" data-action="spy-toggle-my-card">إخفاء البطاقة</button>
@@ -464,7 +461,7 @@ export function renderSpyPlay(state) {
   return `
     <section class="screen mode-spy" aria-label="نتيجة لعبة الجاسوس">
       <div class="panel bc-console-panel stack-md" style="text-align:center">
-        <span class="bc-tech-label" style="margin:0 auto">SCOREBOARD // SPY RESULT</span>
+        <span class="bc-tech-label" style="margin:0 auto">نتيجة الجولة</span>
         <span class="pill ${crewWon ? 'is-live' : 'is-crimson'}" style="margin:0 auto">
           ${icon(crewWon ? 'trophy' : 'skull', 16)}
           <span>${crewWon ? 'فازت الشلة!' : 'انتصر الجاسوس!'}</span>
@@ -472,9 +469,9 @@ export function renderSpyPlay(state) {
         ${crewWon ? '' : renderSpotlight(state.players, spy.spyIds)}
         <h2 class="hero-title" style="font-size:1.55rem">${escapeHtml(spy.resultHeadline || '')}</h2>
         <div class="bc-ticket-card stack-xs" style="align-items:center">
-          <span class="bc-tech-label">SECRET // REVEAL</span>
+          <span class="bc-tech-label">الكلمة السرية</span>
           <span class="field-label">الكلمة السرية كانت</span>
-          <strong style="font-size:1.7rem;color:#6ee7b7">${escapeHtml(spy.secretWord)}</strong>
+          <strong style="font-size:1.7rem;color:var(--tint-green)">${escapeHtml(spy.secretWord)}</strong>
           <span style="font-size:0.86rem;color:var(--accent-gold-bright)">الجاسوس: ${escapeHtml(spyNames)}</span>
         </div>
 

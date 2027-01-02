@@ -3,20 +3,12 @@ import gsap from 'gsap';
 import { icon } from './icons.js';
 import { escapeHtml, safeColor } from './effects.js';
 import { gameStore } from '../engine/gameStore.js';
+import { inviteUrlFor } from '../engine/share.js';
 import { renderQrSvg } from './qrCode.js';
-
-export function inviteUrlFor(code, isVip, vipInviteKey) {
-  const url = new URL(window.location.href);
-  ['vip', 'vipRoom', 'room'].forEach((p) => url.searchParams.delete(p));
-  if (isVip) url.searchParams.set('vipRoom', vipInviteKey);
-  else url.searchParams.set('room', code);
-  return url.toString();
-}
 
 const segThumbCache = new Map();
 
 export function renderConsoleTopBar({
-  modeCode = 'MODE // 00',
   modeLabel = 'غرفة شلتنا',
   modeIcon = 'sparkles',
   pillClass = 'is-live',
@@ -29,10 +21,6 @@ export function renderConsoleTopBar({
   return `
     <div class="bc-lobby-head">
       <div class="bc-lobby-head-meta">
-        <span class="bc-tech-label">
-          <span class="bc-tech-dot" aria-hidden="true"></span>
-          <span>${escapeHtml(modeCode)}</span>
-        </span>
         <span class="pill ${pillClass}">
           ${icon(modeIcon, 13)}
           <span>${escapeHtml(modeLabel)}</span>
@@ -57,7 +45,7 @@ export function renderConsoleTopBar({
 
 export function renderBoardingPassTicket({
   code = '',
-  techLabel = 'LOBBY // ACCESS CODE',
+  techLabel = 'كود الغرفة',
   caption = 'أرسل الكود أو الرابط للشلة',
   isVip = false,
   copyLinkAction = 'copy-link',
@@ -150,7 +138,6 @@ export function renderRosterCapacityCard({
       <div class="bc-roster-head">
         <div style="display:flex;align-items:center;gap:8px">
           <span class="field-label" style="color:var(--text-primary)">${escapeHtml(title)} (${count}/${maxPlayers})</span>
-          <span class="bc-tech-label" style="font-size:0.6rem">ROSTER</span>
         </div>
         ${isHost && showCapacity ? `
           <div class="bc-capacity-bar">
@@ -161,7 +148,6 @@ export function renderRosterCapacityCard({
                 <button
                   type="button"
                   class="bc-seg-opt tabular ${maxPlayers === n ? 'is-active' : ''}"
-                 
                   data-action="select-max-players"
                   data-count="${n}"
                   title="الحد الأقصى للأجهزة"
@@ -178,7 +164,7 @@ export function renderRosterCapacityCard({
             ? roleLabelFn(p)
             : {
                 text: p.isHost ? 'قائد الغرفة' : (p.id === myId ? 'أنت — متصل' : 'متصل'),
-                color: p.isHost ? 'var(--accent-gold-bright)' : 'var(--status-success)',
+                color: p.isHost ? 'var(--accent-gold-bright)' : 'var(--tint-green)',
               };
           return `
             <div class="roster-card ${p.isHost ? 'is-host' : ''}">
@@ -196,12 +182,19 @@ export function renderRosterCapacityCard({
                 <button
                   type="button"
                   class="icon-btn"
-                 
                   data-action="transfer-host"
                   data-player="${escapeHtml(p.id)}"
                   title="نقل القيادة إلى ${escapeHtml(p.name)}"
-                  aria-label="نقل القيادة"
+                  aria-label="نقل القيادة إلى ${escapeHtml(p.name)}"
                 >${icon('crown', 13)}</button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  data-action="remove-player"
+                  data-player="${escapeHtml(p.id)}"
+                  title="إخراج ${escapeHtml(p.name)}"
+                  aria-label="إخراج ${escapeHtml(p.name)} من الغرفة"
+                >${icon('close', 13)}</button>
               ` : ''}
             </div>
           `;

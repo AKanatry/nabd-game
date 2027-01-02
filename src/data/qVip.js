@@ -1,5 +1,5 @@
 import { sessionMemory } from '../engine/sessionMemory.js';
-import { shuffle } from './categories.js';
+import { shuffle } from '../shared/random.js';
 
 // Metadata only — private VIP questions are stored strictly in Cloudflare KV
 // and delivered ONLY after server-side passcode authentication!

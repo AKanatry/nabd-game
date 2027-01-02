@@ -1,14 +1,18 @@
 import { parseNumberAnswer } from '../src/shared/scoring.js';
+import { cleanText, questionSeconds, sanitizeQuestion } from '../src/shared/question.js';
+import { shuffle } from '../src/shared/random.js';
 import { DurableObject } from 'cloudflare:workers';
 import {
   initServerMatch,
   evaluateServerRound,
   stripAnswersForClient,
-  getServerQuestionTime,
-  sanitizeServerQuestion,
   claimServerBuzzer,
   submitServerBuzzerAnswer,
   releaseExpiredServerBuzzer,
+  releaseBuzzerHolder,
+  allLockedOut,
+  awaitedPlayers,
+  AWAY_GRACE_MS,
 } from './gameAuthority.js';
 import { verifySignedToken } from './tokens.js';
 
@@ -27,6 +31,8 @@ const HOST_PING_STALE_MS = 90000; // hidden tabs may only ping once a minute
 const HOST_CHECK_EVERY_MS = 20000;
 const MAX_AUDIT_ROWS = 500;
 const MAX_SEEN_NONCES = 1200;
+const NONCE_PRUNE_EVERY = 100;
+const PURGE_DELAY_MS = 60000; // lets closing sockets finish before a dead room's storage is released
 
 function randomSessionHex(byteLen = 16) {
   const bytes = new Uint8Array(byteLen);
@@ -67,67 +73,75 @@ export class RoomRelay extends DurableObject {
     this._match = null;
     this._hostState = null;
 
+    // Storage is created on first write only: anyone can probe random room codes, and each probe
+    // wakes an object that must not leave anything behind
+    this._schemaReady = false;
     ctx.blockConcurrencyWhile(async () => {
-      this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS room_meta (
-          id INTEGER PRIMARY KEY CHECK (id = 1),
-          active INTEGER NOT NULL DEFAULT 0,
-          host_id TEXT NOT NULL DEFAULT '',
-          is_vip INTEGER NOT NULL DEFAULT 0,
-          created_at INTEGER NOT NULL DEFAULT 0,
-          last_host_seen INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS pending_msgs (
-          seq INTEGER PRIMARY KEY AUTOINCREMENT,
-          from_id TEXT NOT NULL,
-          payload TEXT NOT NULL,
-          created_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS rate_limits (
-          bucket TEXT PRIMARY KEY,
-          count INTEGER NOT NULL DEFAULT 0,
-          expires_at INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS audit_log (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          ts INTEGER NOT NULL,
-          event TEXT NOT NULL,
-          actor TEXT NOT NULL DEFAULT '',
-          detail TEXT NOT NULL DEFAULT ''
-        );
-        CREATE TABLE IF NOT EXISTS host_backup (
-          id INTEGER PRIMARY KEY CHECK (id = 1),
-          payload TEXT NOT NULL DEFAULT ''
-        );
-        CREATE TABLE IF NOT EXISTS match_snapshot (
-          id INTEGER PRIMARY KEY CHECK (id = 1),
-          payload TEXT NOT NULL DEFAULT ''
-        );
-        CREATE TABLE IF NOT EXISTS peer_sessions (
-          peer_id TEXT PRIMARY KEY,
-          session_key TEXT NOT NULL,
-          is_orig_host INTEGER NOT NULL DEFAULT 0,
-          created_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS seen_nonces (
-          nonce TEXT PRIMARY KEY,
-          ts INTEGER NOT NULL
-        );
-      `);
-      for (const col of ['last_host_seen', 'host_lost_at', 'locked']) {
-        try { this.ctx.storage.sql.exec(`ALTER TABLE room_meta ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`); } catch {}
-      }
+      if (!this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'room_meta'").toArray().length) return;
+      this._ensureSchema();
 
       // Restore active match state across DO hibernation
-      const snap = this.ctx.storage.sql.exec('SELECT payload FROM match_snapshot WHERE id = 1').toArray()[0];
-      if (snap?.payload) {
-        try { this._match = JSON.parse(snap.payload); } catch { this._match = null; }
-      }
-      const backup = this.ctx.storage.sql.exec('SELECT payload FROM host_backup WHERE id = 1').toArray()[0];
-      if (backup?.payload) {
-        try { this._hostState = JSON.parse(backup.payload); } catch { this._hostState = null; }
-      }
+      const restore = (table) => {
+        const row = this.ctx.storage.sql.exec(`SELECT payload FROM ${table} WHERE id = 1`).toArray()[0];
+        try { return row?.payload ? JSON.parse(row.payload) : null; } catch { return null; }
+      };
+      this._match = restore('match_snapshot');
+      this._hostState = restore('host_backup');
     });
+  }
+
+  _ensureSchema() {
+    if (this._schemaReady) return;
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS room_meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        active INTEGER NOT NULL DEFAULT 0,
+        host_id TEXT NOT NULL DEFAULT '',
+        is_vip INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL DEFAULT 0,
+        last_host_seen INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS pending_msgs (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_id TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS rate_limits (
+        bucket TEXT PRIMARY KEY,
+        count INTEGER NOT NULL DEFAULT 0,
+        expires_at INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT '',
+        detail TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS host_backup (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        payload TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS match_snapshot (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        payload TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS peer_sessions (
+        peer_id TEXT PRIMARY KEY,
+        session_key TEXT NOT NULL,
+        is_orig_host INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS seen_nonces (
+        nonce TEXT PRIMARY KEY,
+        ts INTEGER NOT NULL
+      );
+    `);
+    for (const col of ['last_host_seen', 'host_lost_at', 'locked']) {
+      try { this.ctx.storage.sql.exec(`ALTER TABLE room_meta ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`); } catch {}
+    }
+    this._schemaReady = true;
   }
 
   _persistMatch() {
@@ -140,6 +154,7 @@ export class RoomRelay extends DurableObject {
   // --- Durable Object Persistent SQLite Audit Log (RPC + internal) ---
   async auditWrite(event, actor = '', detail = '') {
     try {
+      this._ensureSchema();
       this.ctx.storage.sql.exec(
         'INSERT INTO audit_log (ts, event, actor, detail) VALUES (?, ?, ?, ?)',
         Date.now(),
@@ -157,42 +172,30 @@ export class RoomRelay extends DurableObject {
   }
 
   async auditRead(limit = 50) {
+    if (!this._schemaReady) return [];
     const safeLimit = Math.max(1, Math.min(200, Math.round(Number(limit) || 50)));
     return this.ctx.storage.sql
       .exec('SELECT id, ts, event, actor, detail FROM audit_log ORDER BY id DESC LIMIT ?', safeLimit)
       .toArray();
   }
 
-  // --- Strongly consistent atomic SQLite rate-limiter RPC ---
-  async rlCheck(bucket, maxAttempts) {
-    const now = Date.now();
-    const rows = this.ctx.storage.sql.exec('SELECT count, expires_at FROM rate_limits WHERE bucket = ?', String(bucket)).toArray();
-    const row = rows[0];
-    if (!row || Number(row.expires_at) <= now) return { count: 0, blocked: false };
-    const count = Number(row.count || 0);
-    return { count, blocked: count >= maxAttempts };
-  }
-
-  async rlBump(bucket, ttlSeconds) {
-    const now = Date.now();
-    const rows = this.ctx.storage.sql.exec('SELECT count, expires_at FROM rate_limits WHERE bucket = ?', String(bucket)).toArray();
-    const row = rows[0];
-    const nextCount = row && Number(row.expires_at) > now ? Number(row.count) + 1 : 1;
-    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO rate_limits (bucket, count, expires_at) VALUES (?, ?, ?)', String(bucket), nextCount, now + ttlSeconds * 1000);
-    return nextCount;
-  }
-
   // Atomic check-and-count: no await between the read and the write
   async rlHit(bucket, maxAttempts, ttlSeconds) {
+    this._ensureSchema();
     const now = Date.now();
     const row = this.ctx.storage.sql.exec('SELECT count, expires_at FROM rate_limits WHERE bucket = ?', String(bucket)).toArray()[0];
     const count = row && Number(row.expires_at) > now ? Number(row.count) : 0;
     if (count >= maxAttempts) return { count, blocked: true };
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO rate_limits (bucket, count, expires_at) VALUES (?, ?, ?)', String(bucket), count + 1, now + ttlSeconds * 1000);
+    if (!(this._alarmAt > now)) {
+      this._alarmAt = now + ttlSeconds * 1000 + 1000;
+      await this.ctx.storage.setAlarm(this._alarmAt);
+    }
     return { count: count + 1, blocked: false };
   }
 
   async rlRefund(bucket) {
+    if (!this._schemaReady) return;
     this.ctx.storage.sql.exec('UPDATE rate_limits SET count = MAX(count - 1, 0) WHERE bucket = ?', String(bucket));
   }
 
@@ -201,8 +204,12 @@ export class RoomRelay extends DurableObject {
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO host_backup (id, payload) VALUES (1, ?)', value ? JSON.stringify(value) : '');
   }
 
-  async addReport({ id, text, answer }) {
+  _ensureReports() {
     this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS question_reports (id TEXT PRIMARY KEY, text TEXT NOT NULL, answer TEXT NOT NULL, count INTEGER NOT NULL, last_at INTEGER NOT NULL)');
+  }
+
+  async addReport({ id, text, answer }) {
+    this._ensureReports();
     this.ctx.storage.sql.exec(
       'INSERT INTO question_reports (id, text, answer, count, last_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT(id) DO UPDATE SET count = count + 1, last_at = excluded.last_at',
       id, text, answer, Date.now()
@@ -212,7 +219,7 @@ export class RoomRelay extends DurableObject {
   }
 
   async listReports(limit = 100) {
-    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS question_reports (id TEXT PRIMARY KEY, text TEXT NOT NULL, answer TEXT NOT NULL, count INTEGER NOT NULL, last_at INTEGER NOT NULL)');
+    this._ensureReports();
     return this.ctx.storage.sql.exec('SELECT id, text, answer, count, last_at FROM question_reports ORDER BY count DESC, last_at DESC LIMIT ?', Math.max(1, Math.min(500, Number(limit) || 100))).toArray();
   }
 
@@ -220,11 +227,8 @@ export class RoomRelay extends DurableObject {
     return !this._isExpired(this._getMeta());
   }
 
-  async rlClear(bucket) {
-    this.ctx.storage.sql.exec('DELETE FROM rate_limits WHERE bucket = ?', String(bucket));
-  }
-
   _getMeta() {
+    if (!this._schemaReady) return null;
     const rows = this.ctx.storage.sql.exec('SELECT active, host_id, is_vip, created_at, last_host_seen, host_lost_at, locked FROM room_meta WHERE id = 1').toArray();
     return rows[0] || null;
   }
@@ -295,12 +299,13 @@ export class RoomRelay extends DurableObject {
         })
       : guests;
     const pool = eligible.length ? eligible : guests;
+    // A hand-over to someone who just left must not crown a random other player
     const chosen = preferredPeerId
       ? guests.find((g) => {
           const gAtt = g.deserializeAttachment() || {};
           const mapped = gAtt.isOrigHost ? 'host' : gAtt.peerId;
           return gAtt.peerId === preferredPeerId || mapped === preferredPeerId;
-        }) || pool[0]
+        })
       : pool[0];
     if (!chosen) return false;
 
@@ -365,20 +370,45 @@ export class RoomRelay extends DurableObject {
     this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
   }
 
-  _closeRoom(reason = 'ROOM_CLOSED') {
+  async _closeRoom(reason = 'ROOM_CLOSED') {
     this._match = null;
     this._persistMatch();
     this._setHostState(null);
     this._seenNonces.clear();
-    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 0, "", 0, 0, 0)');
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO room_meta (id, active, host_id, is_vip, created_at, last_host_seen) VALUES (1, 0, '', 0, 0, 0)");
     this.ctx.storage.sql.exec('DELETE FROM pending_msgs');
     this.ctx.storage.sql.exec('DELETE FROM peer_sessions');
     this.ctx.storage.sql.exec('DELETE FROM seen_nonces');
     this.auditWrite('room_closed', 'host', reason);
     for (const ws of this.ctx.getWebSockets()) { try { ws.close(4000, reason); } catch {} }
+    this._alarmAt = Date.now() + PURGE_DELAY_MS;
+    await this.ctx.storage.setAlarm(this._alarmAt);
+  }
+
+  // Releases all storage of a closed room or an expired rate limit. The audit log and the question
+  // reports live in objects that never schedule an alarm, and are refused here as well.
+  async _purgeStorage() {
+    if (!this._schemaReady) return;
+    const now = Date.now();
+    const sql = this.ctx.storage.sql;
+    if (sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'question_reports'").toArray().length) return;
+    const isRoom = sql.exec('SELECT 1 FROM room_meta').toArray().length > 0;
+    const limitUntil = Number(sql.exec('SELECT MAX(expires_at) AS t FROM rate_limits').toArray()[0]?.t || 0);
+    if (!isRoom && !limitUntil) return;
+    if (limitUntil > now) {
+      this._alarmAt = limitUntil + 1000;
+      await this.ctx.storage.setAlarm(this._alarmAt);
+      return;
+    }
+    this._schemaReady = false;
+    this._match = null;
+    this._hostState = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
   }
 
   _getPeerSession(peerId) {
+    if (!this._schemaReady) return null;
     const rows = this.ctx.storage.sql
       .exec('SELECT peer_id, session_key, is_orig_host FROM peer_sessions WHERE peer_id = ?', peerId)
       .toArray();
@@ -399,9 +429,11 @@ export class RoomRelay extends DurableObject {
     }
     try {
       this.ctx.storage.sql.exec('INSERT OR IGNORE INTO seen_nonces (nonce, ts) VALUES (?, ?)', nonce, Date.now());
-      const countRow = this.ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM seen_nonces').one();
-      if (Number(countRow?.c || 0) > MAX_SEEN_NONCES) {
-        this.ctx.storage.sql.exec('DELETE FROM seen_nonces WHERE nonce IN (SELECT nonce FROM seen_nonces ORDER BY ts ASC LIMIT 200)');
+      // Trimming occasionally keeps the table bounded without counting it on every message
+      this._noncesSincePrune = (this._noncesSincePrune || 0) + 1;
+      if (this._noncesSincePrune >= NONCE_PRUNE_EVERY) {
+        this._noncesSincePrune = 0;
+        this.ctx.storage.sql.exec('DELETE FROM seen_nonces WHERE nonce NOT IN (SELECT nonce FROM seen_nonces ORDER BY ts DESC LIMIT ?)', MAX_SEEN_NONCES);
       }
     } catch {}
   }
@@ -459,8 +491,55 @@ export class RoomRelay extends DurableObject {
   }
 
   _allActiveAnswered(m) {
-    const active = m.players.filter((p) => !p.eliminated);
-    return active.length > 0 && active.every((p) => m.answers[p.id] !== undefined);
+    const awaited = awaitedPlayers(m);
+    return awaited.length > 0 && awaited.every((p) => m.answers[p.id] !== undefined);
+  }
+
+  _markAway(actorId) {
+    const m = this._match;
+    if (!m?.active || !m.players.some((p) => p.id === actorId)) return;
+    m.away = { ...m.away, [actorId]: Date.now() };
+    this._persistMatch();
+  }
+
+  _markPresent(actorId) {
+    if (!this._match?.away?.[actorId]) return;
+    delete this._match.away[actorId];
+    this._persistMatch();
+  }
+
+  _broadcastBuzzReopen(failedId, left = false) {
+    const m = this._match;
+    this._broadcastAll({
+      type: 'BUZZ_REOPEN',
+      from: 'server',
+      data: {
+        roundIndex: m.currentIndex,
+        failedId,
+        left, // the holder left the room instead of answering wrong
+        lockedOut: m.buzzerLockedOut || [],
+        penalties: m.buzzerPenalties || {},
+      },
+    });
+  }
+
+  // Takes players out of the running match without leaving the round stuck on them
+  _removeFromMatch(ids) {
+    const m = this._match;
+    if (!m?.active) return;
+    const removed = new Set(ids);
+    const heldBuzzer = removed.has(m.buzzerHolder);
+    const failedId = m.buzzerHolder;
+    m.players = m.players.filter((p) => !removed.has(p.id));
+    if (heldBuzzer) releaseBuzzerHolder(m);
+    this._persistMatch();
+    if (m.phase !== 'question') return;
+    if (heldBuzzer && m.gameMode === 'buzzer') {
+      if (allLockedOut(m)) this._triggerServerReveal();
+      else this._broadcastBuzzReopen(failedId, true);
+    } else if (this._allActiveAnswered(m)) {
+      this._triggerServerReveal();
+    }
   }
 
   async fetch(request) {
@@ -554,6 +633,7 @@ export class RoomRelay extends DurableObject {
           this.auditWrite('room_hijack_blocked', peerId, `existingHost=${meta.host_id}`);
           return reject(4009, 'CODE_IN_USE');
         }
+        this._ensureSchema();
         this._match = null;
         this._persistMatch();
         this._setHostState(null);
@@ -586,6 +666,7 @@ export class RoomRelay extends DurableObject {
         this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ?, host_lost_at = 0 WHERE id = 1', now);
       }
       accept({ role: 'host', peerId, isOrigHost, lastSeq: 0 });
+      this._markPresent(isOrigHost ? 'host' : peerId);
       const guestIds = this._getGuestSockets()
         .map((g) => {
           const gAtt = g.deserializeAttachment() || {};
@@ -633,6 +714,7 @@ export class RoomRelay extends DurableObject {
     this._closeSocketsByTag(peerId, 4002, 'RECONNECTED', server);
     accept({ role: 'guest', peerId, isOrigHost: isDemotedOrigHost, lastSeq: 0 });
     const joinActorId = isDemotedOrigHost ? 'host' : peerId;
+    this._markPresent(joinActorId);
     this._safeSend(server, { _sys: 'GUEST_READY', peerId: joinActorId, sessionKey: issuedSessionKey, serverAuthority: true, hostBackup: true });
     this._sendSnapshot(server, joinActorId);
     const hostWs = this._getActiveHostSocket();
@@ -695,6 +777,9 @@ export class RoomRelay extends DurableObject {
     const m = this._match;
     if (m?.active && m.phase === 'question') {
       times.push(m.buzzerHolder && m.buzzerDeadline ? m.buzzerDeadline + 900 : this._roundDeadline(m));
+      for (const goneAt of Object.values(m.away || {})) {
+        if (goneAt + AWAY_GRACE_MS > now) times.push(goneAt + AWAY_GRACE_MS);
+      }
     }
     if ((m?.active || m?.finished || this._hostState) && this.ctx.getWebSockets().length) {
       if (Number(meta.host_lost_at) > 0) {
@@ -753,87 +838,23 @@ export class RoomRelay extends DurableObject {
 
     // Handle system lifecycle packets before replay validation
     if (att.role === 'host' && msg._sys === 'CLOSE_ROOM') {
-      this._closeRoom('ROOM_CLOSED');
+      await this._closeRoom('ROOM_CLOSED');
       return;
     }
     if (att.role === 'host' && msg._sys === 'LEAVE_KEEP_ROOM') {
       const leavingId = att.isOrigHost ? 'host' : att.peerId;
       const migrated = this._migrateHost('', leavingId);
       if (!migrated) {
-        this._closeRoom('ROOM_CLOSED');
+        await this._closeRoom('ROOM_CLOSED');
         return;
       }
-      if (this._match?.active) {
-        const wasBuzzerHolder = this._match.buzzerHolder === leavingId;
-        this._match.players = this._match.players.filter((p) => p.id !== leavingId);
-        if (wasBuzzerHolder) {
-          const pauseShift = this._match.buzzerPausedAt ? Math.max(0, Date.now() - this._match.buzzerPausedAt) : 0;
-          this._match.roundStartedAt = (this._match.roundStartedAt || Date.now()) + pauseShift;
-          this._match.buzzerHolder = null;
-          this._match.buzzerPausedAt = 0;
-          this._match.buzzerDeadline = 0;
-        }
-        this._persistMatch();
-        if (this._match.phase === 'question') {
-          if (wasBuzzerHolder && this._match.gameMode === 'buzzer') {
-            const activeIds = this._match.players.filter((p) => !p.eliminated).map((p) => p.id);
-            const allLocked = activeIds.length === 0 || activeIds.every((id) => (this._match.buzzerLockedOut || []).includes(id));
-            if (allLocked) this._triggerServerReveal();
-            else {
-              this._broadcastAll({
-                type: 'BUZZ_REOPEN',
-                from: 'server',
-                data: {
-                  roundIndex: this._match.currentIndex,
-                  failedId: leavingId,
-                  lockedOut: this._match.buzzerLockedOut || [],
-                  penalties: this._match.buzzerPenalties || {},
-                },
-              });
-            }
-          } else if (this._allActiveAnswered(this._match)) {
-            this._triggerServerReveal();
-          }
-        }
-      }
+      this._removeFromMatch([leavingId]);
       try { ws.close(4001, 'HOST_LEFT_MIGRATED'); } catch {}
       return;
     }
     if (att.role === 'guest' && msg._sys === 'LEAVE') {
       const leavingActorId = att.isOrigHost ? 'host' : att.peerId;
-      if (this._match?.active) {
-        const wasBuzzerHolder = this._match.buzzerHolder === leavingActorId;
-        this._match.players = this._match.players.filter((p) => p.id !== leavingActorId && p.id !== att.peerId);
-        if (wasBuzzerHolder) {
-          const pauseShift = this._match.buzzerPausedAt ? Math.max(0, Date.now() - this._match.buzzerPausedAt) : 0;
-          this._match.roundStartedAt = (this._match.roundStartedAt || Date.now()) + pauseShift;
-          this._match.buzzerHolder = null;
-          this._match.buzzerPausedAt = 0;
-          this._match.buzzerDeadline = 0;
-        }
-        this._persistMatch();
-        if (this._match.phase === 'question') {
-          if (wasBuzzerHolder && this._match.gameMode === 'buzzer') {
-            const activeIds = this._match.players.filter((p) => !p.eliminated).map((p) => p.id);
-            const allLocked = activeIds.length === 0 || activeIds.every((id) => (this._match.buzzerLockedOut || []).includes(id));
-            if (allLocked) this._triggerServerReveal();
-            else {
-              this._broadcastAll({
-                type: 'BUZZ_REOPEN',
-                from: 'server',
-                data: {
-                  roundIndex: this._match.currentIndex,
-                  failedId: leavingActorId,
-                  lockedOut: this._match.buzzerLockedOut || [],
-                  penalties: this._match.buzzerPenalties || {},
-                },
-              });
-            }
-          } else if (this._allActiveAnswered(this._match)) {
-            this._triggerServerReveal();
-          }
-        }
-      }
+      this._removeFromMatch([leavingActorId, att.peerId]);
       const hostWs = this._getActiveHostSocket();
       if (hostWs) { try { hostWs.send(JSON.stringify({ _sys: 'GUEST_LEAVE', peerId: leavingActorId, intentional: true })); } catch {} }
       try { ws.close(4001, 'GUEST_LEFT'); } catch {}
@@ -892,39 +913,7 @@ export class RoomRelay extends DurableObject {
           this.ctx.storage.sql.exec('DELETE FROM peer_sessions WHERE is_orig_host = 1');
         }
       } catch {}
-      if (this._match?.active) {
-        const wasBuzzerHolder = removedIds.has(this._match.buzzerHolder);
-        this._match.players = this._match.players.filter((p) => !removedIds.has(p.id));
-        if (wasBuzzerHolder) {
-          const pauseShift = this._match.buzzerPausedAt ? Math.max(0, Date.now() - this._match.buzzerPausedAt) : 0;
-          this._match.roundStartedAt = (this._match.roundStartedAt || Date.now()) + pauseShift;
-          this._match.buzzerHolder = null;
-          this._match.buzzerPausedAt = 0;
-          this._match.buzzerDeadline = 0;
-        }
-        this._persistMatch();
-        if (this._match.phase === 'question') {
-          if (wasBuzzerHolder && this._match.gameMode === 'buzzer') {
-            const activeIds = this._match.players.filter((p) => !p.eliminated).map((p) => p.id);
-            const allLocked = activeIds.length === 0 || activeIds.every((id) => (this._match.buzzerLockedOut || []).includes(id));
-            if (allLocked) this._triggerServerReveal();
-            else {
-              this._broadcastAll({
-                type: 'BUZZ_REOPEN',
-                from: 'server',
-                data: {
-                  roundIndex: this._match.currentIndex,
-                  failedId: targetId,
-                  lockedOut: this._match.buzzerLockedOut || [],
-                  penalties: this._match.buzzerPenalties || {},
-                },
-              });
-            }
-          } else if (this._allActiveAnswered(this._match)) {
-            this._triggerServerReveal();
-          }
-        }
-      }
+      this._removeFromMatch(removedIds);
       return;
     }
 
@@ -934,7 +923,7 @@ export class RoomRelay extends DurableObject {
     const actorId = att.isOrigHost ? 'host' : att.peerId;
 
     if (type === 'TRANSFER_HOST' && att.role === 'host' && data.targetId) {
-      this._migrateHost(String(data.targetId));
+      if (!this._migrateHost(String(data.targetId))) this._safeSend(ws, { _sys: 'TRANSFER_FAILED' });
       return;
     }
 
@@ -969,16 +958,7 @@ export class RoomRelay extends DurableObject {
       if (outcome.resolved) {
         this._triggerServerReveal();
       } else {
-        this._broadcastAll({
-          type: 'BUZZ_REOPEN',
-          from: 'server',
-          data: {
-            roundIndex: m.currentIndex,
-            failedId: outcome.failedId,
-            lockedOut: outcome.lockedOut,
-            penalties: m.buzzerPenalties,
-          },
-        });
+        this._broadcastBuzzReopen(outcome.failedId);
       }
       return;
     }
@@ -992,16 +972,7 @@ export class RoomRelay extends DurableObject {
       if (released.resolved) {
         this._triggerServerReveal();
       } else {
-        this._broadcastAll({
-          type: 'BUZZ_REOPEN',
-          from: 'server',
-          data: {
-            roundIndex: m.currentIndex,
-            failedId: released.failedId,
-            lockedOut: released.lockedOut,
-            penalties: m.buzzerPenalties || {},
-          },
-        });
+        this._broadcastBuzzReopen(released.failedId);
       }
       return;
     }
@@ -1044,7 +1015,7 @@ export class RoomRelay extends DurableObject {
       if (q.type === 'number') {
         cleanVal = String(parseNumberAnswer(data.value) ?? '');
       } else if (q.type === 'open') {
-        cleanVal = String(data.value ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 90);
+        cleanVal = cleanText(data.value, 90);
       } else {
         const rawVal = String(data.value ?? '');
         const validIds = new Set(q.type === 'who' ? m.players.map((p) => p.id) : (q.options || []));
@@ -1084,7 +1055,7 @@ export class RoomRelay extends DurableObject {
       if (kind === 'fifty') {
         if (!q || q.type !== 'trivia' || !Array.isArray(q.options) || q.options.length < 4) return;
         const wrong = q.options.filter((o) => o !== q.answer);
-        const eliminated = [...wrong].sort(() => Math.random() - 0.5).slice(0, 2);
+        const eliminated = shuffle(wrong).slice(0, 2);
         player.lifelines.fifty = false;
         m.fifty = { ...(m.fifty || {}), [actorId]: eliminated };
         this._persistMatch();
@@ -1151,10 +1122,10 @@ export class RoomRelay extends DurableObject {
       m.customCountByPlayer = m.customCountByPlayer || {};
       const used = m.customCountByPlayer[actorId] || 0;
       if (!sender || used >= 3) return;
-      const text = String(data.text || '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 140);
+      const text = cleanText(data.text, 140);
       if (!text) return;
       m.customCountByPlayer[actorId] = used + 1;
-      const q = sanitizeServerQuestion({ id: `custom-${Date.now()}`, cat: 'party', type: 'open', text, placeholder: 'اكتب ردك الصريح...', author: sender.name }, m.deck.length);
+      const q = sanitizeQuestion({ id: `custom-${Date.now()}`, cat: 'party', type: 'open', text, placeholder: 'اكتب ردك الصريح...', author: sender.name }, m.deck.length);
       const insertAt = Math.min(m.currentIndex + 1, m.deck.length);
       m.deck.splice(insertAt, 0, q);
       this._persistMatch();
@@ -1164,8 +1135,8 @@ export class RoomRelay extends DurableObject {
 
     if (type === 'NEXT_ROUND' && att.role === 'host' && this._match?.active && this._match.phase === 'reveal') {
       const m = this._match;
-      const isSurvival = m.gameMode === 'survival' && !m.isVip;
-      if (isSurvival && m.players.length >= 2 && m.players.filter((p) => !p.eliminated).length <= 1) {
+      const alive = m.players.filter((p) => !p.eliminated).length;
+      if (m.gameMode === 'survival' && !m.isVip && (alive === 0 || (alive === 1 && m.players.length >= 2))) {
         m.active = false;
         m.finished = true;
         this._persistMatch();
@@ -1176,7 +1147,7 @@ export class RoomRelay extends DurableObject {
       let safeTieQ = null;
       const nextIdx = m.currentIndex + 1;
       if (nextIdx >= m.deck.length && data.tieBreakerQuestion) {
-        const fullTb = sanitizeServerQuestion({ ...data.tieBreakerQuestion, isTieBreaker: true, wildcard: 'lightning' }, m.deck.length);
+        const fullTb = sanitizeQuestion({ ...data.tieBreakerQuestion, isTieBreaker: true, wildcard: 'lightning' }, m.deck.length);
         m.deck.push(fullTb);
         safeTieQ = stripAnswersForClient([fullTb])[0];
       }
@@ -1192,7 +1163,7 @@ export class RoomRelay extends DurableObject {
       m.currentIndex = nextIdx;
       m.phase = 'question';
       m.roundStartedAt = Date.now();
-      m.roundDurationSec = getServerQuestionTime(m, m.deck[nextIdx]);
+      m.roundDurationSec = questionSeconds(m, m.deck[nextIdx]);
       m.answers = {};
       m.openVotes = {};
       m.personalDoubles = {};
@@ -1252,6 +1223,7 @@ export class RoomRelay extends DurableObject {
         if (!stillHosted) {
           const now = Date.now();
           this.ctx.storage.sql.exec('UPDATE room_meta SET last_host_seen = ?, host_lost_at = ? WHERE id = 1', now, now);
+          this._markAway(att.isOrigHost ? 'host' : att.peerId);
           await this._scheduleAlarm();
         }
       } catch {}
@@ -1262,8 +1234,10 @@ export class RoomRelay extends DurableObject {
       if (remaining.length === 0) {
         // Always mark unexpected socket drop as non-intentional so Spy/Taboo/Classic players can auto-reconnect cleanly!
         const closingActorId = att.isOrigHost ? 'host' : att.peerId;
+        this._markAway(closingActorId);
         const hostWs = this._getActiveHostSocket();
         if (hostWs) this._safeSend(hostWs, { _sys: 'GUEST_LEAVE', peerId: closingActorId, intentional: false });
+        await this._scheduleAlarm();
       }
     }
   }
@@ -1273,7 +1247,8 @@ export class RoomRelay extends DurableObject {
   async alarm() {
     const meta = this._getMeta();
     this._alarmAt = 0;
-    if (this._isExpired(meta)) { this._closeRoom('ROOM_EXPIRED'); return; }
+    if (meta?.active !== 1) { await this._purgeStorage(); return; }
+    if (this._isExpired(meta)) { await this._closeRoom('ROOM_EXPIRED'); return; }
     const now = Date.now();
     const m = this._match;
 
@@ -1284,14 +1259,10 @@ export class RoomRelay extends DurableObject {
           this._persistMatch();
           if (released.resolved) this._triggerServerReveal();
           else {
-            this._broadcastAll({
-              type: 'BUZZ_REOPEN',
-              from: 'server',
-              data: { roundIndex: m.currentIndex, failedId: released.failedId, lockedOut: released.lockedOut, penalties: m.buzzerPenalties || {} },
-            });
+            this._broadcastBuzzReopen(released.failedId);
           }
         }
-      } else if (now >= this._roundDeadline(m)) {
+      } else if (now >= this._roundDeadline(m) || this._allActiveAnswered(m)) {
         this._triggerServerReveal();
       }
     }

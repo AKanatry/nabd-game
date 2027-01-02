@@ -9,6 +9,30 @@ function getCompatTier(pct) {
   return { label: 'عالم من المفاجآت 🌙', desc: 'اختلافات مثيرة تفتح باباً لسهرات اكتشاف جديدة!' };
 }
 
+// Settles the arguments afterwards: every question, its answer, and who got it
+function renderReview(state) {
+  const rounds = state.history.filter((h) => h?.question);
+  if (!rounds.length) return '';
+  return `
+    <details class="review" data-keep="review-${rounds.length}">
+      <summary>راجعوا الأسئلة (${rounds.length})</summary>
+      <ol class="review-list">
+        ${rounds.map((h) => {
+          const right = state.players.filter((p) => h.perPlayer?.[p.id]?.won).map((p) => p.name);
+          const scored = h.type === 'trivia' || h.type === 'number';
+          return `
+            <li>
+              <strong dir="auto">${escapeHtml(h.question)}</strong>
+              <span dir="auto">${escapeHtml(h.headline || '')}</span>
+              ${scored ? `<small>${right.length ? `أصابها: ${escapeHtml(right.join('، '))}` : 'لم يصبها أحد'}</small>` : ''}
+            </li>
+          `;
+        }).join('')}
+      </ol>
+    </details>
+  `;
+}
+
 export function renderSummary(state, store) {
   const ranked = store.getRankedPlayers();
   const winner = ranked[0];
@@ -81,7 +105,7 @@ export function renderSummary(state, store) {
     <section class="screen ${sumModeClass}" aria-label="نتائج شلتنا">
       <div class="panel bc-console-panel stack-md">
         <div class="bc-ticket-card hero-header">
-          <span class="bc-tech-label">SCOREBOARD // FINAL RESULTS</span>
+          <span class="bc-tech-label">النتيجة النهائية</span>
           <span class="pill ${state.isDaily ? 'is-live' : state.isKids ? 'is-kids' : state.isEnglish ? 'is-eng' : 'is-gold'}">
             ${icon(isCompat ? 'heart' : state.isDaily ? 'calendar' : isBuzzer ? 'bell' : isTeams ? 'shield' : isSurvival ? 'heart' : state.isKids ? 'smile' : state.isEnglish ? 'globe' : 'crown', 15)}
             <span>${isTie && !isTeams && !isCompat ? 'تعادل على الصدارة' : titleBadge}</span>
@@ -138,14 +162,14 @@ export function renderSummary(state, store) {
         ${isTeams && teamScores ? `
           <div class="team-scoreboard">
             <div class="team-score-pill is-red-team"><span>الفريق القرمزي</span><strong class="tabular">${teamScores.red}</strong></div>
-            <span style="font-size:0.8rem;color:var(--text-muted);font-weight:900">VS</span>
+            <span style="font-size:0.8rem;color:var(--text-muted);font-weight:900">ضد</span>
             <div class="team-score-pill is-gold-team"><span>الفريق الذهبي</span><strong class="tabular">${teamScores.gold}</strong></div>
           </div>
         ` : ''}
 
         ${!isCompat && ranked.length >= 2 ? `
           <div class="podium-grid">
-            ${top3.map((p, slot) => {
+            ${top3.map((p) => {
               if (!p) return `<div></div>`;
               const rank = placeOf(p);
               return `
@@ -165,25 +189,25 @@ export function renderSummary(state, store) {
           <div class="grid-2">
             <div class="reveal-player-card" style="text-align:center;align-items:center">
               <span style="color:var(--accent-gold-bright)">${icon('zap', 18)}</span>
-              <span class="field-label" style="font-size:0.74rem">⚡ البرق (أسرع مجيب)</span>
+              <span class="field-label" style="font-size:0.74rem">البرق (أسرع مجيب)</span>
               <strong style="font-size:0.86rem">${escapeHtml(fastest?.name || '—')}</strong>
               ${fastest ? `<span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${(fastest.totalSpeedMs / fastest.speedSamples / 1000).toFixed(1)}ث</span>` : ''}
             </div>
             <div class="reveal-player-card" style="text-align:center;align-items:center">
               <span style="color:var(--status-success)">${icon('target', 18)}</span>
-              <span class="field-label" style="font-size:0.74rem">🎯 القنّاص (أعلى دقة)</span>
+              <span class="field-label" style="font-size:0.74rem">القنّاص (أعلى دقة)</span>
               <strong style="font-size:0.86rem">${escapeHtml(sniper?.name || winner?.name || '—')}</strong>
               <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${sniper ? `${Math.min(100, Math.round((sniper.correctCount / triviaRounds) * 100))}% دقة` : `${winner?.score || 0} نقطة`}</span>
             </div>
             <div class="reveal-player-card" style="text-align:center;align-items:center">
               <span style="color:var(--accent-crimson-hover)">${icon('flame', 18)}</span>
-              <span class="field-label" style="font-size:0.74rem">🔥 ملك السلسلة</span>
+              <span class="field-label" style="font-size:0.74rem">ملك السلسلة</span>
               <strong style="font-size:0.86rem">${escapeHtml(streakKing?.name || '—')}</strong>
               <span class="tabular" style="font-size:0.72rem;color:var(--text-muted)">${streakKing?.bestStreak || 0} متتالية</span>
             </div>
             <div class="reveal-player-card" style="text-align:center;align-items:center">
               <span style="color:var(--accent-violet)">${icon('sparkles', 18)}</span>
-              <span class="field-label" style="font-size:0.74rem">${clutchHero?.clutchCount ? '🍀 المحظوظ (آخر ثانية)' : '😈 نجم الأضواء'}</span>
+              <span class="field-label" style="font-size:0.74rem">${clutchHero?.clutchCount ? 'المحظوظ (آخر ثانية)' : 'نجم الأضواء'}</span>
               <strong style="font-size:0.86rem">${escapeHtml((clutchHero?.clutchCount ? clutchHero.name : (spotlightStar?.spotlightCount ? spotlightStar.name : winner?.name)) || '—')}</strong>
               <span style="font-size:0.72rem;color:var(--text-muted)">${clutchHero?.clutchCount ? `${clutchHero.clutchCount} حاسمة` : 'الأكثر حضوراً'}</span>
             </div>
@@ -206,6 +230,8 @@ export function renderSummary(state, store) {
             </div>
           `).join('')}
         </div>
+
+        ${renderReview(state)}
 
         <div class="reaction-bar" aria-label="احتفال الشلة">
           ${REACTIONS.map((r) => `

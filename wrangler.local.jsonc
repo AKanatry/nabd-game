@@ -1,0 +1,15 @@
+{
+  // Runs the game server on this computer only (npm run dev:worker). Every value here is a throwaway:
+  // nothing in this file reaches Cloudflare, and it must never hold a real secret.
+  "name": "shillatna-local",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-22",
+  "kv_namespaces": [{ "binding": "SHILLATNA_VIP_KV", "id": "local-only" }],
+  "durable_objects": { "bindings": [{ "name": "ROOM_RELAY", "class_name": "RoomRelay" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomRelay"] }],
+  "vars": {
+    "ENV_NAME": "staging",
+    "HMAC_SECRET": "local-test-only",
+    "VIP_SLOTS_SECRET": "[{\"id\":\"t\",\"label\":\"Test\",\"code\":\"LOCALTEST\",\"isOwner\":true,\"color\":\"#fff\"}]"
+  }
+}

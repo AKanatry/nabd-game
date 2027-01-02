@@ -1,93 +1,71 @@
-// Click actions for spy screens, dispatched from main.js
 import { soundFx } from '../engine/soundFx.js';
-import { gameStore, makePlayer } from '../engine/gameStore.js';
-import { syncLobbyToAllGuests } from '../engine/roomHandlers.js';
-import { spyCastVote, spyFinishVote, spyGuessWord, spySkipGuess, spyStartVote, startLocalSpyRound, startOnlineSpyRound, startSpyTimer } from '../engine/spyController.js';
+import { gameStore } from '../engine/gameStore.js';
+import { createOnlineRoom } from '../engine/roomLifecycle.js';
+import {
+  spyCastVote, spyFinishVote, spyGuessWord, spySkipGuess, spyStartVote,
+  startLocalSpyRound, startOnlineSpyRound, startSpyTimer,
+} from '../engine/spyController.js';
+import { gate, localChoice, setting } from './shared.js';
 
-export const actions = new Set(['open-spy-gate', 'close-spy-gate', 'close-spy-gate-bg', 'set-spy-gate-mode', 'select-spy-cat', 'select-spy-duration', 'select-spy-count', 'start-spy-local', 'create-spy-room', 'start-spy-online', 'spy-show-card', 'spy-next-card', 'spy-toggle-my-card', 'spy-start-vote', 'spy-cast-vote', 'spy-finish-vote', 'spy-guess-word', 'spy-skip-guess', 'spy-rematch']);
+const patchRound = (patch) => {
+  const { spyState } = gameStore.state;
+  if (spyState) gameStore.setState({ spyState: { ...spyState, ...patch } });
+};
 
-export async function handle({ action, btn, e, s }, ctx) {
-  const { RESET_MODE_FLAGS, createOnlineRoom } = ctx;
-  if (action === 'open-spy-gate') {
-    soundFx.tap();
-    gameStore.setState({ showSpyGate: true, errorMsg: '' });
-  } else if (action === 'close-spy-gate' || (action === 'close-spy-gate-bg' && e.target === btn)) {
-    gameStore.setState({ showSpyGate: false });
-  } else if (action === 'set-spy-gate-mode') {
-    soundFx.tap();
-    gameStore.setState({ spyGateMode: btn.dataset.mode });
-  } else if (action === 'select-spy-cat') {
-    soundFx.tap();
-    gameStore.setState({ spyCat: btn.dataset.cat });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'select-spy-duration') {
-    soundFx.tap();
-    gameStore.setState({ spyDurationSec: Number(btn.dataset.seconds) || 180 });
-    if (s.screen === 'lobby' && s.role === 'host') syncLobbyToAllGuests();
-  } else if (action === 'select-spy-count') {
-    soundFx.tap();
-    gameStore.setState({ spyPlayerCount: Number(btn.dataset.count) || 4 });
-  } else if (action === 'start-spy-local') {
+const startOnline = () => {
+  soundFx.joined();
+  startOnlineSpyRound();
+};
+
+export const actions = {
+  ...gate('spy', 'showSpyGate', 'spyGateMode'),
+  'select-spy-cat': setting('spyCat', (btn) => btn.dataset.cat),
+  'select-spy-duration': setting('spyDurationSec', (btn) => Number(btn.dataset.seconds) || 180),
+  'select-spy-count': localChoice('spyPlayerCount', (btn) => Number(btn.dataset.count) || 4),
+  'start-spy-local': ({ s }) => {
     soundFx.joined();
-    const count = Math.min(8, Math.max(3, s.spyPlayerCount || 4));
-    const players = Array.from({ length: count }, (_, i) =>
-      makePlayer(`local-${i}`, s.localNames[i] || `لاعب ${i + 1}`, i, i === 0)
-    );
-    gameStore.setState({
-      ...RESET_MODE_FLAGS,
-      isSpy: true,
-      gameMode: 'classic',
-      showSpyGate: false,
-      players,
-      playMode: 'local',
-      role: 'host',
-      myId: players[0].id,
-    });
+    gameStore.seatLocalPlayers(Math.min(8, Math.max(3, s.spyPlayerCount || 4)), { isSpy: true });
     startLocalSpyRound();
-  } else if (action === 'create-spy-room') {
-    await createOnlineRoom({ isSpy: true });
-  } else if (action === 'start-spy-online') {
-    soundFx.joined();
-    startOnlineSpyRound();
-  } else if (action === 'spy-show-card') {
+  },
+  'create-spy-room': () => createOnlineRoom('isSpy'),
+  'start-spy-online': startOnline,
+
+  'spy-show-card': () => {
     soundFx.tap();
-    if (s.spyState) gameStore.setState({ spyState: { ...s.spyState, cardVisible: true } });
-  } else if (action === 'spy-next-card') {
+    patchRound({ cardVisible: true });
+  },
+  'spy-toggle-my-card': ({ s }) => {
     soundFx.tap();
+    patchRound({ cardVisible: !s.spyState?.cardVisible });
+  },
+  'spy-next-card': ({ s }) => {
     const spy = s.spyState;
     if (!spy) return;
-    if (spy.revealIdx + 1 < s.players.length) {
-      gameStore.setState({ spyState: { ...spy, revealIdx: spy.revealIdx + 1, cardVisible: false } });
-    } else {
-      gameStore.setState({
-        spyState: {
-          ...spy,
-          phase: 'discuss',
-          cardVisible: false,
-          startedAt: Date.now(),
-          timeLeft: spy.durationSec || 180,
-        },
-      });
-      startSpyTimer();
-    }
-  } else if (action === 'spy-toggle-my-card') {
     soundFx.tap();
-    if (s.spyState) gameStore.setState({ spyState: { ...s.spyState, cardVisible: !s.spyState.cardVisible } });
-  } else if (action === 'spy-start-vote') {
+    if (spy.revealIdx + 1 < s.players.length) {
+      patchRound({ revealIdx: spy.revealIdx + 1, cardVisible: false });
+      return;
+    }
+    patchRound({ phase: 'discuss', cardVisible: false, startedAt: Date.now(), timeLeft: spy.durationSec || 180 });
+    startSpyTimer();
+  },
+  'spy-start-vote': () => {
     soundFx.pop();
     spyStartVote();
-  } else if (action === 'spy-cast-vote') {
-    spyCastVote(s.myId, btn.dataset.target);
-  } else if (action === 'spy-finish-vote') {
+  },
+  'spy-cast-vote': ({ btn, s }) => spyCastVote(s.myId, btn.dataset.target),
+  'spy-finish-vote': () => {
     soundFx.pop();
     spyFinishVote();
-  } else if (action === 'spy-guess-word') {
-    spyGuessWord(s.myId, btn.dataset.word);
-  } else if (action === 'spy-skip-guess') {
-    spySkipGuess();
-  } else if (action === 'spy-rematch') {
+  },
+  'spy-guess-word': ({ btn, s }) => spyGuessWord(s.myId, btn.dataset.word),
+  'spy-skip-guess': spySkipGuess,
+  'spy-rematch': ({ s }) => {
+    if (s.playMode !== 'local') {
+      startOnline();
+      return;
+    }
     soundFx.joined();
-    if (s.playMode === 'local') startLocalSpyRound();
-    else startOnlineSpyRound();
-  }
-}
+    startLocalSpyRound();
+  },
+};

@@ -303,14 +303,14 @@ export const CAROUSEL_MODES = [
         <!-- Parallax Back Typography Layer (moves slightly against cursor tilt) -->
         <g class="kc-et-back" stroke="currentColor" fill="none">
           <rect x="22" y="12" width="136" height="68" rx="5" stroke-width="1.2" stroke-dasharray="5 5" opacity="0.46" />
-          <text x="58" y="65" stroke="currentColor" stroke-width="1.2" fill="none" opacity="0.34" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
-          <text x="124" y="65" stroke="currentColor" stroke-width="1.2" fill="none" opacity="0.34" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
+          <text x="58" y="65" stroke="currentColor" stroke-width="1.2" fill="none" opacity="0.34" font-family="Rubik, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
+          <text x="124" y="65" stroke="currentColor" stroke-width="1.2" fill="none" opacity="0.34" font-family="Rubik, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
         </g>
         <!-- Bold Kinetic Front Typography Layer -->
         <g class="kc-et-front">
           <line x1="99" y1="18" x2="79" y2="74" stroke="currentColor" stroke-width="2.8" stroke-linecap="square" opacity="0.92" />
-          <text x="54" y="62" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
-          <text x="120" y="62" fill="currentColor" font-family="Rubik, Cairo, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
+          <text x="54" y="62" fill="currentColor" font-family="Rubik, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">E</text>
+          <text x="120" y="62" fill="currentColor" font-family="Rubik, sans-serif" font-weight="900" font-size="44" text-anchor="middle" letter-spacing="-2">T</text>
         </g>
         <!-- Subtle Horizontal Broadcast Ticker / Grid Line Accent -->
         <line x1="22" y1="86" x2="158" y2="86" stroke="currentColor" stroke-width="1" opacity="0.45" />

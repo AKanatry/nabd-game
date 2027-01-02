@@ -1,7 +1,9 @@
-import { buildFreshDeck, getFullQuestionPool, WILDCARDS } from '../data/categories.js';
+import { buildFreshDeck, getFullQuestionPool } from '../data/categories.js';
 import { recordGroupMatch } from '../engine/groupHistory.js';
 import { getPlayablePack, buildPackDeck } from './userPacks.js';
 import { scoreRound, resolveAnswerLabel } from '../shared/scoring.js';
+import { questionSeconds } from '../shared/question.js';
+import { shuffle } from '../shared/random.js';
 import { buildVipDeck } from '../data/qVip.js';
 import { buildVipCompatDeck } from '../data/qVipCompat.js';
 import { buildKidsDeck } from '../data/qKids.js';
@@ -26,14 +28,6 @@ export const PLAYER_COLORS = [
   '#818CF8',
   '#FB923C',
 ];
-
-export const BASE_TIMES = {
-  number: 20,
-  trivia: 15,
-  who: 14,
-  poll: 15,
-  open: 35,
-};
 
 export function makePlayer(id, name, idx, isHost = false, vipSlot = null) {
   return {
@@ -151,6 +145,7 @@ export function createInitialState() {
     },
     vipSlot: null,
     vipHostToken: '',
+    vipGuestToken: '',
     vipInviteKey: '',
     pendingVipInvite: '',
     vipVibe: 'vip_all',
@@ -204,12 +199,35 @@ export function createInitialState() {
     showCustomModal: false,
     showSettingsModal: false,
     settingsTab: 'theme', // 'theme' | 'stats'
-    showThemeModal: false,
-    showStatsModal: false,
     activeTheme: getActiveTheme(),
     canInstallPwa: false,
   };
 }
+
+// Turning every special mode off is the start of switching to any mode
+export const RESET_MODE_FLAGS = {
+  isVip: false,
+  isKids: false,
+  isEnglish: false,
+  isSpy: false,
+  isMostLikely: false,
+  isTaboo: false,
+  isDaily: false,
+  isSpectator: false,
+  isDisplay: false,
+  spectators: [],
+  spyState: null,
+  tabooState: null,
+};
+
+export const CLOSED_GATES = {
+  showKidsGate: false,
+  showEnglishGate: false,
+  showSpyGate: false,
+  showMostLikelyGate: false,
+  showTabooGate: false,
+  showDailyModal: false,
+};
 
 export class GameStore {
   constructor() {
@@ -227,6 +245,23 @@ export class GameStore {
     for (const fn of this.listeners) fn(this.state);
   }
 
+  // Seats `count` people around this one device and switches to the given mode
+  seatLocalPlayers(count, { label = 'لاعب', ...mode } = {}) {
+    const players = Array.from({ length: count }, (_, i) =>
+      makePlayer(`local-${i}`, this.state.localNames[i] || `${label} ${i + 1}`, i, i === 0)
+    );
+    this.setState({
+      ...RESET_MODE_FLAGS,
+      ...CLOSED_GATES,
+      gameMode: 'classic',
+      ...mode,
+      players,
+      playMode: 'local',
+      role: 'host',
+      myId: players[0].id,
+    });
+  }
+
   get currentQuestion() {
     return this.state.deck[this.state.currentIndex] || null;
   }
@@ -239,18 +274,7 @@ export class GameStore {
   }
 
   getQuestionTime(q) {
-    if (!q) return this.state.customTimerSec || 15;
-    if (this.state.customTimerSec > 0) {
-      if (q.type === 'open') return Math.max(this.state.customTimerSec, 25);
-      return this.state.customTimerSec;
-    }
-    if (this.state.gameMode === 'buzzer' && q.type === 'trivia') return 16;
-    if (this.state.isKids || q.cat === 'kids') return 22;
-    if (this.state.isEnglish || q.cat === 'english') return 18;
-    if (q.wildcard && WILDCARDS[q.wildcard]?.timeOverride) {
-      return WILDCARDS[q.wildcard].timeOverride;
-    }
-    return BASE_TIMES[q.type] || 15;
+    return questionSeconds(this.state, q);
   }
 
   getOptionsForQuestion(q) {
@@ -315,8 +339,7 @@ export class GameStore {
       if (q.type !== 'trivia' || !Array.isArray(q.options) || q.options.length < 4) return null;
       if (this.state.fiftyEliminated.length > 0) return null;
       const wrong = q.options.filter((o) => o !== q.answer);
-      const shuffled = [...wrong].sort(() => Math.random() - 0.5);
-      const eliminated = shuffled.slice(0, 2);
+      const eliminated = shuffle(wrong).slice(0, 2);
       this.setState({
         players: markUsed(),
         fiftyEliminated: eliminated,
@@ -382,8 +405,10 @@ export class GameStore {
     return buildFreshDeck(this.state.selectedCats, this.state.roundCount, this.state.difficulty, this.state.players.length);
   }
 
-  startMatch(customDeck = null) {
+  startMatch(customDeck = null, matchId = '') {
     const deck = customDeck || this.buildDeckForCurrentSettings();
+    // Without a question there is nothing to show: stay where we are
+    if (!deck.length) return deck;
     const resetPlayers = this.state.players.map((p, idx) => ({
       ...p,
       team: p.team || (idx % 2 === 0 ? 'red' : 'gold'),
@@ -428,7 +453,7 @@ export class GameStore {
       history: [],
       statsRecorded: false,
       lastMatchRewards: null,
-      matchId: '',
+      matchId,
       errorMsg: '',
     });
     return deck;
@@ -484,7 +509,7 @@ export class GameStore {
     return { resolved: allLocked, correct: false };
   }
 
-  recordAnswer(playerId, value, { silent = false } = {}) {
+  recordAnswer(playerId, value) {
     // Anti-cheat & anti-double-submit: once a player locks an answer for this round, it is immutable!
     if (this.state.answers[playerId] !== undefined) {
       return this.state.answers;
@@ -494,17 +519,8 @@ export class GameStore {
       ...this.state.answers,
       [playerId]: { value, timeMs: elapsed },
     };
-    if (silent) {
-      this.state = { ...this.state, answers: nextAnswers };
-    } else {
-      this.setState({ answers: nextAnswers });
-    }
+    this.setState({ answers: nextAnswers });
     return nextAnswers;
-  }
-
-  allPlayersAnswered(answersObj = this.state.answers) {
-    const active = this.state.players.filter((p) => !p.eliminated);
-    return active.length > 0 && active.every((p) => answersObj[p.id] !== undefined);
   }
 
   evaluateRound() {
@@ -567,6 +583,15 @@ export class GameStore {
     return q;
   }
 
+  // In a team game the whole winning team wins, and a match nobody scored in has no winner
+  didWin(me, ranked = this.getRankedPlayers()) {
+    if (this.state.gameMode === 'teams' && !this.state.isVip) {
+      const { red, gold } = this.getTeamScores();
+      return me.team === 'gold' ? gold > red : red > gold;
+    }
+    return ranked[0]?.id === me.id && me.score > 0;
+  }
+
   recordMatchCompletion() {
     const s = this.state;
     if (s.statsRecorded || s.isSpectator) return null;
@@ -597,7 +622,7 @@ export class GameStore {
 
     recordGroupMatch(s.players);
 
-    const won = ranked[0]?.id === me.id;
+    const won = this.didWin(me, ranked);
     const rewards = recordMatchStats({
       won,
       score: me.score || 0,
@@ -652,15 +677,24 @@ export class GameStore {
     };
   }
 
+  finishMatch() {
+    this.recordMatchCompletion();
+    this.setState({
+      screen: 'summary',
+      fiftyEliminated: [],
+      personalDoubles: {},
+      buzzerHolder: null,
+      buzzerPausedAt: 0,
+      buzzerDeadline: 0,
+      buzzerLockedOut: [],
+    });
+    return { continued: false, tieBreaker: null };
+  }
+
   nextRound(injectedTieBreaker = null) {
-    const isSurvival = this.state.gameMode === 'survival' && !this.state.isVip;
-    if (isSurvival && this.state.players.length >= 2) {
-      const alive = this.state.players.filter((p) => !p.eliminated);
-      if (alive.length <= 1) {
-        this.recordMatchCompletion();
-        this.setState({ screen: 'summary', fiftyEliminated: [], personalDoubles: {}, buzzerHolder: null, buzzerLockedOut: [] });
-        return { continued: false, tieBreaker: null };
-      }
+    if (this.state.gameMode === 'survival' && !this.state.isVip) {
+      const alive = this.state.players.filter((p) => !p.eliminated).length;
+      if (alive === 0 || (alive === 1 && this.state.players.length >= 2)) return this.finishMatch();
     }
 
     let nextDeck = this.state.deck;
@@ -681,11 +715,7 @@ export class GameStore {
       }
     }
 
-    if (nextIdx >= nextDeck.length) {
-      this.recordMatchCompletion();
-      this.setState({ screen: 'summary', fiftyEliminated: [], personalDoubles: {}, buzzerHolder: null, buzzerPausedAt: 0, buzzerDeadline: 0, buzzerLockedOut: [] });
-      return { continued: false, tieBreaker: null };
-    }
+    if (nextIdx >= nextDeck.length) return this.finishMatch();
 
     const q = nextDeck[nextIdx];
     const dur = this.getQuestionTime(q);
